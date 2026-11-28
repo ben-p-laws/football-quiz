@@ -1086,7 +1086,6 @@ export default function FootballGolf(){
   // Trigger states
   const [h2hOppShotReady, setH2HOppShotReady] = useState<any>(null) // tee shot sync
   const [h2hOppTurnShot, setH2HOppTurnShot] = useState<any>(null)   // non-tee opp shot
-  const [h2hWaitPhraseIdx, setH2HWaitPhraseIdx] = useState(0)
   const [h2hOppShots, setH2HOppShots] = useState<{shot:number;question:string;picks:{name:string;value:number}[]}[]>([])
   const [showOppGuesses, setShowOppGuesses] = useState(false)
   const [h2hOppLastQuestion, setH2HOppLastQuestion] = useState<string|null>(null)
@@ -1211,17 +1210,25 @@ export default function FootballGolf(){
   useEffect(()=>{
     if(!h2hWaiting){
       setH2HOppQ(null)
-      setH2HWaitPhraseIdx(0)
       setPlayAlongInputs(['','',''])
       setPlayAlongConfirmed([null,null,null])
       setPlayAlongSuggestions([[],[],[]])
       setPlayAlongResult(null)
       setPlayAlongError('')
-      return
     }
-    const id=setInterval(()=>setH2HWaitPhraseIdx(i=>(i+1)%5),2200)
-    return ()=>clearInterval(id)
   },[h2hWaiting])
+
+  // Your turn starts: short buzz + banner pulse, so a player who looked away notices
+  const myTurnLive = h2hStep==='playing' && h2hIsMyTurn && !h2hWaiting
+  const prevMyTurnLive = useRef(myTurnLive)
+  const [turnPulse, setTurnPulse] = useState(0)
+  useEffect(()=>{
+    if(myTurnLive&&!prevMyTurnLive.current){
+      try{navigator.vibrate?.(30)}catch{}
+      setTurnPulse(n=>n+1)
+    }
+    prevMyTurnLive.current=myTurnLive
+  },[myTurnLive])
 
   // Read ?room=XXX from URL → auto-show join screen
   useEffect(()=>{
@@ -3285,6 +3292,12 @@ export default function FootballGolf(){
           100% { opacity:0; transform:translate(-50%,-50%) scale(0.9); }
         }
         .hole-result-pop { animation: holeResultIn 3s ease-in-out forwards; }
+        @keyframes turnPulse {
+          0%   { filter:brightness(1); }
+          40%  { filter:brightness(1.8); }
+          100% { filter:brightness(1); }
+        }
+        .turn-pulse { animation: turnPulse 0.3s ease-out; }
       `}</style>
       <NavBar />
 
@@ -3434,15 +3447,44 @@ export default function FootballGolf(){
                 </div>
               </div>
             </div>
-            {/* Opp picks dropdown */}
+            {/* Turn banner + opp picks toggle. Keep this row's height fixed: the hole box sits directly below. */}
             <div style={{paddingBottom:6}}>
-              <button
-                onClick={()=>setShowOppGuesses(v=>!v)}
-                style={{width:'100%',background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.08)',borderRadius:7,padding:'5px 10px',display:'flex',alignItems:'center',justifyContent:'space-between',cursor:'pointer',fontFamily:'inherit'}}
-              >
-                <span style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,0.5)',textTransform:'uppercase',letterSpacing:'0.06em'}}>👀 {h2hOppName||'Opp'}'s picks</span>
-                <span style={{fontSize:11,color:'rgba(255,255,255,0.35)'}}>{showOppGuesses?'▲':'▼'}</span>
-              </button>
+              {(()=>{
+                const oppN=h2hOppName||'Opponent'
+                const simultaneousTee=strokes===0&&h2hGameModeRef.current!=='team-alt'
+                const lockedIn=h2hWaiting&&h2hIsMyTurn
+                const kind:'mine'|'theirs'|'locked'=lockedIn?'locked':h2hIsMyTurn?'mine':'theirs'
+                const text=kind==='locked'
+                  ? (strokes===0?`Your tee shot is in. Waiting for ${oppN}…`:`Your shot is in. Waiting for ${oppN}…`)
+                  : kind==='mine'
+                    ? (simultaneousTee?(h2hGameModeRef.current==='h2h-1v1'?'TEE SHOT · you both play at once':'TEE SHOT · everyone plays at once'):'YOUR SHOT')
+                    : h2hIFinishedRef.current
+                      ? `YOU'RE IN · ${oppN} still playing`
+                      : `${oppN} IS PLAYING${h2hOppRemaining!==null?` · ${h2hOppRemaining} yds to pin`:''}`
+                const tint=kind==='mine'
+                  ? {background:'rgba(34,197,94,0.18)',border:'1px solid rgba(34,197,94,0.55)',color:'#4ade80'}
+                  : kind==='theirs'
+                    ? {background:'rgba(251,191,36,0.16)',border:'1px solid rgba(251,191,36,0.5)',color:'#fbbf24'}
+                    : {background:'rgba(255,255,255,0.06)',border:'1px solid rgba(255,255,255,0.14)',color:'rgba(255,255,255,0.8)'}
+                return (
+                  <div
+                    key={kind==='mine'?`mine-${turnPulse}`:kind}
+                    data-testid="h2h-turn-banner"
+                    data-turn={kind}
+                    className={kind==='mine'&&turnPulse>0?'turn-pulse':undefined}
+                    style={{...tint,height:TURN_BANNER_H,borderRadius:7,display:'flex',alignItems:'center',gap:6,padding:'0 4px 0 10px',boxSizing:'border-box'}}
+                  >
+                    <div style={{flex:1,minWidth:0,fontSize:kind==='locked'?13:text.length>30?13:15,fontWeight:kind==='locked'?700:900,textTransform:kind==='locked'?'none':'uppercase',letterSpacing:kind==='locked'?0:'0.02em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',lineHeight:1}}>{text}</div>
+                    <button
+                      onClick={()=>setShowOppGuesses(v=>!v)}
+                      aria-label={`${oppN}'s picks`}
+                      style={{flexShrink:0,height:TURN_BANNER_H-8,background:'rgba(0,0,0,0.25)',border:'none',borderRadius:5,padding:'0 7px',display:'flex',alignItems:'center',gap:4,cursor:'pointer',fontFamily:'inherit',fontSize:11,fontWeight:700,color:'rgba(255,255,255,0.6)',textTransform:'uppercase',letterSpacing:'0.04em'}}
+                    >
+                      👀 <span style={{color:'rgba(255,255,255,0.4)'}}>{showOppGuesses?'▲':'▼'}</span>
+                    </button>
+                  </div>
+                )
+              })()}
               {showOppGuesses&&(
                 <div style={{background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.08)',borderTop:'none',borderRadius:'0 0 7px 7px',padding:'6px 10px 8px'}}>
                   {h2hOppShots.length>0?(
@@ -3549,6 +3591,13 @@ export default function FootballGolf(){
               {(()=>{
                 const approachPos = pastPin ? -1 : currentHole.distance - remaining
                 const inBunker = !pastPin && currentHole.bunkers.some(b => approachPos >= b.start && approachPos <= b.end)
+                // H2H, opponent's turn: the header shows their shot, not yours
+                if(h2hStep==='playing'&&h2hWaiting&&!h2hIsMyTurn&&!shotResult&&!isAnimating&&!bunkerQ&&!bunkerLieResult) return (
+                  <div style={{display:'flex',flexDirection:'column',gap:2}}>
+                    <span style={{fontSize:12,fontWeight:800,color:'#fbbf24',textTransform:'uppercase',letterSpacing:'0.04em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||'Opponent'}</span>
+                    <span style={{fontSize:22,fontWeight:900,color:'white',lineHeight:1}}>Shot {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}</span>
+                  </div>
+                )
                 return (
                   <>
                     <div style={{display:'flex',alignItems:'baseline',gap:6,flexWrap:'wrap'}}>
@@ -3570,7 +3619,7 @@ export default function FootballGolf(){
               const shownQ = waitingOnOpp ? h2hOppQ : question
               if(!shownQ) return (
                 <div style={{padding:'4px 0 8px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,fontSize:17,lineHeight:1.3,fontWeight:600,color:'rgba(255,255,255,0.45)'}}>
-                  Waiting for {h2hOppName||'your opponent'}'s category…
+                  {h2hIsMyTurn?'Your shot is locked in.':`Waiting for ${h2hOppName||'your opponent'}'s category…`}
                 </div>
               )
               const filterText = makeFilterLabel(shownQ)
@@ -3620,10 +3669,9 @@ export default function FootballGolf(){
                   <div style={{flex:1,fontSize:12,fontWeight:700,color:'rgba(255,255,255,0.5)',lineHeight:1.3}}>
                     {(()=>{
                       const oppN=h2hOppName||'Opp'
-                      const phrases=h2hIFinishedRef.current
-                        ?[`Waiting for ${oppN} to finish…`,`${oppN} still on the course…`,`Come on ${oppN}…`,'Hole not over yet…',`${oppN} taking their time…`]
-                        :[`${oppN} lining up the shot…`,`${oppN} checking the yardage…`,`${oppN} taking their stance…`,`Ball in flight…`,`${oppN} eyeing the fairway…`]
-                      return phrases[h2hWaitPhraseIdx%phrases.length]
+                      if(h2hIsMyTurn) return `${oppN} is still choosing players…`
+                      if(h2hIFinishedRef.current) return `Waiting for ${oppN} to finish the hole…`
+                      return h2hOppQ?`${oppN} is choosing players…`:`${oppN} is getting their category…`
                     })()}
                   </div>
                   {h2hOppRemaining!==null&&(
@@ -3633,9 +3681,10 @@ export default function FootballGolf(){
 
                 {/* Play-along — on the opponent's category; nothing to play until it arrives */}
                 {!h2hOppQ ? null : !playAlongResult ? (
-                  <div style={{border:'1px solid rgba(255,255,255,0.07)',borderRadius:12,padding:'8px',display:'flex',flexDirection:'column',gap:6}}>
-                    <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em',padding:'2px 4px 0'}}>
-                      Play along — what would you score?
+                  <div style={{border:'1.5px dashed rgba(255,255,255,0.22)',borderRadius:12,padding:'8px',display:'flex',flexDirection:'column',gap:6}}>
+                    <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'3px 6px',padding:'2px 4px 0'}}>
+                      <span style={{fontSize:10,fontWeight:800,color:'#0a0f1e',background:'rgba(255,255,255,0.55)',borderRadius:4,padding:'1px 5px',textTransform:'uppercase',letterSpacing:'0.04em',flexShrink:0}}>Practice · doesn&apos;t count</span>
+                      <span style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em'}}>What would you score?</span>
                     </div>
                     {namesLoading&&<div style={{fontSize:12,color:'rgba(255,255,255,0.35)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
                     {[0,1,2].map((idx,i)=>(
@@ -3661,7 +3710,7 @@ export default function FootballGolf(){
                         onClick={computePlayAlongShot}
                         disabled={playAlongConfirmed.every(p=>!p)}
                         style={{
-                          width:'100%',background:'transparent',
+                          width:'100%',background:playAlongConfirmed.every(p=>!p)?'transparent':'rgba(148,163,184,0.18)',
                           color:playAlongConfirmed.every(p=>!p)?'rgba(255,255,255,0.2)':'rgba(255,255,255,0.65)',
                           border:`1px solid ${playAlongConfirmed.every(p=>!p)?'rgba(255,255,255,0.08)':'rgba(255,255,255,0.18)'}`,
                           borderRadius:8,padding:'11px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit',
@@ -5161,6 +5210,8 @@ function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
   )
 }
 
+// H2H turn banner row height. The hole box sits directly below this row.
+const TURN_BANNER_H = 29
 type MultiMode = 'h2h-1v1'|'h2h-scramble'|'h2h-alt'|'team-scramble'|'team-alt'
 function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
