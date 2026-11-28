@@ -3404,11 +3404,12 @@ export default function FootballGolf(){
             <div style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0 6px'}}>
               <div style={{flex:1,display:'flex',flexDirection:'column',gap:1}}>
                 <div style={{display:'flex',alignItems:'center',gap:5}}>
-                  <div style={{width:8,height:8,borderRadius:'50%',background:h2hIsHost.current?'#3b82f6':'#fbbf24',flexShrink:0}}/>
+                  <div style={{width:8,height:8,borderRadius:'50%',background:'white',boxShadow:'0 0 0 2px #22c55e',flexShrink:0}}/>
+                  <div style={{fontSize:10,fontWeight:800,color:'#0a0f1e',background:'#22c55e',borderRadius:4,padding:'1px 5px',textTransform:'uppercase',letterSpacing:'0.04em',flexShrink:0}}>You</div>
                   <div style={{fontSize:12,fontWeight:h2hIsMyTurn?900:600,color:h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hPlayerName||'You'}</div>
                   {h2hIsMyTurn&&<div style={{fontSize:10,fontWeight:800,color:'#22c55e'}}>▶</div>}
                 </div>
-                <div style={{fontSize:11,color:'rgba(255,255,255,0.35)',paddingLeft:13}}>Sh {strokes+1} · {remaining} yds</div>
+                <div style={{fontSize:13,fontWeight:800,color:h2hIsMyTurn?'#22c55e':'rgba(255,255,255,0.55)',paddingLeft:13}}>Sh {strokes+1} · {remaining} yds</div>
               </div>
               <div style={{textAlign:'center',flexShrink:0}}>
                 {(multiMode==='team-scramble'||multiMode==='team-alt') ? (
@@ -3426,7 +3427,7 @@ export default function FootballGolf(){
                 <div style={{display:'flex',alignItems:'center',gap:5}}>
                   {!h2hIsMyTurn&&<div style={{fontSize:10,fontWeight:800,color:'#22c55e'}}>▶</div>}
                   <div style={{fontSize:12,fontWeight:!h2hIsMyTurn?900:600,color:!h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||'Opp'}</div>
-                  <div style={{width:8,height:8,borderRadius:'50%',background:h2hIsHost.current?'#fbbf24':'#3b82f6',flexShrink:0}}/>
+                  <div style={{width:8,height:8,borderRadius:'50%',background:'#fbbf24',flexShrink:0}}/>
                 </div>
                 <div style={{fontSize:13,fontWeight:800,color:!h2hIsMyTurn?'#fbbf24':'rgba(255,255,255,0.55)',paddingRight:13}}>
                   Sh {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}
@@ -3518,8 +3519,9 @@ export default function FootballGolf(){
                   imageShiftX={courseMode==='real' && !dailyMode && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGESHIFTX[currentHole.number] ?? 0) : 0}
                   imageShiftY={courseMode==='real' && !dailyMode && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGESHIFTY[currentHole.number] ?? 0) : 0}
                   oppBallPos={h2hStep==='playing'&&h2hOppRemaining!==null ? (h2hOppPastPin?currentHole.distance+h2hOppRemaining:currentHole.distance-h2hOppRemaining) : undefined}
-                  myBallColor={h2hStep==='playing'?(h2hIsHost.current?'#3b82f6':'#fbbf24'):undefined}
-                  oppBallColor={h2hStep==='playing'?(h2hIsHost.current?'#fbbf24':'#3b82f6'):undefined}
+                  myBallColor={h2hStep==='playing'?'white':undefined}
+                  myBallRing={h2hStep==='playing'?'#22c55e':undefined}
+                  oppBallColor={h2hStep==='playing'?'#fbbf24':undefined}
                 />
                 <div style={{position:'absolute',bottom:16,left:16,background:'rgba(0,0,0,0.65)',backdropFilter:'blur(8px)',borderRadius:14,padding:'8px 16px',textAlign:'left',minWidth:100}}>
                   <div style={{fontSize:10,fontWeight:800,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.1em',marginBottom:2}}>Shot</div>
@@ -3801,8 +3803,9 @@ export default function FootballGolf(){
                     useMeet={!isReal}
                     noBg
                     oppBallPos={h2hStep==='playing'&&h2hOppRemaining!==null ? (h2hOppPastPin?currentHole.distance+h2hOppRemaining:currentHole.distance-h2hOppRemaining) : undefined}
-                    myBallColor={h2hStep==='playing'?(h2hIsHost.current?'#3b82f6':'#fbbf24'):undefined}
-                    oppBallColor={h2hStep==='playing'?(h2hIsHost.current?'#fbbf24':'#3b82f6'):undefined}
+                    myBallColor={h2hStep==='playing'?'white':undefined}
+                  myBallRing={h2hStep==='playing'?'#22c55e':undefined}
+                    oppBallColor={h2hStep==='playing'?'#fbbf24':undefined}
                   />
                 </div>
               )
@@ -3892,9 +3895,9 @@ function GimmePanel({remaining,onAccept}:{remaining:number;onAccept:()=>void}){
 
 // ── Course view ────────────────────────────────────────────────────────────────
 
-function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,strokes,maxRangePos,imageUrl,imageRotation,imageZoom=1,imageShiftX=0,imageShiftY=0,realYScale,realTeePos,realGreenPos,realWaypoints,realPostFork,oppBallPos,myBallColor,oppBallColor,useCover=false,useMeet=false,noBg=false,hidePin=false}:{
+function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,strokes,maxRangePos,imageUrl,imageRotation,imageZoom=1,imageShiftX=0,imageShiftY=0,realYScale,realTeePos,realGreenPos,realWaypoints,realPostFork,oppBallPos,myBallColor,myBallRing,oppBallColor,useCover=false,useMeet=false,noBg=false,hidePin=false}:{
   hole:Hole; displayBallPos:number; preAnimBallPos:number; arcOffset:number; isAnimating:boolean; strokes:number; maxRangePos?:number; imageUrl?:string; imageRotation?:number; imageZoom?:number; imageShiftX?:number; imageShiftY?:number; realYScale?:number; useCover?:boolean; useMeet?:boolean; noBg?:boolean; hidePin?:boolean
-  realTeePos?:{x:number;y:number}; realGreenPos?:{x:number;y:number}; realWaypoints?:{x:number;y:number}[]; realPostFork?:{atYards:number; fork:{x:number;y:number}; waypoints?:{x:number;y:number}[]}; oppBallPos?:number; myBallColor?:string; oppBallColor?:string
+  realTeePos?:{x:number;y:number}; realGreenPos?:{x:number;y:number}; realWaypoints?:{x:number;y:number}[]; realPostFork?:{atYards:number; fork:{x:number;y:number}; waypoints?:{x:number;y:number}[]}; oppBallPos?:number; myBallColor?:string; myBallRing?:string; oppBallColor?:string
 }){
   // Real course: build path directly from calibrated tee → waypoints → green
   // Generated course: use PEBBLE_BEACH path as-is
@@ -4158,7 +4161,9 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
 
         {/* Opponent ball */}
         {oppBallPos!==undefined&&(()=>{
-          const {x:ox,y:oy}=yardToSVG(oppBallPos,hole.distance,effectivePath)
+          const {x:ox0,y:oy}=yardToSVG(oppBallPos,hole.distance,effectivePath)
+          // Shift the opponent's ball sideways when it sits on top of yours (e.g. both on the tee)
+          const ox=Math.abs(oppBallPos-displayBallPos)<3 ? ox0-ballR*2.2 : ox0
           return(<>
             <ellipse cx={ox} cy={oy+ballR*0.6} rx={ballR} ry={ballR*0.4} fill="rgba(0,0,0,0.3)"/>
             <circle cx={ox} cy={oy} r={ballR} fill={oppBallColor??'#ef4444'}/>
@@ -4167,7 +4172,7 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
 
         {/* My ball */}
         <ellipse cx={finalBallX} cy={ballY+ballR*0.6} rx={ballR} ry={ballR*0.4} fill="rgba(0,0,0,0.3)"/>
-        <circle cx={finalBallX} cy={ballY} r={ballR} fill={myBallColor??'white'}/>
+        <circle cx={finalBallX} cy={ballY} r={ballR} fill={myBallColor??'white'} stroke={myBallRing} strokeWidth={myBallRing?1:undefined}/>
         {isAnimating&&(
           <circle cx={finalBallX} cy={ballY} r={ballR*1.4} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={0.8}/>
         )}
