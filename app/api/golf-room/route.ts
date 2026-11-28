@@ -15,6 +15,24 @@ function genRoomId() {
   return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
 }
 
+// Heartbeat rows live in golf_h2h_shots at this hole index so they never mix with real shots.
+const HEARTBEAT_HOLE = -1
+
+type Db = ReturnType<typeof getClient>
+
+// A player already in a started room gets the room back with every shot so far, so a
+// reloaded page can pick up where it left off instead of being locked out.
+async function resumePayload(db: Db, room: { id: string; host_id: string; guest_id: string | null; status: string }, playerId: string) {
+  const role = playerId === room.host_id ? 'host' : playerId === room.guest_id ? 'guest' : null
+  if (!role || room.status === 'waiting') return null
+  const { data: shots } = await db
+    .from('golf_h2h_shots')
+    .select('*')
+    .eq('room_id', room.id)
+    .gte('hole_idx', 0)
+  return { resume: true, role, room, shots: shots || [] }
+}
+
 // GET ?roomId=XXX           → full room record
 // GET ?roomId=XXX&holeIdx=N → all shots for that hole
 export async function GET(req: Request) {
@@ -64,7 +82,11 @@ export async function POST(req: Request) {
     const { roomId, guestId: rawGuestId, guestName } = body
     const { data: room } = await db.from('golf_h2h_rooms').select('*').eq('id', roomId).single()
     if (!room) return NextResponse.json({ error: 'Room not found' }, { status: 404 })
-    if (room.status !== 'waiting') return NextResponse.json({ error: 'Game already started' }, { status: 400 })
+    if (room.status !== 'waiting') {
+      const resume = await resumePayload(db, room, rawGuestId)
+      if (resume) return NextResponse.json(resume)
+      return NextResponse.json({ error: 'Game already started' }, { status: 400 })
+    }
 
     const guestId = rawGuestId === room.host_id
       ? Array.from({ length: 10 }, () => Math.random().toString(36)[2]).join('') + '_g'
@@ -100,6 +122,34 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Room is full' }, { status: 400 })
     await db.from('golf_h2h_rooms').update({ guest_id: guestId, guest_name: guestName }).eq('id', roomId)
     return NextResponse.json({ room: { ...room, guest_id: guestId, guest_name: guestName } })
+  }
+
+  // ── Resume (reloaded page of a player already in a started room) ─────────────
+  if (body.action === 'resume') {
+    const { roomId, playerId } = body
+    if (!roomId || !playerId) return NextResponse.json({ resume: false })
+    const { data: room } = await db.from('golf_h2h_rooms').select('*').eq('id', roomId).single()
+    if (!room) return NextResponse.json({ resume: false })
+    const resume = await resumePayload(db, room, playerId)
+    return NextResponse.json(resume ?? { resume: false })
+  }
+
+  // ── Heartbeat (1v1): record that I'm here, return the opponent's last beat ───
+  if (body.action === 'ping') {
+    const { roomId, playerId, oppId } = body
+    if (!roomId || !playerId) return NextResponse.json({ error: 'Missing roomId' }, { status: 400 })
+    await db.from('golf_h2h_shots').upsert({
+      room_id: roomId, hole_idx: HEARTBEAT_HOLE, shot_idx: 0, player_id: playerId,
+      // Changes on every beat; the reader only checks whether it changed.
+      remaining_after: Math.floor(Date.now() / 1000) % 100000,
+      past_pin: false, holed_out: false, hole_strokes: null, is_gimme: false,
+    }, { onConflict: 'room_id,hole_idx,shot_idx,player_id' })
+    if (!oppId) return NextResponse.json({ oppBeat: null })
+    const { data: opp } = await db.from('golf_h2h_shots')
+      .select('remaining_after')
+      .eq('room_id', roomId).eq('hole_idx', HEARTBEAT_HOLE).eq('shot_idx', 0).eq('player_id', oppId)
+      .maybeSingle()
+    return NextResponse.json({ oppBeat: opp?.remaining_after ?? null })
   }
 
   // ── Assign player to team slot (2v2 only, host action) ───────────────────────

@@ -969,6 +969,25 @@ function normSearch(s:string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').r
 
 type H2HStep = 'off'|'create'|'join'|'waiting-host'|'waiting-guest'|'lobby'|'playing'
 
+// This device's place in a started 1v1 match, so a reload can resume it
+const H2H_ACTIVE_KEY = 'golf_h2h_active'
+const H2H_ACTIVE_MAX_AGE_MS = 3 * 60 * 60 * 1000
+type H2HActive = {roomId:string;isHost:boolean;holeIdx:number;strokes:number;remaining:number;pastPin:boolean;at:number}
+function readH2HActive():H2HActive|null{
+  try{
+    const a=JSON.parse(localStorage.getItem(H2H_ACTIVE_KEY)||'null') as H2HActive|null
+    if(!a?.roomId||Date.now()-(a.at||0)>H2H_ACTIVE_MAX_AGE_MS) return null
+    return a
+  }catch{ return null }
+}
+// Disconnect notice thresholds (seconds without a heartbeat from the opponent)
+const H2H_OPP_QUIET_BANNER_S = 20
+const H2H_OPP_QUIET_LEAVE_S = 60
+// Rows returned by the golf-room resume action
+type H2HShotRow = {player_id:string;hole_idx:number;shot_idx:number;remaining_after:number;past_pin:boolean;holed_out:boolean;hole_strokes:number;player_names?:{name:string;value:number}[];question_label?:string}
+type H2HRoomRow = {id:string;host_id:string;host_name:string;guest_id:string;guest_name:string;holes:Hole[];tee_categories:Category[];config?:{courseMode?:'real'|'random';selectedCourse?:string;tee?:Tee;numHoles?:3|6|9|18;gameMode?:string;sdHole?:Hole;sdCategory?:Category}}
+type H2HResume = {room:H2HRoomRow;role:'host'|'guest';shots:H2HShotRow[];snap:H2HActive|null}
+
 function calcNewBallState(result:ShotResult, remaining:number, pastPin:boolean):{remaining:number;pastPin:boolean}{
   if(result.isOOB) return {remaining:result.waterDropRemaining??remaining,pastPin}
   if(result.isHoled||result.isGimme) return {remaining:0,pastPin:false}
@@ -1092,6 +1111,10 @@ export default function FootballGolf(){
   const [h2hOppLastQuestion, setH2HOppLastQuestion] = useState<string|null>(null)
   // Opponent's live question (full category), used for play-along while it's their turn
   const [h2hOppQ, setH2HOppQ] = useState<(Category&{_hole?:number;_shot?:number})|null>(null)
+  // Resume after a reload, and opponent connection
+  const [h2hResuming, setH2HResuming] = useState(false)
+  const [h2hResumePayload, setH2HResumePayload] = useState<H2HResume|null>(null)
+  const [h2hOppQuietSecs, setH2HOppQuietSecs] = useState(0)
   // Refs
   const h2hPlayerId    = useRef('')
   const h2hIsHost      = useRef(false)
@@ -1223,12 +1246,72 @@ export default function FootballGolf(){
     return ()=>clearInterval(id)
   },[h2hWaiting])
 
-  // Read ?room=XXX from URL → auto-show join screen
+  // Read ?room=XXX from URL (guest) or the saved active match (host) → resume a started
+  // 1v1 match this device is already in, otherwise show the join screen as before
   useEffect(()=>{
     const params=new URLSearchParams(window.location.search)
-    const room=params.get('room')
-    if(room){ setH2HJoinInput(room.toUpperCase()); setH2HCodeFromUrl(true); setH2HStep('join') }
+    const room=(params.get('room')||'').toUpperCase()
+    const active=readH2HActive()
+    const pid=localStorage.getItem('golf_h2h_pid')
+    const target=room||active?.roomId||''
+    const showJoin=()=>{ if(room){ setH2HJoinInput(room); setH2HCodeFromUrl(true); setH2HStep('join') } }
+    if(!pid||!target){ showJoin(); return }
+    setH2HResuming(true)
+    fetch('/api/golf-room',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'resume',roomId:target,playerId:pid})})
+      .then(r=>r.json())
+      .then(d=>{
+        if(d?.resume&&(d.room?.config?.gameMode??'h2h-1v1')==='h2h-1v1'){
+          setH2HResumePayload({...d,snap:active?.roomId===target?active:null})
+          return
+        }
+        if(active?.roomId===target) localStorage.removeItem(H2H_ACTIVE_KEY)
+        setH2HResuming(false); showJoin()
+      })
+      .catch(()=>{ setH2HResuming(false); showJoin() })
   },[])
+
+  // Apply the resume once player metadata is loaded (needed to pick the next question)
+  useEffect(()=>{
+    if(!h2hResumePayload||!metaReady) return
+    const d=h2hResumePayload
+    setH2HResumePayload(null)
+    resumeH2HMatch(d.room,d.role==='host',d.shots||[],d.snap)
+    setH2HResuming(false)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[h2hResumePayload,metaReady])
+
+  // Save this device's place in a 1v1 match so a reload can resume it; forget it when the match ends or is left
+  const h2hPrevStepRef=useRef<H2HStep>('off')
+  useEffect(()=>{
+    const wasPlaying=h2hPrevStepRef.current==='playing'
+    h2hPrevStepRef.current=h2hStep
+    if(h2hStep!=='playing'){ if(wasPlaying) localStorage.removeItem(H2H_ACTIVE_KEY); return }
+    if(h2hGameModeRef.current!=='h2h-1v1'||!h2hRoomIdRef.current) return
+    if(phase==='h2h-done'){ localStorage.removeItem(H2H_ACTIVE_KEY); return }
+    if(phase!=='playing') return
+    const snap:H2HActive={roomId:h2hRoomIdRef.current,isHost:h2hIsHost.current,holeIdx,strokes,remaining,pastPin,at:Date.now()}
+    localStorage.setItem(H2H_ACTIVE_KEY,JSON.stringify(snap))
+  },[h2hStep,phase,holeIdx,strokes,remaining,pastPin])
+
+  // 1v1 heartbeat: ping every 4s, track how long since the opponent's beat last changed
+  useEffect(()=>{
+    if(h2hStep!=='playing'||phase!=='playing'||h2hGameModeRef.current!=='h2h-1v1'){ setH2HOppQuietSecs(0); return }
+    let lastBeat:unknown=undefined
+    let changedAt=Date.now()
+    let stopped=false
+    const beat=async()=>{
+      const d=await fetch('/api/golf-room',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'ping',roomId:h2hRoomIdRef.current,playerId:h2hPlayerId.current,oppId:h2hOppId.current})})
+        .then(r=>r.json()).catch(()=>null)
+      if(stopped||!d) return
+      if(d.oppBeat!==null&&d.oppBeat!==lastBeat){ lastBeat=d.oppBeat; changedAt=Date.now() }
+    }
+    beat()
+    const pingId=setInterval(beat,4000)
+    const tickId=setInterval(()=>setH2HOppQuietSecs(Math.floor((Date.now()-changedAt)/1000)),1000)
+    return ()=>{ stopped=true; clearInterval(pingId); clearInterval(tickId) }
+  },[h2hStep,phase])
 
   // Simultaneous shot reveal: teammate (scramble) or opp captain (alt tee)
   useEffect(()=>{
@@ -2740,6 +2823,11 @@ export default function FootballGolf(){
       body:JSON.stringify({action:'join',roomId:code,guestId:pid,guestName:h2hPlayerName||'Guest'}),
     }).then(r=>r.json())
     if(res.error){setH2HError(res.error);return}
+    if(res.resume){
+      if((res.room?.config?.gameMode??'h2h-1v1')!=='h2h-1v1'){setH2HError('Game already started');return}
+      resumeH2HMatch(res.room,res.role==='host',res.shots||[],null)
+      return
+    }
     setSavedUsername(h2hPlayerName)
     const room=res.room
     const cfg=room.config
@@ -2848,6 +2936,147 @@ export default function FootballGolf(){
     }
     setH2HStep('playing')
     setPhase('playing')
+  }
+
+  // Rebuild a 1v1 match from the room and its shots after this page reloaded.
+  // `snap` is this device's last saved place (exact strokes incl. penalties), when it has one.
+  function resumeH2HMatch(room:H2HRoomRow,isHost:boolean,shots:H2HShotRow[],snap:H2HActive|null){
+    stopH2HPoll()
+    const cfg=room.config||{}
+    if(cfg.courseMode) setCourseMode(cfg.courseMode)
+    if(cfg.selectedCourse) setSelectedCourse(cfg.selectedCourse)
+    if(cfg.tee) setTee(cfg.tee)
+    if(cfg.numHoles) setNumHoles(cfg.numHoles)
+    h2hGameModeRef.current='h2h-1v1'; setMultiMode('h2h-1v1')
+    const myId:string=isHost?room.host_id:room.guest_id
+    const oppId:string=isHost?room.guest_id:room.host_id
+    h2hPlayerId.current=myId
+    h2hIsHost.current=isHost
+    h2hOppId.current=oppId
+    setH2HOppName((isHost?room.guest_name:room.host_name)||'')
+    if(!h2hPlayerName) setH2HPlayerName((isHost?room.host_name:room.guest_name)||'')
+    setH2HRoomId(room.id)
+    h2hRoomIdRef.current=room.id
+    const hs:Hole[]=[...(room.holes||[])]
+    const tc:Category[]=[...(room.tee_categories||[])]
+    if(cfg.sdHole&&cfg.sdCategory){hs.push(cfg.sdHole);tc.push(cfg.sdCategory)}
+    h2hRoomData.current={holes:hs,teeCategories:tc}
+    setHoles(hs)
+    usedLabels.current=new Set(tc.map(c=>c.label))
+    recentFilters.current=[]
+    recentStats.current=[]
+
+    const byIdx=(a:H2HShotRow,b:H2HShotRow)=>a.shot_idx-b.shot_idx
+    const mine=(h:number)=>shots.filter(s=>s.player_id===myId&&s.hole_idx===h).sort(byIdx)
+    const theirs=(h:number)=>shots.filter(s=>s.player_id===oppId&&s.hole_idx===h).sort(byIdx)
+
+    // Holes both players finished: rebuild scores and the match
+    const newScores:(number|null)[]=new Array(hs.length).fill(null)
+    const results:('W'|'L'|'H')[]=[]
+    let score=0
+    let hi=0
+    for(;hi<hs.length;hi++){
+      const myOut=mine(hi).find(s=>s.holed_out)
+      const oppOut=theirs(hi).find(s=>s.holed_out)
+      if(!myOut||!oppOut) break
+      newScores[hi]=myOut.hole_strokes
+      const r=myOut.hole_strokes<oppOut.hole_strokes?'W':myOut.hole_strokes>oppOut.hole_strokes?'L':'H'
+      results.push(r)
+      score+=r==='W'?1:r==='L'?-1:0
+    }
+    setMatchScore(score)
+    setH2HHoleResults(results)
+    setShotResult(null);setBunkerQ(null);setBunkerLieResult(null);setHoleResult(null)
+    setH2HFinishHoleReady(false)
+    setH2HOppShots([]);setShowOppGuesses(false);setH2HOppLastQuestion(null);setH2HOppQ(null)
+    setH2HOppTurnShot(null);setH2HOppShotReady(null)
+    h2hTeamBestRef.current=null
+    h2hPendingShot.current=null
+    setH2HStep('playing')
+    if(hi>=hs.length){
+      setScores(newScores)
+      setHoleIdx(hs.length-1)
+      setPhase('h2h-done')
+      return
+    }
+
+    // Current hole: my ball
+    const hole=hs[hi]
+    const my=mine(hi), op=theirs(hi)
+    const myLast=my[my.length-1]
+    const snapHere=snap&&snap.holeIdx===hi?snap:null
+    let rem=hole.distance, pp=false, st=0
+    if(myLast){
+      if(snapHere&&snapHere.strokes>myLast.shot_idx){
+        rem=snapHere.remaining; pp=snapHere.pastPin; st=snapHere.strokes
+      }else{
+        rem=myLast.holed_out?0:myLast.remaining_after
+        pp=!!myLast.past_pin
+        // Out of bounds leaves the ball where it was and costs a penalty stroke
+        const oob=!myLast.holed_out&&!!snapHere&&snapHere.remaining===myLast.remaining_after&&snapHere.pastPin===!!myLast.past_pin
+        st=myLast.shot_idx+1+(oob?1:0)
+      }
+    }
+    const iDone=!!myLast?.holed_out
+    if(iDone) newScores[hi]=myLast.hole_strokes
+    setScores(newScores)
+    setHoleIdx(hi)
+    setRemaining(rem)
+    setPastPin(pp)
+    setStrokes(st)
+    h2hMyRemainingRef.current=rem
+    h2hIFinishedRef.current=iDone
+    h2hMyHoleStrokes.current=iDone?myLast.hole_strokes:0
+
+    // Opponent's ball. Before my tee shot, keep theirs hidden: the tee shots reveal together.
+    const opLast=myLast?op[op.length-1]:undefined
+    const oppRem:number|null=opLast?(opLast.holed_out?0:opLast.remaining_after):null
+    const oppDone=!!opLast?.holed_out
+    h2hOppRemainingRef.current=oppRem
+    h2hOppPastPinRef.current=!!opLast?.past_pin
+    h2hOppShotIdxRef.current=opLast?opLast.shot_idx:-1
+    h2hOppFinishedRef.current=oppDone
+    h2hOppHoleStrokesRef.current=oppDone?opLast.hole_strokes:null
+    setH2HOppRemaining(oppRem)
+    setH2HOppPastPin(!!opLast?.past_pin)
+    setH2HOppHoledOut(oppDone)
+    setH2HOppShotCount(opLast?op.length:0)
+    if(myLast) op.forEach(mergeOppShot)
+
+    const teeCat=tc[hi]
+    if(st===0&&teeCat) setQuestion(teeCat)
+    else setQuestion(nextPickedCategory(rem))
+    resetInputs()
+    setPhase('playing')
+
+    // Whose turn
+    setH2HWaiting(false)
+    setH2HIsMyTurn(true)
+    if(!myLast) return                                  // my tee shot to play
+    if(iDone||!opLast){                                 // waiting on their tee shot, or on them to finish
+      setH2HIsMyTurn(false); setH2HWaiting(true); startOppPoll(hi); return
+    }
+    if(oppDone){
+      const oppFinal=opLast.hole_strokes
+      if(st>=oppFinal){                                 // can't tie any more: concede, as in normal play
+        const finishStrokes=st+1
+        h2hIFinishedRef.current=true
+        h2hMyHoleStrokes.current=finishStrokes
+        fetch('/api/golf-room',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'shot',roomId:room.id,playerId:myId,holeIdx:hi,shotIdx:st,remainingAfter:0,pastPin:false,holedOut:true,holeStrokes:finishStrokes,isGimme:false})})
+        resolveH2HHole(finishStrokes,oppFinal)
+      }
+      return
+    }
+    determineTurn(rem,oppRem??rem,hi)
+  }
+
+  function leaveH2HMatch(){
+    stopH2HPoll()
+    localStorage.removeItem(H2H_ACTIVE_KEY)
+    setH2HWaiting(false)
+    setH2HStep('off')
+    setPhase('setup')
   }
 
   // ── Sudden death ──────────────────────────────────────────────────────────
@@ -2973,6 +3202,14 @@ export default function FootballGolf(){
   const h2hInputStyle:React.CSSProperties={background:'#1e2d4a',border:'1px solid #2d3f5e',borderRadius:10,padding:'12px 16px',color:'white',fontSize:16,fontWeight:600,width:'100%',maxWidth:300,fontFamily:'inherit'}
   const h2hBtnStyle:React.CSSProperties={background:'#dc2626',color:'white',border:'none',borderRadius:10,padding:'13px 36px',fontSize:14,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}
   const h2hSecBtnStyle:React.CSSProperties={...h2hBtnStyle,background:'#1e2d4a'}
+
+  if(h2hResuming){
+    return(<><NavBar />
+      <div style={h2hScreenStyle}>
+        <div style={{fontSize:18,fontWeight:900,color:'white'}}>Rejoining your match…</div>
+      </div>
+    </>)
+  }
 
   if(h2hStep==='join'){
     const codeFromUrl = h2hCodeFromUrl
@@ -3612,6 +3849,20 @@ export default function FootballGolf(){
               </div>
             ) : h2hWaiting ? (
               <div style={{flex:1,display:'flex',flexDirection:'column',gap:8}}>
+
+                {/* Opponent stopped sending heartbeats (closed or backgrounded the tab) */}
+                {h2hGameModeRef.current==='h2h-1v1'&&h2hOppQuietSecs>=H2H_OPP_QUIET_BANNER_S&&(
+                  <div role="status" style={{display:'flex',alignItems:'center',gap:8,padding:'7px 10px',background:'rgba(245,158,11,0.12)',border:'1px solid rgba(245,158,11,0.35)',borderRadius:8}}>
+                    <div style={{flex:1,fontSize:12,fontWeight:700,color:'#fbbf24',lineHeight:1.3}}>
+                      {h2hOppName||'Your opponent'} may have lost connection. Waiting for them to come back…
+                    </div>
+                    {h2hOppQuietSecs>=H2H_OPP_QUIET_LEAVE_S&&(
+                      <button onClick={leaveH2HMatch} style={{flexShrink:0,background:'rgba(255,255,255,0.08)',color:'white',border:'1px solid rgba(255,255,255,0.15)',borderRadius:6,padding:'5px 10px',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
+                        Leave match
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* Compact waiting banner */}
                 <div style={{display:'flex',alignItems:'center',gap:8,padding:'7px 10px',background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.07)',borderRadius:8}}>
