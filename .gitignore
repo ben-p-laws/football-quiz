@@ -50,3 +50,8 @@ capture-*.mjs
 public/screenshots/audit-*.png
 public/screenshots/screen-football-golf-desktop.png
 skills-lock.json
+
+# playwright
+/test-results/
+/playwright-report/
+/tests/calibration/test-results/

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:calibration": "playwright test --config tests/calibration/playwright.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.103.0",
@@ -22,6 +23,7 @@
     "topojson-client": "^3.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
     "@types/better-sqlite3": "^9.6.0",
     "@types/d3-geo": "^3.1.1",
