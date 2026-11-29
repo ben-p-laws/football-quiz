@@ -1109,6 +1109,7 @@ export default function FootballGolf(){
   const h2hOppShotIdxRef = useRef(-1)
   const h2hIFinishedRef  = useRef(false)
   const h2hOppFinishedRef = useRef(false)
+  const h2hResolvedHoleRef = useRef(-1) // last hole index scored, so a hole is never scored twice
   const h2hMyRemainingRef = useRef(0)
   const h2hPendingShot = useRef<{result:ShotResult;toPos:number}|null>(null)
   const h2hPollRef     = useRef<ReturnType<typeof setInterval>|null>(null)
@@ -2603,6 +2604,9 @@ export default function FootballGolf(){
   }
 
   function resolveH2HHole(myStrokes:number,oppStrokes:number){
+    // A hole can be reached from several paths (poll, opp-shot effect, my last shot); score it once.
+    if(h2hResolvedHoleRef.current===holeIdx) return
+    h2hResolvedHoleRef.current=holeIdx
     let delta=0,label='Halved',color='#94a3b8'
     if(myStrokes<oppStrokes){delta=1;label='Hole Won';color='#22c55e'}
     else if(myStrokes>oppStrokes){delta=-1;label='Hole Lost';color='#ef4444'}
@@ -2789,6 +2793,9 @@ export default function FootballGolf(){
   }
 
   function startH2HGame(){
+    // New match (first start or rematch): nothing from the previous match may still run or count.
+    stopH2HPoll()
+    if(rematchPollRef.current){clearInterval(rematchPollRef.current);rematchPollRef.current=null}
     const rd=h2hRoomData.current
     const hs=rd.holes
     usedLabels.current=new Set()
@@ -2802,12 +2809,28 @@ export default function FootballGolf(){
     setShotResult(null)
     setPastPin(false)
     h2hMyHoleStrokes.current=0
+    h2hOppHoleStrokesRef.current=null
     h2hOppRemainingRef.current=null
+    h2hOppPastPinRef.current=false
     h2hOppShotIdxRef.current=-1
     h2hIFinishedRef.current=false
     h2hOppFinishedRef.current=false
+    h2hResolvedHoleRef.current=-1
+    h2hPendingShot.current=null
+    h2hTeamBestRef.current=null
     h2hMyRemainingRef.current=hs[0].distance
     h2hAltHostTurnRef.current=true
+    setHoleResult(null)
+    setH2HFinishHoleReady(false)
+    setBunkerQ(null)
+    setBunkerLieResult(null)
+    setH2HWaiting(false)
+    setH2HOppShotReady(null)
+    setH2HOppTurnShot(null)
+    setH2HOppShots([])
+    setShowOppGuesses(false)
+    setH2HOppLastQuestion(null)
+    setH2HOppQ(null)
     // 2v2 init
     const gm=h2hGameModeRef.current
     const is2v2=gm==='h2h-scramble'||gm==='h2h-alt'
