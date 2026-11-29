@@ -42,6 +42,12 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { username, holes, strokes, vs_par } = await req.json()
   if (!username || !holes) return NextResponse.json({ error: 'Missing params' }, { status: 400 })
+  // Reject rounds whose numbers can't belong to that hole count (e.g. an 18-hole round filed as 3 holes).
+  // Every hole is par 3 to 5 and takes at least one stroke.
+  const par = strokes - vs_par
+  if (![3, 6, 9, 18].includes(holes) || !Number.isInteger(strokes) || !Number.isInteger(vs_par)
+      || strokes < holes || par < holes * 3 || par > holes * 5)
+    return NextResponse.json({ error: 'Invalid round' }, { status: 400 })
   try {
     const { error } = await getClient().from('golf_leaderboard').insert({ username, holes, strokes, vs_par })
     if (error) throw new Error(error.message)
