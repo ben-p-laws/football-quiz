@@ -752,6 +752,9 @@ function generateBunkers(distance: number, hazards: Hazard[], count: number): Bu
   return bunkers
 }
 
+// Sudden-death hole per course: a par 3 from that course's own data.
+const SUDDEN_DEATH_HOLE: Record<string, number> = { 'pebble-beach': 7, augusta: 12, 'wii-golf': 2 }
+
 function buildCourse(tee: Tee, count: number, start = 1, courseId = 'pebble-beach'): Hole[] {
   const holeDefs = courseId === 'augusta' ? AUGUSTA_HOLES : courseId === 'wii-golf' ? WII_GOLF_HOLES : PEBBLE_BEACH
   const hazardMap = courseId === 'augusta' ? AUGUSTA_HAZARDS : courseId === 'wii-golf' ? WII_GOLF_HAZARDS : REAL_COURSE_HAZARDS
@@ -1097,6 +1100,7 @@ export default function FootballGolf(){
   const [h2hOppHoledOut, setH2HOppHoledOut] = useState(false)
   const [matchScore, setMatchScore] = useState(0)
   const [h2hHoleResults, setH2HHoleResults] = useState<('W'|'L'|'H')[]>([])
+  const [h2hSdBanner, setH2HSdBanner] = useState(false)
   const [h2hError, setH2HError] = useState('')
   const [h2hLinkCopied, setH2HLinkCopied] = useState(false)
   const [h2hFinishHoleReady, setH2HFinishHoleReady] = useState(false)
@@ -1136,6 +1140,7 @@ export default function FootballGolf(){
   // ── Play again / SD state ──────────────────────────────────────────────────
   const [h2hRematchWaiting, setH2HRematchWaiting] = useState(false)
   const rematchPollRef = useRef<ReturnType<typeof setInterval>|null>(null)
+  const h2hSeenSdRef = useRef<string|null>(null)
 
   // ── 2v2 state & refs ───────────────────────────────────────────────────────
   const [h2hPendingPlayers, setH2HPendingPlayers] = useState<{id:string;name:string}[]>([])
@@ -3128,18 +3133,27 @@ export default function FootballGolf(){
     setQuestion(cat)
     resetInputs()
     setPhase('playing')
+    setH2HSdBanner(true)
+    setTimeout(() => setH2HSdBanner(false), 4000)
   }
 
   async function startSuddenDeath() {
-    const dist = 150
-    const dz = Math.round(dist * 0.34)
-    const sdHole: Hole = {
-      number: 99, par: 3, distance: dist,
-      hazards: [{start: 25, end: dist - 20}],
-      bunkers: [], path: RANDOM_PATHS[0],
-      isIsland: true, dropZoneYards: dz,
+    // Real courses: replay a fixed par 3 so the hole exists in the position tables
+    // (a made-up hole number crashed the real-course renderer, ux-tester 012).
+    let sdHole: Hole
+    if (courseMode === 'real') {
+      const sdNum = SUDDEN_DEATH_HOLE[selectedCourse] ?? 7
+      sdHole = buildCourse(tee, 1, sdNum, selectedCourse)[0]
+    } else {
+      const dist = 150
+      sdHole = {
+        number: 99, par: 3, distance: dist,
+        hazards: [{start: 25, end: dist - 20}],
+        bunkers: [], path: RANDOM_PATHS[0],
+        isIsland: true, dropZoneYards: Math.round(dist * 0.34),
+      }
     }
-    const cat = nextPickedCategory(dist)
+    const cat = nextPickedCategory(sdHole.distance)
     await fetch('/api/golf-room', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ action: 'startSD', roomId: h2hRoomIdRef.current, sdHole, sdCategory: cat }),
@@ -3185,15 +3199,21 @@ export default function FootballGolf(){
       const d = await fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}`).then(r=>r.json()).catch(()=>null)
       if (!d?.room) return
       const room = d.room
-      // SD hole posted by host
-      if (room.config?.sdHole && room.config?.sdCategory) {
+      // SD hole posted by host (skip one we already set up: config keeps the last SD hole)
+      const sdCat = room.config?.sdCategory as Category | undefined
+      if (room.config?.sdHole && sdCat && sdCat.label !== h2hSeenSdRef.current) {
         clearInterval(rematchPollRef.current!)
         rematchPollRef.current = null
-        setupSdHole(room.config.sdHole as Hole, room.config.sdCategory as Category)
+        h2hSeenSdRef.current = sdCat.label
+        setupSdHole(room.config.sdHole as Hole, sdCat)
         return
       }
-      // Full rematch
-      if (room.status === 'playing') {
+      // Full rematch: the room stays 'playing' all match, so only start one when the
+      // host has posted new tee categories (rematch action), not on the first poll.
+      const labels = (cats: Category[] | undefined) => (cats ?? []).map(c => c.label).join('|')
+      const roomCats = room.tee_categories as Category[] | undefined
+      const isNewMatch = labels(roomCats) !== labels(h2hRoomData.current.teeCategories.slice(0, roomCats?.length ?? 0))
+      if (room.status === 'playing' && isNewMatch) {
         clearInterval(rematchPollRef.current!)
         rematchPollRef.current = null
         h2hRoomData.current = { holes: room.holes, teeCategories: room.tee_categories }
@@ -3537,6 +3557,13 @@ export default function FootballGolf(){
         .turn-pulse { animation: turnPulse 0.3s ease-out; }
       `}</style>
       <NavBar />
+
+      {/* ── Sudden death banner (fixed overlay, doesn't move the hole box) ── */}
+      {h2hSdBanner && (
+        <div role="status" style={{position:'fixed',top:72,left:'50%',transform:'translateX(-50%)',zIndex:60,background:'#dc2626',color:'white',fontWeight:900,fontSize:15,letterSpacing:'0.04em',textTransform:'uppercase',padding:'10px 18px',borderRadius:10,boxShadow:'0 6px 24px rgba(0,0,0,0.45)',whiteSpace:'nowrap',pointerEvents:'none'}}>
+          ⚡ Sudden death: next hole wins
+        </div>
+      )}
 
       {/* ── Rules overlay ── */}
       {showRules && (
