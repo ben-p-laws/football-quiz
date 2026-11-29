@@ -1288,10 +1288,31 @@ export default function FootballGolf(){
     if(!h2hResumePayload||!metaReady) return
     const d=h2hResumePayload
     setH2HResumePayload(null)
-    resumeH2HMatch(d.room,d.role==='host',d.shots||[],d.snap)
+    try{ resumeH2HMatch(d.room,d.role==='host',d.shots||[],d.snap) }
+    catch(err){ console.error('H2H resume failed',err); cancelH2HResume(); return }
     setH2HResuming(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[h2hResumePayload,metaReady])
+
+  // Never leave a player on "Rejoining your match…": give up after 10s
+  useEffect(()=>{
+    if(!h2hResuming) return
+    const id=setTimeout(cancelH2HResume,10000)
+    return ()=>clearTimeout(id)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[h2hResuming])
+
+  // Drop the saved match and go back to the golf lobby
+  function cancelH2HResume(){
+    localStorage.removeItem(H2H_ACTIVE_KEY)
+    setH2HResumePayload(null)
+    setH2HResuming(false)
+    stopH2HPoll()
+    setH2HStep('off')
+    setPhase('setup')
+    const url=new URL(window.location.href)
+    if(url.searchParams.has('room')){ url.searchParams.delete('room'); window.history.replaceState(null,'',url.toString()) }
+  }
 
   // Save this device's place in a 1v1 match so a reload can resume it; forget it when the match ends or is left
   const h2hPrevStepRef=useRef<H2HStep>('off')
@@ -3234,6 +3255,7 @@ export default function FootballGolf(){
     return(<><NavBar />
       <div style={h2hScreenStyle}>
         <div style={{fontSize:18,fontWeight:900,color:'white'}}>Rejoining your match…</div>
+        <button onClick={cancelH2HResume} style={{...h2hSecBtnStyle,marginTop:20}}>Back to golf lobby</button>
       </div>
     </>)
   }
