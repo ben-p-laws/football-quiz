@@ -1294,10 +1294,10 @@ export default function FootballGolf(){
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[h2hResumePayload,metaReady])
 
-  // Never leave a player on "Rejoining your match…": give up after 10s
+  // Never leave a player on "Rejoining your match…": give up after 30s (golf data can be slow after a deploy)
   useEffect(()=>{
     if(!h2hResuming) return
-    const id=setTimeout(cancelH2HResume,10000)
+    const id=setTimeout(cancelH2HResume,30000)
     return ()=>clearTimeout(id)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[h2hResuming])
@@ -3107,6 +3107,9 @@ export default function FootballGolf(){
   function leaveH2HMatch(){
     stopH2HPoll()
     localStorage.removeItem(H2H_ACTIVE_KEY)
+    // Drop ?room= too, or a reload would rejoin the same match
+    const url=new URL(window.location.href)
+    if(url.searchParams.has('room')){ url.searchParams.delete('room'); window.history.replaceState(null,'',url.toString()) }
     setH2HWaiting(false)
     setH2HStep('off')
     setPhase('setup')
@@ -3700,6 +3703,12 @@ export default function FootballGolf(){
         {/* H2H HUD */}
         {h2hStep==='playing'&&currentHole&&(
           <div style={{borderBottom:'1px solid #1e2d4a',marginBottom:4}}>
+            <div style={{display:'flex',justifyContent:'flex-end',paddingTop:6}}>
+              <button onClick={()=>{ if(window.confirm('Exit this game and go back to the golf lobby?')) leaveH2HMatch() }}
+                style={{background:'transparent',color:'rgba(255,255,255,0.55)',border:'1px solid rgba(255,255,255,0.15)',borderRadius:6,padding:'4px 10px',fontSize:11,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
+                Exit game
+              </button>
+            </div>
             <div style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0 6px'}}>
               <div style={{flex:1,display:'flex',flexDirection:'column',gap:1}}>
                 <div style={{display:'flex',alignItems:'center',gap:5}}>
