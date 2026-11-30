@@ -991,6 +991,21 @@ type H2HShotRow = {player_id:string;hole_idx:number;shot_idx:number;remaining_af
 type H2HRoomRow = {id:string;host_id:string;host_name:string;guest_id:string;guest_name:string;holes:Hole[];tee_categories:Category[];config?:{courseMode?:'real'|'random';selectedCourse?:string;tee?:Tee;numHoles?:3|6|9|18;gameMode?:string;sdHole?:Hole;sdCategory?:Category}}
 type H2HResume = {room:H2HRoomRow;role:'host'|'guest';shots:H2HShotRow[];snap:H2HActive|null}
 
+// Shots a player has taken this hole once this shot row is in. shot_idx already counts
+// earlier penalty strokes; hole_strokes is the final count once holed.
+function shotsTakenAfter(s:{shot_idx:number;holed_out?:boolean;hole_strokes?:number|null}):number{
+  return s.holed_out&&s.hole_strokes!=null?s.hole_strokes:s.shot_idx+1
+}
+
+function plural(n:number,w:string){ return `${n} ${w}${n===1?'':'s'}` }
+
+function initials(name:string){
+  const parts=name.trim().split(/\s+/).filter(Boolean)
+  if(parts.length===0) return 'OPP'
+  if(parts.length===1) return parts[0].slice(0,3).toUpperCase()
+  return parts.slice(0,3).map(p=>p[0]).join('').toUpperCase()
+}
+
 function calcNewBallState(result:ShotResult, remaining:number, pastPin:boolean):{remaining:number;pastPin:boolean}{
   if(result.isOOB) return {remaining:result.waterDropRemaining??remaining,pastPin}
   if(result.isHoled||result.isGimme) return {remaining:0,pastPin:false}
@@ -1100,6 +1115,7 @@ export default function FootballGolf(){
   const [h2hOppHoledOut, setH2HOppHoledOut] = useState(false)
   const [matchScore, setMatchScore] = useState(0)
   const [h2hHoleResults, setH2HHoleResults] = useState<('W'|'L'|'H')[]>([])
+  const [h2hHoleStrokes, setH2HHoleStrokes] = useState<{me:number;opp:number}[]>([]) // per finished hole
   const [h2hSdBanner, setH2HSdBanner] = useState(false)
   const [h2hError, setH2HError] = useState('')
   const [h2hLinkCopied, setH2HLinkCopied] = useState(false)
@@ -1362,7 +1378,7 @@ export default function FootballGolf(){
     setH2HOppRemaining(oHoledOut?0:oRem)
     setH2HOppPastPin(oPP)
     if(oHoledOut){setH2HOppHoledOut(true);h2hOppHoleStrokesRef.current=h2hOppShotReady.hole_strokes;h2hOppFinishedRef.current=true}
-    setH2HOppShotCount(c=>isTeamScramble?c+1:1)
+    setH2HOppShotCount(c=>isTeamScramble?c+1:shotsTakenAfter(h2hOppShotReady))
     if(isTeamScramble){
       // h2hOppShotReady = teammate's shot — compute team best ball
       const {result:myResult}=h2hPendingShot.current
@@ -1407,7 +1423,7 @@ export default function FootballGolf(){
     h2hOppRemainingRef.current=oHoledOut?0:oRem
     h2hOppPastPinRef.current=oPP
     h2hOppShotIdxRef.current=h2hOppTurnShot.shot_idx
-    setH2HOppShotCount(c=>c+1)
+    setH2HOppShotCount(shotsTakenAfter(h2hOppTurnShot))
     setH2HOppRemaining(oHoledOut?0:oRem)
     setH2HOppPastPin(oPP)
 
@@ -1584,6 +1600,15 @@ export default function FootballGolf(){
   const totalStrokes    = completedScores.reduce((s,n)=>s+n,0)
   const vsPar           = totalStrokes-completedPar
   const vsParStr        = vsPar===0?'E':vsPar>0?`+${vsPar}`:String(vsPar)
+
+  // H2H standings: shots TAKEN this hole. My shot counts once its result shows,
+  // the same moment the opponent's phone gets it from the poll.
+  const myHoledN:number|null = h2hHoleStrokes[holeIdx]?.me ?? scores[holeIdx]
+    ?? (shotResult&&(shotResult.isHoled||shotResult.isGimme) ? strokes+1+(shotResult.isGimme?1:0) : null)
+  const myShotsTaken = shotResult ? strokes+1+(shotResult.isOOB?1:0) : strokes
+  const myYdsNow     = shotResult ? calcNewBallState(shotResult,remaining,pastPin).remaining : remaining
+  const myHudLine    = myHoledN!=null ? `Holed · ${myHoledN}` : `${plural(myShotsTaken,'shot')} · ${myYdsNow} yds`
+  const oppHudLine   = h2hOppHoledOut ? `Holed · ${h2hOppShotCount}` : `${plural(h2hOppShotCount,'shot')} · ${h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}`
 
   // Absolute ball pos in yards from tee — >distance means ball is past the pin
   const ballPos = currentHole
@@ -2723,6 +2748,7 @@ export default function FootballGolf(){
     else if(myStrokes>oppStrokes){delta=-1;label='Hole Lost';color='#ef4444'}
     setMatchScore(prev=>prev+delta)
     setH2HHoleResults(prev=>[...prev, delta===1?'W':delta===-1?'L':'H'])
+    setH2HHoleStrokes(prev=>{const n=[...prev];n[holeIdx]={me:myStrokes,opp:oppStrokes};return n})
     setHoleResult({label,color,diff:0})
     setH2HFinishHoleReady(true)
   }
@@ -2977,6 +3003,7 @@ export default function FootballGolf(){
     setH2HOppHoledOut(false)
     setMatchScore(0)
     setH2HHoleResults([])
+    setH2HHoleStrokes([])
     const firstTeeCat=rd.teeCategories[0]
     usedLabels.current.add(firstTeeCat.label)
     const firstTeeF=firstTeeCat.natFilter||firstTeeCat.clubFilter||firstTeeCat.continentFilter||(firstTeeCat.letterFilter?`letter:${firstTeeCat.letterFilter}`:undefined)
@@ -3029,6 +3056,7 @@ export default function FootballGolf(){
     // Holes both players finished: rebuild scores and the match
     const newScores:(number|null)[]=new Array(hs.length).fill(null)
     const results:('W'|'L'|'H')[]=[]
+    const holeStrokes:{me:number;opp:number}[]=[]
     let score=0
     let hi=0
     for(;hi<hs.length;hi++){
@@ -3038,10 +3066,12 @@ export default function FootballGolf(){
       newScores[hi]=myOut.hole_strokes
       const r=myOut.hole_strokes<oppOut.hole_strokes?'W':myOut.hole_strokes>oppOut.hole_strokes?'L':'H'
       results.push(r)
+      holeStrokes.push({me:myOut.hole_strokes,opp:oppOut.hole_strokes})
       score+=r==='W'?1:r==='L'?-1:0
     }
     setMatchScore(score)
     setH2HHoleResults(results)
+    setH2HHoleStrokes(holeStrokes)
     setShotResult(null);setBunkerQ(null);setBunkerLieResult(null);setHoleResult(null)
     setH2HFinishHoleReady(false)
     setH2HOppShots([]);setShowOppGuesses(false);setH2HOppLastQuestion(null);setH2HOppQ(null)
@@ -3096,7 +3126,7 @@ export default function FootballGolf(){
     setH2HOppRemaining(oppRem)
     setH2HOppPastPin(!!opLast?.past_pin)
     setH2HOppHoledOut(oppDone)
-    setH2HOppShotCount(opLast?op.length:0)
+    setH2HOppShotCount(opLast?shotsTakenAfter(opLast):0)
     if(myLast) op.forEach(mergeOppShot)
 
     const teeCat=tc[hi]
@@ -3707,6 +3737,11 @@ export default function FootballGolf(){
             </div>
             {h2hFinishHoleReady ? (
               <>
+                {h2hHoleStrokes[holeIdx]&&(
+                  <div data-testid="h2h-hole-totals" style={{fontSize:18,fontWeight:800,color:'white',marginTop:10}}>
+                    You {h2hHoleStrokes[holeIdx].me} · {h2hOppName||'Opponent'} {h2hHoleStrokes[holeIdx].opp}
+                  </div>
+                )}
                 <div style={{fontSize:16,fontWeight:700,color:'rgba(255,255,255,0.6)',marginTop:10}}>
                   {matchScore===0?'All Square':matchScore>0?`${matchScore} UP`:`${Math.abs(matchScore)} DOWN`}
                 </div>
@@ -3740,7 +3775,7 @@ export default function FootballGolf(){
                   <div style={{fontSize:12,fontWeight:h2hIsMyTurn?900:600,color:h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hPlayerName||'You'}</div>
                   {h2hIsMyTurn&&<div style={{fontSize:10,fontWeight:800,color:'#22c55e'}}>▶</div>}
                 </div>
-                <div style={{fontSize:13,fontWeight:800,color:h2hIsMyTurn?'#22c55e':'rgba(255,255,255,0.55)',paddingLeft:13}}>Sh {strokes+1} · {remaining} yds</div>
+                <div data-testid="h2h-hud-me" style={{fontSize:13,fontWeight:800,color:myHoledN!=null||h2hIsMyTurn?'#22c55e':'rgba(255,255,255,0.55)',paddingLeft:13,whiteSpace:'nowrap'}}>{myHudLine}</div>
               </div>
               <div style={{textAlign:'center',flexShrink:0}}>
                 {(multiMode==='team-scramble'||multiMode==='team-alt') ? (
@@ -3760,8 +3795,8 @@ export default function FootballGolf(){
                   <div style={{fontSize:12,fontWeight:!h2hIsMyTurn?900:600,color:!h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||'Opp'}</div>
                   <div style={{width:8,height:8,borderRadius:'50%',background:'#fbbf24',flexShrink:0}}/>
                 </div>
-                <div style={{fontSize:13,fontWeight:800,color:!h2hIsMyTurn?'#fbbf24':'rgba(255,255,255,0.55)',paddingRight:13}}>
-                  Sh {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}
+                <div data-testid="h2h-hud-opp" style={{fontSize:13,fontWeight:800,color:h2hOppHoledOut?'#22c55e':!h2hIsMyTurn?'#fbbf24':'rgba(255,255,255,0.55)',paddingRight:13,whiteSpace:'nowrap'}}>
+                  {oppHudLine}
                 </div>
               </div>
             </div>
@@ -3898,7 +3933,7 @@ export default function FootballGolf(){
 
           {/* Left panel */}
           <div style={{flex:13,padding:'12px 8px 20px',display:'flex',flexDirection:'column',gap:10,minWidth:0,position:'relative',zIndex:1}}>
-            <Scorecard holes={holes} scores={scores} currentIdx={holeIdx} course={courseMode === 'real' ? selectedCourse : 'random'} h2hHoleResults={h2hStep==='playing'?h2hHoleResults:undefined} />
+            <Scorecard holes={holes} scores={scores} currentIdx={holeIdx} course={courseMode === 'real' ? selectedCourse : 'random'} h2hHoleResults={h2hStep==='playing'?h2hHoleResults:undefined} h2hHoleStrokes={h2hStep==='playing'?h2hHoleStrokes:undefined} oppLabel={initials(h2hOppName)} />
             {/* Hole info */}
             <div style={{display:'flex',flexDirection:'column',gap:4,padding:'2px 0 4px',borderBottom:'1px solid rgba(255,255,255,0.07)',paddingBottom:10}}>
               <div style={{display:'flex',alignItems:'center'}}>
@@ -3909,6 +3944,13 @@ export default function FootballGolf(){
               {(()=>{
                 const approachPos = pastPin ? -1 : currentHole.distance - remaining
                 const inBunker = !pastPin && currentHole.bunkers.some(b => approachPos >= b.start && approachPos <= b.end)
+                // H2H, I've holed out and the opponent is still playing
+                if(h2hStep==='playing'&&myHoledN!=null&&!h2hOppHoledOut&&!holeResult&&!isAnimating) return (
+                  <div data-testid="h2h-holed-header" style={{display:'flex',flexDirection:'column',gap:2}}>
+                    <span style={{fontSize:22,fontWeight:900,color:'#22c55e',lineHeight:1}}>You holed out in {myHoledN}</span>
+                    <span style={{fontSize:12,fontWeight:700,color:'#fbbf24'}}>{h2hOppName||'Opponent'} is on {plural(h2hOppShotCount,'shot')}{h2hOppRemaining!==null?`, ${h2hOppRemaining} yds out`:''}</span>
+                  </div>
+                )
                 // H2H, opponent's turn: the header shows their shot, not yours
                 if(h2hStep==='playing'&&h2hWaiting&&!h2hIsMyTurn&&!shotResult&&!isAnimating&&!bunkerQ&&!bunkerLieResult) return (
                   <div style={{display:'flex',flexDirection:'column',gap:2}}>
@@ -4658,15 +4700,18 @@ const TB_LOGO_SVG = (
   </svg>
 )
 
-function Scorecard({holes,scores,currentIdx,course,h2hHoleResults}:{
+function Scorecard({holes,scores,currentIdx,course,h2hHoleResults,h2hHoleStrokes,oppLabel}:{
   holes:Hole[];scores:(number|null)[];currentIdx:number;course?:string;h2hHoleResults?:('W'|'L'|'H')[]
+  h2hHoleStrokes?:{me:number;opp:number}[];oppLabel?:string
 }){
-  const ROW_H = 20
+  // H2H: four rows (HOLE, PAR, YOU, opponent) in the same 60px as the three solo rows
+  const h2hRows = !!h2hHoleStrokes
+  const ROW_H = h2hRows ? 15 : 20
   const COL_W = 28
   const LABEL_W = 46
   const rowBorder = '1px solid rgba(255,255,255,0.07)'
   const logoSrc = course ? COURSE_LOGOS[course] : undefined
-  const GRID_H = ROW_H * 3
+  const GRID_H = 60
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -4697,7 +4742,14 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults}:{
         <div style={{width:LABEL_W,flexShrink:0}}>
           <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)',borderBottom:rowBorder}}>HOLE</div>
           <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)',borderBottom:rowBorder}}>PAR</div>
-          <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)'}}>SCORE</div>
+          {h2hRows ? (
+            <>
+              <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:800,color:'#22c55e',borderBottom:rowBorder}}>YOU</div>
+              <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:800,color:'#fbbf24',overflow:'hidden',whiteSpace:'nowrap'}}>{oppLabel||'OPP'}</div>
+            </>
+          ) : (
+            <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)'}}>SCORE</div>
+          )}
         </div>
 
         {/* Scrolling hole columns */}
@@ -4712,6 +4764,23 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults}:{
                 <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:500,color:'rgba(255,255,255,0.45)',borderBottom:rowBorder}}>
                   {h.par}
                 </div>
+                {h2hRows ? (()=>{
+                  const st=h2hHoleStrokes![i]
+                  const r=h2hHoleResults?.[i]
+                  const cell=(n:number|undefined,won:boolean,color:string,border?:boolean)=>(
+                    <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center',borderBottom:border?rowBorder:undefined}}>
+                      {n==null
+                        ? <div style={{width:4,height:4,borderRadius:'50%',background:'rgba(255,255,255,0.12)'}}/>
+                        : won
+                          ? <div style={{display:'flex',alignItems:'center',justifyContent:'center',width:14,height:14,borderRadius:'50%',background:color,fontSize:9,fontWeight:900,color:'#0a0f1e'}}>{n}</div>
+                          : <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.7)'}}>{n}</div>}
+                    </div>
+                  )
+                  return <>
+                    {cell(st?.me,r==='W','#22c55e',true)}
+                    {cell(st?.opp,r==='L','#fbbf24')}
+                  </>
+                })() : (
                 <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center'}}>
                   {h2hHoleResults && i < h2hHoleResults.length ? (
                     h2hHoleResults[i]==='W'
@@ -4726,6 +4795,7 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults}:{
                       : <ScoreCell score={scores[i]!} par={h.par}/>
                   }
                 </div>
+                )}
               </div>
             )
           })}
