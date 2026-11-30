@@ -2467,11 +2467,11 @@ export default function FootballGolf(){
   // distance, so the opponent's phone reads it as a pick-up (isConcededShot) and moves on with us.
   function pickUpAtCap(shotIdx:number,rem:number,hi:number=holeIdx,par:number|undefined=currentHole?.par){
     const cap=h2hStrokeCap(par)
-    const note=`You picked up at the ${cap}-shot limit`
+    const note=h2hOppFinishedRef.current&&h2hConcede?.opp!=null?`You both picked up at the ${cap}-shot limit`:`You picked up at the ${cap}-shot limit`
     h2hCapNoteRef.current=note
     h2hIFinishedRef.current=true
     h2hMyHoleStrokes.current=cap
-    h2hMyRemainingRef.current=rem
+    h2hMyRemainingRef.current=0 // out of the hole: turn order must never hand me the ball again (HUD keeps the yds via h2hConcede)
     setStrokes(shotIdx)
     setScores(prev=>{const n=[...prev];n[hi]=cap;return n})
     fetch('/api/golf-room',{method:'POST',headers:{'Content-Type':'application/json'},
