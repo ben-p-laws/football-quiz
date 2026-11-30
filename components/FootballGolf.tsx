@@ -1002,6 +1002,10 @@ function isConcededShot(s:{holed_out?:boolean;is_gimme?:boolean;remaining_after?
   return !!s.holed_out&&!s.is_gimme&&(s.remaining_after??0)>0
 }
 
+// 1v1 pick-up rule: the most you can score on a hole is triple par (12 on a par 4).
+// Miss with your last shot before that and the ball is picked up for the max.
+function h2hStrokeCap(par:number|undefined){ return 3*(par??4) }
+
 function plural(n:number,w:string){ return `${n} ${w}${n===1?'':'s'}` }
 
 function initials(name:string){
@@ -1121,7 +1125,7 @@ export default function FootballGolf(){
   const [h2hOppPastPin, setH2HOppPastPin] = useState(false)
   const [h2hOppHoledOut, setH2HOppHoledOut] = useState(false)
   // Who picked up this hole (auto-concede) and from how far out
-  const [h2hConcede, setH2HConcede] = useState<{who:'me'|'opp';yds:number}|null>(null)
+  const [h2hConcede, setH2HConcede] = useState<{me?:number;opp?:number}|null>(null) // yds out when each player picked up
   const [matchScore, setMatchScore] = useState(0)
   const [h2hHoleResults, setH2HHoleResults] = useState<('W'|'L'|'H')[]>([])
   const [h2hHoleStrokes, setH2HHoleStrokes] = useState<{me:number;opp:number}[]>([]) // per finished hole
@@ -1160,6 +1164,7 @@ export default function FootballGolf(){
   const h2hOppShotIdxRef = useRef(-1)
   const h2hIFinishedRef  = useRef(false)
   const h2hOppFinishedRef = useRef(false)
+  const h2hCapNoteRef = useRef<string|null>(null) // set when I pick up at the stroke cap, shown on the hole card
   const h2hResolvedHoleRef = useRef(-1) // last hole index scored, so a hole is never scored twice
   const h2hMyRemainingRef = useRef(0)
   const h2hPendingShot = useRef<{result:ShotResult;toPos:number}|null>(null)
@@ -1453,7 +1458,7 @@ export default function FootballGolf(){
     h2hOppShotIdxRef.current=h2hOppTurnShot.shot_idx
     setH2HOppShotCount(shotsTakenAfter(h2hOppTurnShot))
     setH2HOppRemaining(oHoledOut&&!oConceded?0:oRem)
-    if(oConceded) setH2HConcede({who:'opp',yds:oRem})
+    if(oConceded) setH2HConcede(c=>({...c,opp:oRem}))
     setH2HOppPastPin(oPP)
 
     // Alt shot (team-alt or h2h-alt): inherit partner's position, flip turn
@@ -1486,7 +1491,7 @@ export default function FootballGolf(){
       h2hOppHoleStrokesRef.current=h2hOppTurnShot.hole_strokes
       h2hOppFinishedRef.current=true
       if(h2hIFinishedRef.current){
-        resolveH2HHole(h2hMyHoleStrokes.current,h2hOppTurnShot.hole_strokes,oConceded?`${h2hOppName||'Your opponent'} picked up`:undefined)
+        resolveH2HHole(h2hMyHoleStrokes.current,h2hOppTurnShot.hole_strokes,oConceded?(h2hCapNoteRef.current?`You both picked up at the ${h2hMyHoleStrokes.current}-shot limit`:`${h2hOppName||'Your opponent'} picked up`):h2hCapNoteRef.current??undefined)
       } else {
         const oppFinal=h2hOppTurnShot.hole_strokes
         if(strokesRef.current>=oppFinal){
@@ -1499,7 +1504,7 @@ export default function FootballGolf(){
             body:JSON.stringify({action:'shot',roomId:h2hRoomIdRef.current,playerId:h2hPlayerId.current,
               holeIdx,shotIdx:strokesRef.current,remainingAfter:yds,pastPin:false,holedOut:true,
               holeStrokes:finishStrokes,isGimme:false})})
-          setH2HConcede({who:'me',yds})
+          setH2HConcede(c=>({...c,me:yds}))
           resolveH2HHole(finishStrokes,oppFinal,concedeNote(oppFinal))
         } else {
           setH2HIsMyTurn(true) // opp finished, I keep playing
@@ -1643,8 +1648,8 @@ export default function FootballGolf(){
     ?? (shotResult&&(shotResult.isHoled||shotResult.isGimme) ? strokes+1+(shotResult.isGimme?1:0) : null)
   const myShotsTaken = shotResult ? strokes+1+(shotResult.isOOB?1:0) : strokes
   const myYdsNow     = shotResult ? calcNewBallState(shotResult,remaining,pastPin).remaining : remaining
-  const myHudLine    = h2hConcede?.who==='me' ? `Picked up · ${h2hConcede.yds} yds` : myHoledN!=null ? `Holed · ${myHoledN}` : `${plural(myShotsTaken,'shot')} · ${myYdsNow} yds`
-  const oppHudLine   = h2hConcede?.who==='opp' ? `Picked up · ${h2hConcede.yds} yds` : h2hOppHoledOut ? `Holed · ${h2hOppShotCount}` : `${plural(h2hOppShotCount,'shot')} · ${h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}`
+  const myHudLine    = h2hConcede?.me!=null ? `Picked up · ${h2hConcede.me} yds` : myHoledN!=null ? `Holed · ${myHoledN}` : `${plural(myShotsTaken,'shot')} · ${myYdsNow} yds`
+  const oppHudLine   = h2hConcede?.opp!=null ? `Picked up · ${h2hConcede.opp} yds` : h2hOppHoledOut ? `Holed · ${h2hOppShotCount}` : `${plural(h2hOppShotCount,'shot')} · ${h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}`
 
   // Absolute ball pos in yards from tee — >distance means ball is past the pin
   const ballPos = currentHole
@@ -2353,6 +2358,7 @@ export default function FootballGolf(){
           return
         }
         h2hMyRemainingRef.current=newRemaining
+        if(h2hGameModeRef.current==='h2h-1v1'&&newStrokes>=h2hStrokeCap(currentHole.par)-1){pickUpAtCap(newStrokes,newRemaining);return}
         if(h2hOppFinishedRef.current){
           const oppFinal=h2hOppHoleStrokesRef.current!
           if(newStrokes+1>oppFinal){
@@ -2363,7 +2369,7 @@ export default function FootballGolf(){
               body:JSON.stringify({action:'shot',roomId:h2hRoomIdRef.current,playerId:h2hPlayerId.current,
                 holeIdx,shotIdx:newStrokes,remainingAfter:newRemaining,pastPin:false,holedOut:true,
                 holeStrokes:finishStrokes,isGimme:false})})
-            setH2HConcede({who:'me',yds:newRemaining})
+            setH2HConcede(c=>({...c,me:newRemaining}))
             resolveH2HHole(finishStrokes,oppFinal,concedeNote(oppFinal))
             return
           }
@@ -2436,6 +2442,7 @@ export default function FootballGolf(){
         setH2HIsMyTurn(false);setH2HWaiting(true);startOppPoll(holeIdx)
         return
       }
+      if(h2hGameModeRef.current==='h2h-1v1'&&newStrokes>=h2hStrokeCap(currentHole.par)-1){pickUpAtCap(newStrokes,newRemaining);return}
       if(h2hOppFinishedRef.current){
         const oppFinal=h2hOppHoleStrokesRef.current!
         if(newStrokes+1>oppFinal){
@@ -2446,13 +2453,38 @@ export default function FootballGolf(){
             body:JSON.stringify({action:'shot',roomId:h2hRoomIdRef.current,playerId:h2hPlayerId.current,
               holeIdx,shotIdx:newStrokes,remainingAfter:newRemaining,pastPin:false,holedOut:true,
               holeStrokes:finishStrokes,isGimme:false})})
-          setH2HConcede({who:'me',yds:newRemaining})
+          setH2HConcede(c=>({...c,me:newRemaining}))
           resolveH2HHole(finishStrokes,oppFinal,concedeNote(oppFinal))
           return
         }
       } else {
         determineTurn(newRemaining,h2hOppRemainingRef.current??newRemaining,holeIdx)
       }
+    }
+  }
+
+  // Triple-par pick-up (1v1). shotIdx follows my last real shot; posted as holed out with the ball's
+  // distance, so the opponent's phone reads it as a pick-up (isConcededShot) and moves on with us.
+  function pickUpAtCap(shotIdx:number,rem:number,hi:number=holeIdx,par:number|undefined=currentHole?.par){
+    const cap=h2hStrokeCap(par)
+    const note=`You picked up at the ${cap}-shot limit`
+    h2hCapNoteRef.current=note
+    h2hIFinishedRef.current=true
+    h2hMyHoleStrokes.current=cap
+    h2hMyRemainingRef.current=rem
+    setStrokes(shotIdx)
+    setScores(prev=>{const n=[...prev];n[hi]=cap;return n})
+    fetch('/api/golf-room',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'shot',roomId:h2hRoomIdRef.current,playerId:h2hPlayerId.current,
+        holeIdx:hi,shotIdx,remainingAfter:rem,pastPin:false,holedOut:true,holeStrokes:cap,isGimme:false})})
+    setH2HConcede(c=>({...c,me:rem}))
+    if(h2hOppFinishedRef.current){
+      resolveH2HHole(cap,h2hOppHoleStrokesRef.current??cap,note)
+    } else {
+      setHoleResult({label:'Picked up',color:'#94a3b8',diff:cap-(par??4),note})
+      setH2HIsMyTurn(false)
+      setH2HWaiting(true)
+      startOppPoll(hi)
     }
   }
 
@@ -2825,6 +2857,7 @@ export default function FootballGolf(){
     h2hIFinishedRef.current=false
     h2hOppFinishedRef.current=false
     h2hMyHoleStrokes.current=0
+    h2hCapNoteRef.current=null
     h2hTeamBestRef.current=null
     // 2v2 resets
     const gm=h2hGameModeRef.current
@@ -3181,7 +3214,9 @@ export default function FootballGolf(){
     setH2HOppRemaining(oppRem)
     setH2HOppPastPin(!!opLast?.past_pin)
     setH2HOppHoledOut(oppDone)
-    setH2HConcede(iDone&&isConcededShot(myLast)?{who:'me',yds:myLast.remaining_after}:oppDone&&isConcededShot(opLast)?{who:'opp',yds:opLast.remaining_after}:null)
+    const myPick=iDone&&isConcededShot(myLast)?myLast.remaining_after:undefined
+    const oppPick=oppDone&&isConcededShot(opLast)?opLast.remaining_after:undefined
+    setH2HConcede(myPick!=null||oppPick!=null?{me:myPick,opp:oppPick}:null)
     setH2HOppShotCount(opLast?shotsTakenAfter(opLast):0)
     if(myLast) op.forEach(mergeOppShot)
 
@@ -3195,6 +3230,9 @@ export default function FootballGolf(){
     setH2HWaiting(false)
     setH2HIsMyTurn(true)
     if(!myLast) return                                  // my tee shot to play
+    if(!iDone&&st>=h2hStrokeCap(hole.par)-1){           // missed my last shot, then left before picking up
+      pickUpAtCap(st,rem,hi,hole.par); return
+    }
     if(iDone||!opLast){                                 // waiting on their tee shot, or on them to finish
       setH2HIsMyTurn(false); setH2HWaiting(true); startOppPoll(hi); return
     }
@@ -3206,7 +3244,7 @@ export default function FootballGolf(){
         h2hMyHoleStrokes.current=finishStrokes
         fetch('/api/golf-room',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({action:'shot',roomId:room.id,playerId:myId,holeIdx:hi,shotIdx:st,remainingAfter:rem,pastPin:false,holedOut:true,holeStrokes:finishStrokes,isGimme:false})})
-        setH2HConcede({who:'me',yds:rem})
+        setH2HConcede(c=>({...c,me:rem}))
         resolveH2HHole(finishStrokes,oppFinal,concedeNote(oppFinal))
       }
       return
@@ -3401,6 +3439,7 @@ export default function FootballGolf(){
               ['⚽','Their combined stat = shot distance in yards'],
               ['🏌️','Driver is capped at 300 yds — anything over is OOB'],
               ['🎯','Land within 5 yards of the pin = auto gimme'],
+              ['✋','1v1: miss on your last shot before triple par and you pick up (12 on a par 4)'],
             ] as const).map(([icon,text],i)=>(
               <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:12}}>
                 <div style={{fontSize:20,lineHeight:1.2,flexShrink:0}}>{icon}</div>
@@ -3914,7 +3953,7 @@ export default function FootballGolf(){
                   <div style={{fontSize:12,fontWeight:h2hIsMyTurn?900:600,color:h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hPlayerName||'You'}</div>
                   {h2hIsMyTurn&&<div style={{fontSize:10,fontWeight:800,color:'#22c55e'}}>▶</div>}
                 </div>
-                <div data-testid="h2h-hud-me" style={{fontSize:13,fontWeight:800,color:h2hConcede?.who==='me'?'rgba(255,255,255,0.55)':myHoledN!=null||h2hIsMyTurn?'#22c55e':'rgba(255,255,255,0.55)',paddingLeft:13,whiteSpace:'nowrap'}}>{myHudLine}</div>
+                <div data-testid="h2h-hud-me" style={{fontSize:13,fontWeight:800,color:h2hConcede?.me!=null?'rgba(255,255,255,0.55)':myHoledN!=null||h2hIsMyTurn?'#22c55e':'rgba(255,255,255,0.55)',paddingLeft:13,whiteSpace:'nowrap'}}>{myHudLine}</div>
               </div>
               <div style={{textAlign:'center',flexShrink:0}}>
                 {(multiMode==='team-scramble'||multiMode==='team-alt') ? (
@@ -3935,7 +3974,7 @@ export default function FootballGolf(){
                   {h2hCoop&&<div data-testid="h2h-hud-partner" style={{fontSize:10,fontWeight:800,color:'#0a0f1e',background:'#fbbf24',borderRadius:4,padding:'1px 5px',textTransform:'uppercase',letterSpacing:'0.04em',flexShrink:0}}>Partner</div>}
                   <div style={{width:8,height:8,borderRadius:'50%',background:'#fbbf24',flexShrink:0}}/>
                 </div>
-                <div data-testid="h2h-hud-opp" style={{fontSize:13,fontWeight:800,color:h2hConcede?.who==='opp'?'rgba(255,255,255,0.55)':h2hOppHoledOut?'#22c55e':!h2hIsMyTurn?'#fbbf24':'rgba(255,255,255,0.55)',paddingRight:13,whiteSpace:'nowrap'}}>
+                <div data-testid="h2h-hud-opp" style={{fontSize:13,fontWeight:800,color:h2hConcede?.opp!=null?'rgba(255,255,255,0.55)':h2hOppHoledOut?'#22c55e':!h2hIsMyTurn?'#fbbf24':'rgba(255,255,255,0.55)',paddingRight:13,whiteSpace:'nowrap'}}>
                   {oppHudLine}
                 </div>
               </div>
@@ -3949,10 +3988,12 @@ export default function FootballGolf(){
                 const kind:'mine'|'theirs'|'locked'=lockedIn?'locked':h2hIsMyTurn?'mine':'theirs'
                 // Opponent is in and this is my last shot that can still halve: miss and the hole is conceded
                 const lastChance=h2hGameModeRef.current==='h2h-1v1'&&h2hOppHoledOut&&!h2hConcede&&!shotResult&&strokes+1===h2hOppShotCount
+                // Next shot is the last before the triple-par pick-up
+                const capShot=h2hGameModeRef.current==='h2h-1v1'&&h2hConcede?.me==null&&!shotResult&&strokes+1>=h2hStrokeCap(currentHole?.par)-1
                 const text=kind==='locked'
                   ? (strokes===0?`Your tee shot is in. Waiting for ${oppN}…`:`Your shot is in. Waiting for ${oppN}…`)
                   : kind==='mine'
-                    ? (simultaneousTee?(h2hGameModeRef.current==='h2h-1v1'?'TEE SHOT · you both play at once':'TEE SHOT · everyone plays at once'):lastChance?'LAST CHANCE · hole this to halve':'YOUR SHOT')
+                    ? (simultaneousTee?(h2hGameModeRef.current==='h2h-1v1'?'TEE SHOT · you both play at once':'TEE SHOT · everyone plays at once'):lastChance?'LAST CHANCE · hole this to halve':capShot?'LAST SHOT BEFORE YOU PICK UP':'YOUR SHOT')
                     : h2hIFinishedRef.current
                       ? `YOU'RE IN · ${oppN} still playing`
                       : `${oppN} IS PLAYING${h2hOppRemaining!==null?` · ${h2hOppRemaining} yds to pin`:''}`
