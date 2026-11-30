@@ -55,3 +55,13 @@ skills-lock.json
 /test-results/
 /playwright-report/
 /tests/calibration/test-results/
+
+# Agent team: live state and local evidence stay on this Mac
+agents/*/status.json
+agents/*/log/feed.jsonl
+agents/*/log/evidence/
+agents/*/log/output/
+agents/shared/nightly/*.log
+agents/social-video/tools/kokoro/.venv/
+agents/social-video/tools/kokoro/models/
+agents/social-video/tools/kokoro/samples/

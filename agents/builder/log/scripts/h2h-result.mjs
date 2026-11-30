@@ -1,0 +1,174 @@
+// Builder 013: h2h-sd.mjs plus Match Result checks (scorecard rows, totals, share copy). Was: 012: MODE_B2 sets the guest pick mode on the sudden-death hole; screenshot 1.5s after SD starts (banner).
+import fs from 'fs'
+import { chromium, makePlayer, buttons, BASE } from '../../../ux-tester/log/scripts/common.mjs'
+import { pick } from '../../../ux-tester/log/scripts/picker.mjs'
+const COURSE = process.env.COURSE || 'pebble-beach'
+const [,, OUT, W = '390', H = '844', HOLES = '3', MAXT = '160'] = process.argv
+const vp = { width: +W, height: +H }; const tag = `${W}`
+fs.mkdirSync(OUT, { recursive: true })
+const log = (...a) => { const s = a.join(' '); console.log(s); fs.appendFileSync(`${OUT}/h2h-${tag}.log`, s + '\n') }
+const browser = await chromium.launch()
+const A = await makePlayer(browser, { id: 'agent-test-host-0001', vp, videoDir: `${OUT}/video-${tag}` })
+const B = await makePlayer(browser, { id: 'agent-test-guest-0002', vp, videoDir: `${OUT}/video-${tag}`, rulesSeen: false })
+const P = { A: A.page, B: B.page }
+const composer = await (await browser.newContext({ viewport: { width: vp.width * 2 + 30, height: vp.height + 40 } })).newPage()
+let shotN = 0
+async function pair(name) {
+  const [a, b] = await Promise.all([P.A.screenshot(), P.B.screenshot()])
+  await composer.setContent(`<body style="margin:0;background:#fff;font:14px sans-serif;display:flex;gap:10px;padding:5px">
+   <div><b>A (host)</b><br><img width=${vp.width} src="data:image/png;base64,${a.toString('base64')}"></div>
+   <div><b>B (guest)</b><br><img width=${vp.width} src="data:image/png;base64,${b.toString('base64')}"></div></body>`)
+  const f = `${OUT}/${tag}-${String(++shotN).padStart(3, '0')}-${name}.png`
+  await composer.screenshot({ path: f }); log('  shot', f)
+}
+let shotNo = 0; let inRound2 = false
+// Picks players that fit the category on screen (picker.mjs). Modes cycle short/over/gimme/under to reach more shot outcomes.
+async function fillPicks(page, inputSel, count, who) {
+  const text = await page.evaluate(() => document.body.innerText)
+  const mode = (inRound2 && who === 'B' && process.env.MODE_B2) || process.env.MODE || ['short', 'over', 'gimme', 'under', 'under'][shotNo++ % 5]
+  const p = await pick(text, { mode })
+  log(`  [${who}] pick ${mode} "${p.label}" target ${p.target} -> ${p.names.join(', ')} (=${p.sum})`)
+  const inputs = page.locator(inputSel); let n = 0
+  for (const name of p.names.slice(0, count)) {
+    await inputs.nth(n).fill(''); await inputs.nth(n).pressSequentially(name.slice(0, 12), { delay: 15 })
+    await page.waitForTimeout(500)
+    const list = inputs.nth(n).locator('xpath=../..').locator('div[style*="position: absolute"] > div')
+    const exact = list.filter({ hasText: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') })
+    const sug = (await exact.count()) ? exact.first() : list.first()
+    if (await sug.count()) { await sug.dispatchEvent('mousedown'); await page.waitForTimeout(200); n++ }
+  }
+  if (!n) { // fallback: first suggestion for a common surname
+    await inputs.nth(0).pressSequentially('Rooney', { delay: 15 }); await page.waitForTimeout(500)
+    const sug = inputs.nth(0).locator('xpath=../..').locator('div[style*="position: absolute"] > div').first()
+    if (await sug.count()) await sug.dispatchEvent('mousedown')
+  }
+}
+async function state(page) {
+  return page.evaluate(() => {
+    const t = document.body.innerText
+    const btn = [...document.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled).map(b => b.innerText.trim())
+    return { t, btn }
+  })
+}
+const playedAlong = process.env.NOPLAYALONG ? { A: 9, B: 9 } : { A: 0, B: 0 }
+async function act(who) {
+  const page = P[who]; const { t, btn } = await state(page)
+  const cont = btn.find(b => /^(Next Shot|Finish Hole|Retake Shot|Take Drop|Face the Bunker|Play from the bunker|Next Hole|View Result|Continue|Got it|Let's play|Start)/i.test(b))
+  if (/Sand Trap/i.test(t) && !cont) {
+    const opt = page.locator('div[style*="grid-template-columns: 1fr 1fr"] button').first()
+    if (await opt.count()) { await opt.click(); return 'bunker-answer' }
+  }
+  if (cont) { await page.getByRole('button', { name: cont }).first().click(); return 'click:' + cont.slice(0, 30) }
+  if (btn.some(b => /Take Shot/.test(b)) || (/Pick up to 3 players/i.test(t) && !/Play along/i.test(t))) {
+    if (/Pick up to 3 players/i.test(t)) {
+      await fillPicks(page, 'input[placeholder^="Player"]', 3, who)
+      const take = page.getByRole('button', { name: /Take Shot/ })
+      if (await take.isEnabled()) { await take.click(); return 'take-shot' }
+    }
+  }
+  if (/Play along/i.test(t) && playedAlong[who] < 2) {
+    playedAlong[who]++
+    await fillPicks(page, 'input[placeholder^="Player"]', 1, who)
+    const tr = page.getByRole('button', { name: 'Try this shot' })
+    if (await tr.isEnabled()) { await tr.click(); return 'play-along' }
+  }
+  return null
+}
+function hud(t) {
+  const m = t.match(/Agent Test A[\s\S]{0,80}?Agent Test B[\s\S]{0,40}|Agent Test B[\s\S]{0,80}?Agent Test A[\s\S]{0,40}/)
+  return (m ? m[0] : '').replace(/\s+/g, ' ')
+}
+
+async function playUntilResult(tagR) {
+  let last = '', idle = 0
+  for (let tick = 0; tick < +MAXT; tick++) {
+    const ra = await act('A').catch(e => 'errA:' + e.message.slice(0, 80))
+    const rb = await act('B').catch(e => 'errB:' + e.message.slice(0, 80))
+    await P.A.waitForTimeout(1800)
+    const [sa, sb] = await Promise.all([state(P.A), state(P.B)])
+    const key = hud(sa.t) + '||' + hud(sb.t)
+    if (ra || rb || key !== last) {
+      log(`${tagR} tick ${tick} A:${ra} B:${rb}`); log('  A hud:', hud(sa.t)); log('  B hud:', hud(sb.t))
+      const label = (ra || rb || 'change').replace(/[^a-z0-9]+/gi, '-').slice(0, 30)
+      await pair(`${tagR}-t${tick}-${label}`); idle = 0
+    } else idle++
+    last = key
+    if (/Match Result/i.test(sa.t) && /Match Result/i.test(sb.t)) { log('both at results'); await pair(tagR + '-results'); log('A results text:', sa.t.slice(0, 700).replace(/\s+/g, ' ')); log('B results text:', sb.t.slice(0, 700).replace(/\s+/g, ' ')); return true }
+    if (idle > 15) { log('stuck: no progress for 15 ticks'); await pair(tagR + '-stuck'); log('A text:', sa.t.slice(0, 600).replace(/\s+/g, ' ')); log('B text:', sb.t.slice(0, 600).replace(/\s+/g, ' ')); return false }
+  }
+  log('hit MAXT'); return false
+}
+
+async function checkResult(tagR) {
+  for (const who of ['A', 'B']) {
+    const page = P[who]
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE }).catch(() => {})
+    const rows = await page.locator('[data-testid="h2h-result-row"]').allInnerTexts()
+    const totals = await page.locator('[data-testid="h2h-result-totals"]').innerText().catch(() => 'NONE')
+    log(`${tagR} [${who}] rows: ${rows.map(r => r.replace(/\s+/g, ' ')).join(' | ')}`)
+    log(`${tagR} [${who}] totals: ${totals}`)
+    const share = page.locator('[data-testid="h2h-share-result"]')
+    if (await share.count()) {
+      await share.click(); await page.waitForTimeout(400)
+      const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(e => 'clip-error ' + e.message)
+      log(`${tagR} [${who}] share button: ${await share.innerText()} clipboard: ${JSON.stringify(clip)}`)
+    } else log(`${tagR} [${who}] no share button`)
+    const bareDash = await page.evaluate(() => [...document.querySelectorAll('div')].some(d => d.children.length === 0 && d.innerText.trim() === '-'))
+    log(`${tagR} [${who}] bare dash card: ${bareDash}`)
+  }
+  await pair(tagR + '-shared')
+}
+try {
+  // Host creates
+  await P.A.goto(BASE + '/football-golf'); await P.A.waitForTimeout(2500)
+  await P.A.getByText('vs Friend').click()
+  await P.A.getByRole('button', { name: /^1v1/ }).click()
+  await P.A.locator('select').first().selectOption(COURSE)
+  await P.A.getByRole('button', { name: HOLES, exact: true }).click()
+  await P.A.getByPlaceholder('Enter your name').fill('Agent Test A')
+  await P.A.getByRole('button', { name: /Create game/ }).waitFor({ timeout: 40000 })
+  await P.B.goto(BASE + '/football-golf'); await P.B.waitForTimeout(1500)
+  await pair('setup')
+  await P.A.getByRole('button', { name: /Create game/ }).click()
+  await P.A.waitForTimeout(2500)
+  const at = await P.A.evaluate(() => document.body.innerText)
+  const code = (at.match(/Room code:\s*([A-Z0-9]{6})/) || at.match(/\b([A-HJ-NP-Z2-9]{6})\b/))[1]
+  log('room code', code); log('A buttons:', (await buttons(P.A)).join(' | '))
+  // Guest: wrong code then short code then real code via typing
+  await P.B.getByText('vs Friend').click(); await P.B.waitForTimeout(500)
+  await P.B.getByRole('button', { name: 'Join a game' }).click(); await P.B.waitForTimeout(500)
+  log('B join buttons:', (await buttons(P.B)).join(' | '))
+  await P.B.getByPlaceholder('Your name').fill('Agent Test B')
+  await P.B.getByPlaceholder('ROOM CODE').fill('ZZZZ9Z')
+  await P.B.getByRole('button', { name: /^Join/ }).last().click(); await P.B.waitForTimeout(1500)
+  await pair('wrong-code')
+  await P.B.getByPlaceholder('ROOM CODE').fill('ABC')
+  await P.B.getByRole('button', { name: /^Join/ }).last().click(); await P.B.waitForTimeout(800)
+  await pair('short-code')
+  // Join via link
+  await P.B.goto(`${BASE}/football-golf?room=${code}`); await P.B.waitForTimeout(2500)
+  await pair('join-by-link')
+  const nameBox = P.B.getByPlaceholder('Your name'); if (!(await nameBox.inputValue())) await nameBox.fill('Agent Test B')
+  await P.B.getByRole('button', { name: /^Join/ }).last().click(); await P.B.waitForTimeout(3500)
+  await pair('lobby')
+  // Third player tries to join (room full)
+  const C = await makePlayer(browser, { id: 'agent-test-third-0003', vp })
+  await C.page.goto(`${BASE}/football-golf?room=${code}`); await C.page.waitForTimeout(2500)
+  await C.page.getByPlaceholder('Your name').fill('Agent Test C')
+  await C.page.getByRole('button', { name: /^Join/ }).last().click(); await C.page.waitForTimeout(2000)
+  await C.page.screenshot({ path: `${OUT}/${tag}-room-full-third-player.png` }); await C.ctx.close()
+  await P.A.getByRole('button', { name: /Start Game/ }).click(); await P.A.waitForTimeout(4000)
+  await pair('game-start')
+
+  if (await playUntilResult('round1')) await checkResult('round1')
+  // Refresh the guest on the results screen
+  if (!process.env.SKIPREFRESH) { await P.B.reload(); await P.B.waitForTimeout(4000); await pair('results-after-guest-refresh')
+  log('  B after refresh:', (await state(P.B)).t.slice(0, 300).replace(/\s+/g, ' '))
+  await P.B.goBack().catch(() => {}); await P.B.goto(BASE + '/football-golf?room=' + code); await P.B.waitForTimeout(3000); await pair('results-guest-rejoin-link') }
+  // Rematch: Sudden Death if halved, else Play Again
+  const sd = P.A.getByRole('button', { name: /Sudden Death/ }); const pa = P.A.getByRole('button', { name: /Play Again/ })
+  log('host buttons at results:', (await buttons(P.A)).join(' | '))
+  const btn = (process.env.PREFER === 'play' || !(await sd.count())) ? pa.first() : sd.first()
+  if (await btn.count()) { log('click', await btn.innerText()); inRound2 = true; await btn.click(); await P.A.waitForTimeout(1500); await pair('sd-start-banner'); await P.A.waitForTimeout(3000); await pair('rematch'); if (await playUntilResult('round2')) await checkResult('round2') }
+} catch (e) { log('ERROR', e.stack); await pair('error').catch(() => {}) }
+await A.ctx.close(); await B.ctx.close(); await browser.close()

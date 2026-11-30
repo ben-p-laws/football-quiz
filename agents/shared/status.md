@@ -1,13 +1,12 @@
-# Reporting live status to the hub
+# Reporting status to the Agent Hub
 
-The hub (Ben's Agent Hub in Claude Code, and the GitHub issue list for Luke) reads one **status issue per agent**: an open issue labelled `agent-status` titled `Agent status: <agent-id>`.
+The Agent Hub (the Agents sidebar in Claude Code, `/agent-deck`) reads two files per agent. Keep them current. The hub refreshes every 15 seconds.
 
-The issue body holds a JSON block in the hub's existing contract. Replace the whole body each time you update it:
+## `agents/<you>/status.json`
+Replace the whole file each time you update it:
 
-````
-```agent-status
+```json
 {
-  "id": "ux-tester",
   "status": "running",
   "task": "Golf H2H: testing turn switching on Augusta 1-3",
   "progress": 0.35,
@@ -15,17 +14,22 @@ The issue body holds a JSON block in the hub's existing contract. Replace the wh
   "runId": "2026-11-28-0713"
 }
 ```
-````
 
 - `status`: one of `running`, `needs-approval`, `waiting`, `blocked`, `done`.
-- `progress`: 0 to 1. Update it at each real milestone (roughly every 10 to 15 minutes, or each phase of your plan). Don't fake smooth progress.
+- `task`: one line, what you're doing right now (or the reason, when `blocked`).
+- `progress`: 0 to 1. Update it at each real milestone (each phase of your plan). Don't fake smooth progress.
 - `updatedAt`: milliseconds since epoch (`date +%s000`).
-- Use `needs-approval` only if you finished and your output is waiting on Ben or Luke. Use `blocked` with the reason in `task` if you couldn't continue.
+- `runId`: `YYYY-MM-DD-HHMM` of the run's start, matching your run report's file name.
 
-Comments on the status issue are the agent's activity feed (the hub shows the latest few). Post one comment when the run starts (your plan in 2-4 lines), at most a few at milestones, and one summary comment at the end.
+`needs-approval` means you finished and proposals are waiting on Ben. The hub also shows that state on its own whenever one of your proposals has `status: proposed`.
 
-```bash
-N=$(gh issue list --repo ben-p-laws/football-quiz --label agent-status --search "Agent status: ux-tester in:title" --json number --jq '.[0].number')
-gh issue edit "$N" --repo ben-p-laws/football-quiz --body-file status.md
-gh issue comment "$N" --repo ben-p-laws/football-quiz --body "Starting: ..."
+## `agents/<you>/log/feed.jsonl`
+Your activity feed, one JSON object per line, newest last. The hub shows the last 8.
+
+```json
+{"who":"agent","text":"Starting: 2-player H2H on Augusta, mobile first. Checking turn state, who-is-who, standings.","at":1795800000000}
 ```
+
+- Append, never rewrite. (`echo '{...}' >> agents/<you>/log/feed.jsonl`)
+- Post one line when the run starts (your plan), a few at milestones at most, and one summary at the end.
+- Lines with `"who":"you"` are notes Ben wrote from the hub. Read them at the start of each run and act on them.

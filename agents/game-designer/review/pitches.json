@@ -1,0 +1,498 @@
+[
+ {
+  "id": "001-route-map",
+  "file": "agents/game-designer/proposals/001-route-map.md",
+  "name": "Route Map",
+  "tagline": "guess the player from his career drawn on a map",
+  "status": "approved",
+  "area": "other-games",
+  "run": "2026-11-27-1412",
+  "effort": "M",
+  "scores": {
+   "Originality": 4,
+   "Data availability": 5,
+   "Replayability": 4,
+   "Shareability": 5,
+   "Fit with the site": 5
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily puzzle that mixes football and geography. A player's Premier League career is drawn as a line over a map of England and Wales: one dot per club stadium, joined in the order he played for them, with no club names. You guess the player. Each wrong guess reveals one more clue (seasons per stop, then position, then nationality, then club names). Fewer guesses, better score. The reveal animates the line being drawn, which makes a natural 10 second video clip."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/route-map`. The map shows 3 to 6 dots joined by a line, numbered in order. Line thickness per stop shows how many seasons he spent there.\n2. Type a player name (same search box as Teammates and Stat Clash).\n3. Wrong guess: the guessed player's own route is drawn faintly in grey so you can compare shapes, and the next clue appears.\n4. Clue order: seasons per stop (e.g. \"2001-2004\"), position, nationality, club names.\n5. Solve within 5 guesses or lose. Share text: one emoji per guess, plus an OG image of the route line.\n6. Free play mode: random player from the same pool, unlimited."
+   },
+   {
+    "h": "Data",
+    "body": "- Careers: `player_seasons` (`name_display`, `year_id`, `teams_played_for`), already in Supabase. Group consecutive seasons per club, like the season grouping in `components/TeammatesPageClient.tsx:163`.\n- Stadium coordinates: about 50 clubs have played in the PL since 1992. One static file `data/pl-stadiums.ts` with `{ team, lat, lng }`, written once by hand from Wikipedia. Clubs that moved ground (Arsenal, Man City, Spurs, West Ham): use the current ground, close enough on a country map.\n- Map: `react-simple-maps` (already installed) with a UK TopoJSON, England and Wales only so it fits 390px wide.\n- Daily pick: seeded from the date like the other dailies, filtered to players with 3+ PL clubs and 100+ PL games so answers are guessable.\n- Cost to keep fresh: zero. Newly promoted clubs need one row each summer."
+   },
+   {
+    "h": "Build effort",
+    "body": "M. Data and map library exist, but it needs a new page, the route drawing animation, the clue ladder and a daily score table."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by career-path guessers (club badges in a row) and Travle-style map routes. Different because the clue is the shape of the career on a real map, not a list of badges. Players learn to read \"north-west, then London, then the south coast\". It is the first game on the site that joins the football and geography sections."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-28: Ben approved on the review page. Reason: increase the scope to be global rather than just england and wales\n- 2026-11-29: Build brief (game-designer, run 2026-11-29-1841). Scope is global, per Ben's note: full senior club careers anywhere in the world, drawn on a world map. This replaces the England and Wales map and the PL-only data in the pitch above.\n\n### Build brief: Route Map (global)\n\n**Data source: Wikidata (CC0, free, no key).** `player_seasons` is PL only, so it can't draw a global career. Wikidata has each player's clubs with start and end dates (property P54 with P580/P582 qualifiers) and each club's stadium coordinates (P115 home venue, then P625). Tested on 2026-11-29 for Nicolas Anelka: all 12 senior clubs came back in order (PSG, Arsenal, Real Madrid, PSG, Liverpool, Man City, Fenerbahce, Bolton, Chelsea, Shanghai Shenhua, Juventus, West Brom, Mumbai City), each with stadium lat/lng. The brother's Big 5 + CL scrape is Europe only, so Wikidata is the better source for \"global\" even after that lands.\n\n**One-off build script, data checked into the repo (no runtime calls to Wikidata):**\n1. `scripts/build-route-map.ts`: reads a hand-picked list `data/route-map/players.txt` (one Wikidata QID per line plus display name; start with 300 players: 200 well-known PL players with 3+ senior clubs, 100 global names). Queries `https://query.wikidata.org/sparql` once per 50 players, with a generic User-Agent.\n2. Clean-up rules in the script: drop youth, reserve, B teams and national teams (club `P31` is `Q103229495` national team, or label contains \"under-\", \" B\", \"II\", \"Reserves\"); merge duplicate rows for the same club stint; keep loans as their own stop; sort by start date; drop players with fewer than 3 stops after cleaning.\n3. Stadium coordinates: club `P115 -> P625`. If missing, fall back to club `P159 -> P625` (city). If both missing, print the club and skip the player. Write any manual fixes in `data/route-map/club-overrides.json` (`{ \"Q-id\": { \"lat\": .., \"lng\": .. } }`).\n4. Output `data/route-map/careers.json`: `[{ id, name, nationality, position, stops: [{ club, clubQid, country, lat, lng, from: 2002, to: 2005, loan: false }] }]`. Expect about 300 x 6 stops, under 150 KB.\n5. Print a summary: players kept, players dropped and why, clubs with fallback coords. The Builder pastes it into the branch notes.\n\n**Screens (mobile 390x844 first):**\n1. `/route-map` (new `app/route-map/page.tsx` + `components/RouteMap.tsx`, client component): title, Daily / Free play toggle, the map, guess box under it, clue ladder under that.\n2. Map: `react-simple-maps` (already used by `components/AroundTheWorld.tsx:13`, same `world-atlas@2/countries-50m.json`). Projection `geoEqualEarth`. Auto-fit: compute the bounding box of the stops and zoom to it with padding (`ZoomableGroup` center/zoom), so a career that never left Europe fills the screen and one that went to China zooms out. Dots numbered 1..n, joined by `Line` (great-circle arcs, which d3-geo draws by default). Dot radius scales with seasons at that stop (1 season 4px, 5+ seasons 9px). No club or city labels.\n3. Guess box: player autocomplete over `careers.json` names, client-side, accent-insensitive (normalise with `NFD` and strip diacritics, because Population Challenge doesn't: typing \"Osaka\" finds nothing there since the data says \"Ōsaka\").\n4. Wrong guess: draw the guessed player's route in grey at 40% opacity (only if he is in `careers.json`), add a red row to the guess list, reveal the next clue.\n5. Clue ladder (one per wrong guess): years per stop on the dots, then country flag per stop, then position and nationality, then club names. 5 guesses total.\n6. End: animate the line drawing stop by stop (1.5 s total), name the player, show score and share button. Share text: `Route Map #N 🟥🟥🟩 3/5 topbinsfooty.com/route-map`.\n\n**Daily pick:** seed from `new Date().toISOString().slice(0, 10)` like `app/api/around-the-world/daily/route.ts:35`, index into a shuffled copy of `careers.json` filtered to players with 4+ stops. Free play: random from all.\n\n**API routes:** none needed for MVP; everything is static JSON in the bundle (dynamic `import()` of `careers.json` so it doesn't load on other pages).\n\n**State:** `localStorage` key `route_map_daily_YYYY-MM-DD` stores guesses and result so a refresh keeps progress; `route_map_streak` for streak.\n\n**MVP scope (build this):** daily + free play, 300 players, world map with auto-fit, clue ladder, grey compare route, share text, local streak. Link from the home page games list.\n**Not in MVP:** leaderboard or Supabase table, OG image, the video export, the stadium-to-stadium Halfway variant.\n\n**Acceptance:** `careers.json` built by the script with the summary printed; Anelka's route shows 12+ stops in the right order; a Europe-only career zooms to Europe; typing \"ozil\" finds Mesut Özil; refresh mid-puzzle keeps guesses; no layout overflow at 390 px; desktop 1440x900 map is centred with the guess box under it.\n\n**Attribution:** footer line \"Career data: Wikidata (CC0)\". Map: Natural Earth via world-atlas, public domain."
+   }
+  ]
+ },
+ {
+  "id": "002-bid-up",
+  "file": "agents/game-designer/proposals/002-bid-up.md",
+  "name": "Bid Up",
+  "tagline": "a head-to-head bidding war over how many players you can name",
+  "status": "rejected",
+  "area": "other-games",
+  "run": "2026-11-27-1412",
+  "effort": "L",
+  "scores": {
+   "Originality": 4,
+   "Data availability": 5,
+   "Replayability": 5,
+   "Shareability": 4,
+   "Fit with the site": 4
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A two-player H2H game built on bluffing and knowledge. Both players see a category, for example \"Brazilians who played for Chelsea\" or \"Players with 10+ PL goals in a season for Everton\". They take turns raising a bid: \"I can name 4\", \"I can name 6\". When one player passes, the other must name that many valid players within 45 seconds. Hit the bid and you win the point; fall short and your opponent wins it. First to 5 points. It rewards knowing your own depth, and it works on video because the tension is in the bid, not the typing."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Host creates a room and shares a link, same flow as Golf H2H.\n2. A category is revealed to both players. The number of valid answers stays hidden.\n3. Player A opens with a bid of 1 or more. Player B raises or passes. 10 seconds per bid.\n4. On a pass, the last bidder gets 45 seconds to type names. Each valid name ticks a counter on both screens. Wrong or duplicate names cost only time.\n5. Hit the bid: +1 to the bidder. Miss: +1 to the opponent. After the round both see the full answer list and the true count.\n6. Next category. First to 5 wins. The loser of a round bids first in the next.\n7. Solo practice: bid against a bot that bids the true count times a random factor (0.3 to 0.7)."
+   },
+   {
+    "h": "Data",
+    "body": "- Categories built from `player_seasons` (`nationality`, `teams_played_for`, `goals`, `assists`, `games`, `pos`, `gk_clean_sheets`, `cards_yellow`) and `pl_season_tables` (titles, relegations). The Grid criteria in `app/api/grid/route.ts` and `app/api/grid-custom/route.ts` already produce most of these intersections, so reuse those builders.\n- Only use categories with 8 to 40 valid answers, so bids stay interesting.\n- Rooms: copy the shape of `golf_h2h_rooms` (polling via an API route, room id, device id) into a new `bid_rooms` table. No accounts.\n- Cost to keep fresh: zero. Updates with the existing season data."
+   },
+   {
+    "h": "Build effort",
+    "body": "L. Category generation is mostly reuse, but the turn-based bidding state, a timed answer phase that both players watch live, and the bot are new."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by TV quiz and pub formats where you bet on how many you can name. Different because the bidding is the game: you judge your own depth and read your opponent. Nothing on the site has a bluffing layer, and the football H2H games found online are speed races."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-28: Ben declined on the review page."
+   }
+  ]
+ },
+ {
+  "id": "003-halfway",
+  "file": "agents/game-designer/proposals/003-halfway.md",
+  "name": "Halfway",
+  "tagline": "tap the midpoint between two places",
+  "status": "approved",
+  "area": "geo",
+  "run": "2026-11-27-1412",
+  "effort": "S to M",
+  "scores": {
+   "Originality": 5,
+   "Data availability": 4,
+   "Replayability": 4,
+   "Shareability": 5,
+   "Fit with the site": 4
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily geography game about distance and direction, not population. Two places are named, for example \"London and Tokyo\". You tap the map where you think the exact halfway point is, along the great circle (the way planes fly). Your score is how many km you missed by. The reveal draws the arc and names the nearest real city to the midpoint, which is often surprising (halfway between London and Tokyo is in Siberia). Five pairs a day, easy to hard. Works as a social video hook: \"Where is halfway between Madrid and Moscow?\""
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/geo/halfway`. A world map (pan and zoom) with two labelled pins.\n2. Tap to drop your guess pin. Move it until you press Lock in.\n3. Reveal: the arc is drawn, the true midpoint drops, a line shows your miss in km, and the nearest city to the midpoint is named.\n4. Score per pair: km off. Day total over 5 pairs, lower is better.\n5. Pair 5 is always a trap pair where the flat map misleads (e.g. Los Angeles and Dubai, whose midpoint is far north, near Greenland, not over the Atlantic).\n6. Share: 5 emoji (green under 250 km, yellow under 1000 km, red otherwise) and the total km.\n7. Later football variant: halfway between two stadiums (reuses the stadium file from Route Map, `001-route-map.md`, if that is built)."
+   },
+   {
+    "h": "Data",
+    "body": "- City coordinates: `lib/geo/cities.json` has names and populations but no lat/lng. Add lat/lng from SimpleMaps World Cities Basic (free, CC BY 4.0, attribution needed), the source `lib/geo/city-data.ts:12` already names. Put them in a new file (e.g. `lib/geo/city-coords.json`), not in `cities.json`, which is protected for Population Circle scoring (`agents/protected.md`).\n- Midpoint and distance: great-circle formulas, about 20 lines of code, no API.\n- Nearest city to the midpoint: nearest neighbour over cities with pop over 50k. If the midpoint is at sea, say so with the distance to the nearest city.\n- Map: `react-leaflet` (installed, used in `components/geo/CircleMapView.tsx`). Leaflet is Mercator, which is the point of the trap: the straight line on screen is not the midpoint.\n- Daily pairs: seeded from well-known cities (capitals plus pop over 1M).\n- Cost to keep fresh: zero."
+   },
+   {
+    "h": "Build effort",
+    "body": "S to M. One map, one tap, maths with no external service. The only data work is a one-off lat/lng join."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by tap-the-map games such as MapTap and Worldle-style distance feedback. Different because you never locate the named places, you locate a point between them that most people have never thought about, and the great-circle trap teaches something real. It adds a distance game to a geo section that is all population today."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-28: Ben approved on the review page. Reason: change the game. rather than clicking the midpoint on the map. instead the user gets 2 cities and sees the great circle linking them. the user must guess the cloest city to the midpoint\n- 2026-11-29: Build brief (game-designer, run 2026-11-29-1841). Follows Ben's change: the player does not tap the map. The great-circle arc between the two cities is drawn, and the player names the city they think is closest to its midpoint. This replaces \"How a round plays\" above.\n\n### Build brief: Halfway (name the city at the middle)\n\n**How a round plays (new):**\n1. Two cities are shown with pins and the great-circle arc between them, for example \"London to Tokyo\".\n2. The player types a city name (autocomplete) and submits.\n3. Feedback: distance from their city to the true midpoint in km, plus a compass arrow pointing from their city towards the midpoint. Their city appears as a dot on the map.\n4. Up to 3 guesses per pair. The pair ends on an exact hit (they named the closest city in the pool) or after 3 guesses.\n5. Reveal: the midpoint drops on the arc, the closest city is named, and the player's best guess is joined to the midpoint with a dashed line.\n6. 5 pairs a day, easy to hard. Pair 5 is a trap pair where the flat map misleads (midpoint far north of the straight line, e.g. Los Angeles and Dubai).\n\n**Scoring:** per pair, the km of the best guess (0 for an exact hit). Day total is the sum, lower is better. Share: one emoji per pair (🎯 exact, 🟩 under 300 km, 🟨 under 1000 km, 🟥 otherwise) and the total.\n\n**Data:**\n- New file `lib/geo/halfway-cities.json`, built once by `scripts/build-halfway-cities.ts` from SimpleMaps World Cities Basic (free, CC BY 4.0; the source `lib/geo/city-data.ts:12` already names). Keep cities with population 100,000 or more: `{ name, ascii, country, iso2, lat, lng, pop }`. Expect about 4,000 rows, roughly 300 KB; load it with dynamic `import()` only on this page.\n- Do not touch `lib/geo/cities.json` or `lib/geo/city-data.ts` (protected, `agents/protected.md`).\n- Guessable pool = the same file. \"Closest city\" is computed over the same pool, so an exact hit is always possible.\n- Attribution line on the page: \"City data: simplemaps.com (CC BY 4.0)\".\n\n**Maths (`lib/geo/halfway.ts`, pure functions, unit-testable):** `haversineKm(a, b)`, `greatCircleMidpoint(a, b)` (standard spherical midpoint), `bearing(a, b)` for the arrow (8 directions), `closestCity(point, pool)` (linear scan, 4,000 rows is fine).\n\n**Daily pairs:** seed from `new Date().toISOString().slice(0, 10)` (same pattern as `app/api/around-the-world/daily/route.ts:35`). Endpoints come from capitals plus cities over 1M. Filters when picking a pair: endpoints at least 1,500 km apart; the midpoint's closest city within 600 km (skips mid-ocean midpoints with no fair answer); difficulty by distance (pair 1 under 3,000 km, pair 4 over 8,000 km); pair 5 from a short hand list of trap pairs in `lib/geo/halfway.ts`, where the midpoint is at least 1,500 km from the straight-line screen midpoint.\n\n**Screens (mobile 390x844 first):**\n1. `/geo/halfway` (`app/geo/halfway/page.tsx` + `components/geo/Halfway.tsx`). Add a card on the geo hub (`app/geo/page.tsx`, next to the existing `router.push('/geo/challenge')` card).\n2. Map: `react-simple-maps` with `world-atlas@2/countries-50m.json`, as in `components/AroundTheWorld.tsx:13`, projection `geoEqualEarth`, auto-zoomed to fit both endpoints. Not Leaflet: UI Reviewer 002 (approved) removes Leaflet from the project. The arc is a `Line` between the endpoints (d3-geo draws it as a great circle). No city labels on the map except the two endpoints.\n3. Under the map: \"Pair 2 of 5\", guess input, previous guesses list (city, km, arrow).\n4. Autocomplete: match on the `ascii` field and strip diacritics from the input, so \"Osaka\" finds Ōsaka. In Population Challenge today typing \"Osaka\" gives no suggestions because `cities.json` stores \"Ōsaka\" (seen 2026-11-29). Show \"City, Country\" in suggestions to split duplicates like San Jose.\n5. End screen: 5 rows (pair, best guess, closest city, km), total, share button, \"Free play\" button.\n\n**API routes:** none for MVP. All client side.\n\n**State:** `localStorage` `halfway_daily_YYYY-MM-DD` (guesses, so refresh keeps progress), `halfway_streak`.\n\n**MVP scope:** daily (5 pairs) and free play (endless random pairs, same rules), local streak, share text, geo hub card.\n**Not in MVP:** leaderboard table, OG image, football stadium variant.\n\n**Acceptance:** London and Tokyo gives a midpoint in northern Russia/Siberia region and the closest city named from the pool; typing \"osaka\", \"sao paulo\" and \"zurich\" each find the city; an exact hit ends the pair with 0 km; refresh mid-day keeps progress; no layout overflow at 390 px; `lib/geo/cities.json` unchanged (`git diff --stat` shows no change to protected files)."
+   }
+  ]
+ },
+ {
+  "id": "004-tip-the-scales",
+  "file": "agents/game-designer/proposals/004-tip-the-scales.md",
+  "name": "Tip the Scales",
+  "tagline": "balance a mystery weight with animals and objects",
+  "status": "rejected",
+  "area": "other-games",
+  "run": "2026-11-27-1412",
+  "effort": "M",
+  "scores": {
+   "Originality": 4,
+   "Data availability": 4,
+   "Replayability": 3,
+   "Shareability": 5,
+   "Fit with the site": 3
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A non-football daily puzzle, to test whether a general-knowledge game draws the same audience. A balance scale is drawn on screen. The right pan holds one mystery item with its picture, for example \"an adult giraffe\". You pick up to 3 items from a tray of 12 (a fridge, a cow, a grand piano, a Mini, a polar bear) for the left pan to make it balance. Weights are hidden. When you lock in, the scale tips and the real weights appear. Closer to level, better score. It is visual, it starts arguments (\"a piano weighs more than a cow?\"), and the tipping scale is a strong video beat."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/tip-the-scales`. Mystery item on the right pan, tray of 12 items below.\n2. Tap up to 3 items onto the left pan. The scale does not move until you lock in.\n3. Lock in: the beam tips toward the heavier side and settles at an angle based on the difference. All weights are shown.\n4. Score: percentage off the mystery weight (0% is perfect). 5 scales a day, total percentage, lower is better.\n5. Each tray item can be used once per day, so later scales get harder.\n6. Share: 5 small scale emoji or icons, tilted by how far off you were, plus the total."
+   },
+   {
+    "h": "Data",
+    "body": "- A curated list of about 300 items with typical weights in kg: animals (adult averages), vehicles, household objects, a few landmarks for silly rounds.\n- Source: Wikidata mass property (P2067), free, plus Wikipedia infoboxes for gaps. One script pulls it once into a static file. A human check is needed on the averages (animal weights vary by sex and species), roughly 2 hours.\n- Images: emoji or simple SVG icons in the MVP. Photos would need licensing, so not in scope.\n- Cost to keep fresh: zero after curation. 300 items give over a year of daily mystery items without repeats."
+   },
+   {
+    "h": "Build effort",
+    "body": "M. Simple data, but the scale animation and tray interaction need care on mobile."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by \"which is heavier\" comparison quizzes and estimation games. Different because you build a combination to match a target, the same \"add up to a number\" feel as Football Golf, on a topic anyone can play. Counts toward the 30% non-football share."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-28: Ben declined on the review page."
+   }
+  ]
+ },
+ {
+  "id": "005-which-season",
+  "file": "agents/game-designer/proposals/005-which-season.md",
+  "name": "Which Season",
+  "tagline": "name the PL season from a few final positions",
+  "status": "rejected",
+  "area": "other-games",
+  "run": "2026-11-29-1841",
+  "effort": "S",
+  "scores": {
+   "Originality": 4,
+   "Data availability": 5,
+   "Replayability": 4,
+   "Shareability": 4,
+   "Fit with the site": 5
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily football memory puzzle. You see one line of a Premier League final table, for example \"Leicester: 1st\". Guess the season (1992-93 to 2025-26). Each guess tells you how many years off you are and whether to go earlier or later, and reveals one more team's finishing position from the same season (\"Chelsea: 10th\", \"Tottenham: 3rd\"). The clues are picked so the first one fits several seasons and each new one narrows it. Six guesses. It tests the thing fans argue about in pubs (\"was that the year Spurs finished above Arsenal?\") and nothing on the site uses the season tables this way."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/which-season`. Clue 1 is shown: one team, its finishing position, and a small badge if it was relegated.\n2. Pick a season from a scroll wheel (mobile) or dropdown (desktop) of all PL seasons.\n3. Wrong guess: the row shows the season and \"3 years too early\" with an arrow; clue 2 appears.\n4. Clue order is chosen by the daily generator: clue 1 is the least telling (a mid-table side), the last clue is the champion.\n5. Solve within 6 guesses. Score = guesses used. Share: `Which Season #N ⬆️⬇️⬆️✅ 4/6` (arrows show the direction hints).\n6. Free play: unlimited random seasons, with a streak counter."
+   },
+   {
+    "h": "Data",
+    "body": "- `pl_season_tables` (`season`, `team`, `position`, `relegated`), already in Supabase and used by `app/api/grid/route.ts` and `app/api/bingo/route.ts`. 34 seasons x 20 teams.\n- Clue ordering: for each candidate clue, count how many seasons share that exact team+position (or team within 2 places). Start with clues true in 3+ seasons' neighbourhoods and end with the most unique ones. All computed in the API route from one cached query.\n- Cost to keep fresh: zero. One new season of rows each summer, which already happens for Grid and Bingo."
+   },
+   {
+    "h": "Build effort",
+    "body": "S. One small API route (`app/api/which-season/route.ts`, daily seed from `new Date().toISOString().slice(0, 10)` like `app/api/around-the-world/daily/route.ts:35`), one page, no new data."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by Wordle-style higher/lower number guessing and by \"career path\" football guessers that reveal one step per wrong guess. Different because the answer is a season, not a player, and the clues are league positions, which no game on the site or on the sites I found uses. Later, the brother's Big 5 scrape gives La Liga, Serie A, Bundesliga and Ligue 1 versions for free."
+   }
+  ]
+ },
+ {
+  "id": "006-scouts-map",
+  "file": "agents/game-designer/proposals/006-scouts-map.md",
+  "name": "Scout's Map",
+  "tagline": "guess the club from where its players were born",
+  "status": "approved",
+  "area": "other-games",
+  "run": "2026-11-29-1841",
+  "effort": "M",
+  "scores": {
+   "Originality": 5,
+   "Data availability": 4,
+   "Replayability": 3,
+   "Shareability": 5,
+   "Fit with the site": 5
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily football and geography puzzle. A world map shows one dot for the birthplace of every player who made 30+ Premier League appearances for a mystery club. No names, no labels. Arsenal lights up France and West Africa, Everton and Bolton have dense North-West England clusters, Brighton's dots spread over places no one expects. You guess the club. Wrong guesses narrow it down with clues. It turns a club's recruitment history into a picture, and the map is a ready-made video hook (\"Whose scouts are these?\")."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/scouts-map`. World map with 40 to 150 dots; dot size grows with the number of players born in that city.\n2. Type a club (autocomplete over the ~50 PL clubs).\n3. Wrong guess: the guessed club's dots flash on in grey for 2 seconds so you can compare shapes, then a clue appears.\n4. Clues in order: number of PL seasons the club has had; the decade filter (dots of one decade only, the club's busiest); the top 3 birth countries; the club's stadium as a red star.\n5. 5 guesses. Share: emoji per guess (an OG image of the dot map is a later add-on).\n6. Free play: random clubs, plus an \"era\" toggle (1992-2005, 2006-2026)."
+   },
+   {
+    "h": "Data",
+    "body": "- Clubs and appearances: `player_seasons` (`name_display`, `teams_played_for`, `games`), already in Supabase.\n- Birthplaces: Wikidata (CC0, free). Place of birth (P19), its coordinates (P625). The same one-off script pattern as Route Map (`001-route-map.md`, build brief): query Wikidata for humans whose P54 includes each PL club, take P19 coords, match to `player_seasons` names by club plus normalised name. Write `data/scouts-map/birthplaces.json` (`{ name, club, lat, lng, birthCountry }`).\n- Expected match rate is high for players with 30+ apps (they nearly all have Wikidata entries). The script prints unmatched names so the Builder can add a small overrides file.\n- Cost to keep fresh: re-run the script each summer for new signings. Zero cash cost."
+   },
+   {
+    "h": "Build effort",
+    "body": "M. The map and the Wikidata script pattern come from Route Map; the new work is the name matching and the dot clustering. Cheaper if Route Map is built first."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by Worldle-style shape guessing and by club recruitment heat maps shared on football Twitter. Different because the shape is made of people, and the answer is a club, not a country. It is the second game joining the football and geography sections, and it reuses Route Map's pipeline."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-29: Ben approved on the review page. No change requested.\n- 2026-11-30: Build brief (game-designer, run 2026-11-30-1834). Build after Route Map (`001-route-map.md`): it reuses that brief's map component and Wikidata script pattern. Builder queue rank 30 (PM, 2026-11-30).\n\n### Build brief: Scout's Map\n\n**Data check done this run:** Wikidata query for people with P54 (member of sports team) = Everton (Q5794), born after 1960, with a birthplace (P19) that has coordinates (P625): 457 people. Spot check: Tim Cahill -> Sydney, Mikel Arteta -> San Sebastian, Leighton Baines -> Kirkby, all with coords. Seamus Coleman did not match on the plain English label \"Seamus Coleman\" (Wikidata label has an accent: \"Séamus\"), so name matching must strip accents. Only one club tested.\n\n**One-off build script, data checked into the repo (no runtime calls to Wikidata):**\n1. `scripts/build-scouts-map.ts`. Input: from Supabase `player_seasons`, sum `games` per (`name_display`, club) across seasons, splitting `teams_played_for` the same way `app/api/grid/route.ts:122` does. Keep pairs with 30+ games. This is the target list.\n2. `data/scouts-map/clubs.json` (hand-written, about 50 rows): `{ club: \"Everton\", qid: \"Q5794\", stadium: { lat, lng } }`. Club name must match the spelling in `teams_played_for`.\n3. For each club, one SPARQL query to `https://query.wikidata.org/sparql` (generic User-Agent, 1 request per second): people with `wdt:P54 wd:<qid>`, `wdt:P19 ?place`, `?place wdt:P625 ?coord`, plus `?place wdt:P17 ?country` and English labels for person, place, country. Also fetch `skos:altLabel` for the person, to match nicknames (\"Juninho\").\n4. Match: normalise both names (NFD, strip diacritics, lower case, drop dots and hyphens). Match on club + normalised full name, then on club + surname if exactly one candidate. Write unmatched names to stdout; manual fixes go in `data/scouts-map/overrides.json` (`{ \"name|club\": { place, lat, lng, country } }`).\n5. Output `data/scouts-map/birthplaces.json`: `[{ name, club, games, place, country, lat, lng, firstSeason }]`. Expect about 50 clubs x 60 players, under 300 KB.\n6. Print match rate per club. Clubs under 85% matched after overrides are left out of the daily pool (still in the autocomplete) and listed in the branch notes.\n\n**Screens (mobile 390x844 first):**\n1. `/scouts-map` (`app/scouts-map/page.tsx` + `components/ScoutsMap.tsx`, client component). Title, Daily / Free play toggle, map, guess input, clue list. Link from the home page games list next to Route Map.\n2. Map: the same `react-simple-maps` setup as `components/AroundTheWorld.tsx:13` (`world-atlas@2/countries-50m.json`), projection `geoEqualEarth`. Start view: whole world. A \"Zoom to UK and Ireland\" toggle button, because most clubs have a dense cluster there that the world view squashes into one blob.\n3. Dots: group players by place (round lat/lng to 2 decimals). Radius 3px for 1 player, +1.5px per extra player, max 12px. One colour (brand primary) at 70% opacity so overlaps read as darker. No labels, no tooltips before the end.\n4. Guess input: autocomplete over the club list, accent-insensitive.\n5. Wrong guess: the guessed club's dots fade in grey over the map for 2 s, then fade out; a red row is added; the next clue appears.\n6. Clues, one per wrong guess: (1) number of PL seasons the club has played (from `pl_season_tables`, count of rows per team); (2) the top 3 birth countries with counts; (3) the decade filter: only dots of players whose first season for the club is in the club's busiest decade; (4) the stadium shown as a red star.\n7. End (win or 5 guesses): club name and badge if the site has one, then tap any dot to see the players born there. Share text: `Scout's Map #N 🟥🟥🟩 3/5 topbinsfooty.com/scouts-map`.\n\n**Daily pick:** seed from `new Date().toISOString().slice(0, 10)` like `app/api/around-the-world/daily/route.ts:35`. Pool: clubs with 5+ PL seasons and 40+ matched players (so the map has a shape). No repeat within 30 days: shuffle the pool once with a fixed seed and step through it by day number.\n\n**API routes:** none for MVP. `birthplaces.json` is loaded with dynamic `import()` on this page only. The 30+ games filter is applied in the build script, so no Supabase call at runtime. Clue (1) counts are written into `clubs.json` by the script.\n\n**State:** `localStorage` `scouts_map_daily_YYYY-MM-DD` (guesses, result) and `scouts_map_streak`.\n\n**MVP scope (build this):** daily + free play, all clubs that pass the match-rate rule, the UK zoom toggle, 4 clues, grey compare dots, end screen with tap-a-dot names, share text, local streak. Not in MVP: era toggle, OG image of the map, leaderboard.\n\n**Acceptance checks:**\n- Build script prints match rate per club; daily pool clubs are all at 85% or above.\n- At 390x844 the whole map, the input and the first clue are visible without scrolling. Dots are tappable at the end (min 24px hit area, even when the dot is drawn smaller).\n- Typing \"everton\", \"Everton\" and \"EVERTON\" all find the club; typing \"Seamus Coleman\"-style accented names is not needed (club guess only), but the matcher must have handled them.\n- Refresh mid-game keeps guesses. A finished daily can't be replayed for a different score.\n- No network request to wikidata.org at runtime (check the Network tab)."
+   }
+  ]
+ },
+ {
+  "id": "007-first-light",
+  "file": "agents/game-designer/proposals/007-first-light.md",
+  "name": "First Light",
+  "tagline": "order five cities by today's sunrise",
+  "status": "approved",
+  "area": "geo",
+  "run": "2026-11-29-1841",
+  "effort": "S",
+  "scores": {
+   "Originality": 5,
+   "Data availability": 5,
+   "Replayability": 4,
+   "Shareability": 4,
+   "Fit with the site": 3
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily geography puzzle that changes with the seasons on its own. Five cities are shown. Drag them into the order the sun rises in them today, first to last, in real world time (UTC, not local clock time). Longitude does most of the work, but latitude flips the order in winter and summer: on 29 November, Helsinki sees sunrise after Rome even though it is further east. The answer is different every day for real reasons, so there is nothing to memorise, and the reveal (a line of daylight sweeping across the map, cities lighting up in order) is a strong 10 second clip."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/geo/first-light`. Five city cards and a small world map with five unlit dots.\n2. Drag the cards into order (first sunrise at the top). Lock in.\n3. Reveal: the terminator line sweeps west across the map; each city lights up at its sunrise with the UTC time shown. Correct positions turn green.\n4. Score: number of cities in the right position (0 to 5), plus a bonus point for getting the first city right. Three rounds a day: an easy set (spread across continents), a medium set (same continent), a hard set (latitude trap, where a further-east city rises later).\n5. Share: `First Light #N 🟩🟩🟨🟩🟩 / 🟩🟨🟨🟩🟩 / ... 12/18`.\n6. Free play: random sets for any date, so players can test \"what about in June?\"."
+   },
+   {
+    "h": "Data",
+    "body": "- City coordinates: the `lib/geo/halfway-cities.json` file from the Halfway build brief (`003-halfway.md`), from SimpleMaps World Cities Basic (free, CC BY 4.0). Do not touch the protected `lib/geo/cities.json`.\n- Sunrise times: the NOAA solar position equations, about 40 lines in `lib/geo/sun.ts`, no API. Polar day and night cities are excluded from picks.\n- Daily sets: seeded from the date; the hard set is picked by searching for five cities where sunrise order differs from west-to-east longitude order in at least two places.\n- Cost to keep fresh: zero."
+   },
+   {
+    "h": "Build effort",
+    "body": "S. Reuses Halfway's city file and map; the new parts are the sun maths and a drag list (`@dnd-kit` or native pointer events)."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by ordering games like Wikitrivia (put events in date order) and by the sunrise world clocks on time-zone sites. Different because the order is real, daily and seasonal: the same five cities have a different answer in June. No game I found uses solar time, and it adds a third kind of geo game after population and distance."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-29: Ben approved on the review page. No change requested.\n- 2026-11-30: Build brief (game-designer, run 2026-11-30-1834). Build right after Halfway (`003-halfway.md`): it uses Halfway's city file `lib/geo/halfway-cities.json` and the same map setup. Builder queue rank 19 (PM, 2026-11-30).\n\n### Build brief: First Light\n\n**Data:** `lib/geo/halfway-cities.json` from the Halfway brief (SimpleMaps World Cities Basic, CC BY 4.0, cities of 100k+ with lat/lng). Do not touch the protected `lib/geo/cities.json`. If Halfway isn't built yet, build that script first in the same branch. Attribution line on the page: \"City data: simplemaps.com (CC BY 4.0)\".\n\n**Sun maths (`lib/geo/sun.ts`, pure functions, no dependency):**\n- `sunriseUtc(lat, lng, date): Date | null` using the NOAA solar equations (solar declination, equation of time, hour angle for zenith 90.833 degrees). Returns `null` for polar night or midnight sun.\n- `dayLengthMinutes(lat, lng, date)` for the reveal caption.\n- Unit tests in `lib/geo/sun.test.ts` (use whatever runner the repo has; if none, a plain `tsx` script that asserts and exits non-zero). Reference values to check within 2 minutes, all for 2026-12-21: London 08:04 UTC, Reykjavik 11:22 UTC, Sydney 18:41 UTC on 2026-12-20, Quito 11:06 UTC. The Builder should confirm these against timeanddate.com before relying on them; they are my figures, not computed in code.\n- Note: \"today\" means the player's local calendar date, converted to the UTC sunrise of that date for each city. Use the date string the daily seed uses so all players on the same daily date get the same answer.\n\n**Daily sets (`lib/geo/first-light.ts`):** seed from `new Date().toISOString().slice(0, 10)` (pattern in `app/api/around-the-world/daily/route.ts:35`). Candidate pool: capitals plus cities over 1M, excluding any with `null` sunrise that day. Three sets of 5:\n1. Easy: one city from each of 5 different continents (`lib/continents.ts`), sunrises at least 45 minutes apart.\n2. Medium: 5 cities from one continent, sunrises at least 15 minutes apart.\n3. Hard (latitude trap): 5 cities where ordering by longitude (east first) gets at least 2 positions wrong, sunrises at least 8 minutes apart. Try up to 500 random draws; if none passes, fall back to medium rules on a different continent.\nThe minimum gaps stop ties that feel unfair.\n\n**Screens (mobile 390x844 first):**\n1. `/geo/first-light` (`app/geo/first-light/page.tsx` + `components/geo/FirstLight.tsx`). Card on the geo hub (`app/geo/page.tsx`) next to Halfway.\n2. Top: \"Set 1 of 3 · Easy\" and today's date. Map (same `react-simple-maps` setup as `components/AroundTheWorld.tsx:13`, `geoEqualEarth`, auto-fit to the 5 cities) with 5 grey dots labelled A to E.\n3. Under the map: 5 city cards (name, country flag, letter matching the dot). Reorder by drag with a handle on the right, plus up/down arrow buttons on each card for players who can't drag. Pointer events only, no new dependency needed for 5 items; `@dnd-kit` is not installed.\n4. \"Lock in\" button, full width, sticky at the bottom of the screen.\n5. Reveal (about 4 s): a shaded night overlay on the map whose edge (the terminator) sweeps from east to west; each dot turns yellow at its sunrise in order, and its card shows the UTC time and a green tick or red cross. Compute the terminator as a polygon from the sun's subsolar point (d3-geo `geoCircle` centred on the antisolar point, radius 90 degrees); animate by stepping the time. Respect `prefers-reduced-motion`: no sweep, show the final state.\n6. After set 3: total, three rows of squares, share button, countdown to tomorrow. Share text: `First Light #N 🟩🟩🟥🟩🟩 / 🟩🟥🟥🟩🟩 / 🟩🟩🟩🟩🟩 13/18 topbinsfooty.com/geo/first-light`.\n\n**Scoring:** per set, 1 point per city in its correct position, +1 if the first city is right (max 6). Day max 18.\n\n**Free play:** a date picker (default today) and \"New set\" button, random sets with the hard rules. Lets players try \"what about June?\".\n\n**API routes:** none. Everything runs client-side from the static city file.\n\n**State:** `localStorage` `first_light_daily_YYYY-MM-DD` (orders submitted, scores) and `first_light_streak`.\n\n**MVP scope (build this):** daily 3 sets, free play with date picker, drag + arrow reorder, terminator sweep reveal, share, local streak. Not in MVP: leaderboard, video export.\n\n**Acceptance checks:**\n- `sun.ts` tests pass against the reference values (once confirmed).\n- For today's daily, the hard set's sunrise order differs from its longitude order in at least 2 positions (log it in dev).\n- At 390x844 the map, all 5 cards and the Lock in button fit without scrolling; reorder works by drag and by arrows.\n- Reduced motion shows the result without the sweep.\n- Refresh mid-day keeps finished sets; a finished set can't be resubmitted."
+   }
+  ]
+ },
+ {
+  "id": "008-medal-print",
+  "file": "agents/game-designer/proposals/008-medal-print.md",
+  "name": "Medal Print",
+  "tagline": "guess the country from its Olympic medal mix",
+  "status": "rejected",
+  "area": "other-games",
+  "run": "2026-11-29-1841",
+  "effort": "M",
+  "scores": {
+   "Originality": 4,
+   "Data availability": 4,
+   "Replayability": 3,
+   "Shareability": 3,
+   "Fit with the site": 3
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily puzzle outside football, but still sport and still on a map. You see one country's all-time Summer Olympic medals as a bar chart by sport, no name, no flag: a tall bar for athletics and a few for boxing points one way, a wall of swimming and gymnastics another, a single bar for wrestling a third. Guess the country. Each wrong guess shows the distance and direction from your guess, Worldle style, so the map does half the work. It tests the site's audience with something they half know (big tournaments, national pride) without needing football data."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/medal-print`. A bar chart of the mystery country's medals by sport (top 8 sports, gold/silver/bronze stacked), with total medals hidden.\n2. Type a country (autocomplete).\n3. Wrong guess: km and an arrow from your guess to the answer, plus the guessed country's own chart shown small for comparison.\n4. Clues after guesses 2 and 4: the total medal count, then the best Games (city and year).\n5. 6 guesses. Share: one emoji per guess by distance, plus guesses used.\n6. Pool: countries with 15+ all-time medals (about 90), so every chart has a shape."
+   },
+   {
+    "h": "Data",
+    "body": "- Kaggle \"120 years of Olympic history: athletes and results\" (CC0) covers 1896 to 2016. Tokyo 2020 and Paris 2024 medal tables per sport added from Wikipedia (CC BY-SA, attribution needed). One-off script builds `data/medal-print/medals.json` (`{ iso3, sport, gold, silver, bronze }`).\n- Country centroids for the distance arrow: the same `world-atlas` TopoJSON Around the World already loads (`components/AroundTheWorld.tsx:13`), centroid via d3-geo.\n- Historical states (USSR, East Germany, Yugoslavia) are excluded from the pool and not merged into successors, which the help text says.\n- Cost to keep fresh: one update every two years (LA 2028), about an hour of data work. Zero cash cost."
+   },
+   {
+    "h": "Build effort",
+    "body": "M. Small page and chart, but the one-off data join (Kaggle plus two Wikipedia tables, NOC codes to ISO) needs care."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by Worldle's distance arrows and by \"guess the country from its exports chart\" puzzles. Different because the shape is a sporting identity, which suits a sports site, and the Olympics come round every two years as a built-in marketing moment. This is the non-football pitch for the run, chosen to stay close to the site (sport, map, distance) after Tip the Scales was declined."
+   },
+   {
+    "h": "Updates",
+    "body": "- 2026-11-29: Ben rejected: reject but i like the olympics topic as an option moving forward"
+   }
+  ]
+ },
+ {
+  "id": "009-born-here",
+  "file": "agents/game-designer/proposals/009-born-here.md",
+  "name": "Born Here",
+  "tagline": "name the PL player born closest to a pin",
+  "status": "proposed",
+  "area": "other-games",
+  "run": "2026-11-30-1834",
+  "effort": "S, after Scout's Map: same data file and map setup; new work is the pin generator and the distance scoring (haversine from Halfway's `lib/geo/halfway",
+  "scores": {
+   "Originality": 5,
+   "Data availability": 4,
+   "Replayability": 4,
+   "Shareability": 4,
+   "Fit with the site": 5
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily football and geography game. A pin drops on the world map: a suburb of Lyon, a town in Ghana's Ashanti region, the outskirts of Glasgow. Name the Premier League player you think was born closest to it. Your score is the distance in km between his birthplace and the pin. Five pins a day, from easy (a city that produced a famous player) to hard (a rural spot where the nearest PL player is a surprise). The reveal draws a line from the pin to your player's birthplace, then to the true closest player's, with both names. It rewards the fan who knows that Mikel Arteta is from San Sebastian and Tim Cahill from Sydney, and it uses the birthplace file Scout's Map already needs."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/born-here`. Map zoomed to the pin's region (about 1,500 km across), pin in the centre, a small country label under the map (\"Pin 1 of 5 · France\").\n2. Type a player (autocomplete over every player in the birthplace file, accent-insensitive).\n3. Submit: a dot appears at your player's birthplace with the km to the pin. One guess per pin.\n4. Reveal: the closest PL player in the file, his birthplace and km, plus the top 3 closest. If you named the closest, a target emoji.\n5. After pin 5: total km (lower is better), share text `Born Here #N 🎯🟩🟨🟥🟩 412 km topbinsfooty.com/born-here` (🎯 closest player, 🟩 under 50 km, 🟨 under 250 km, 🟥 otherwise).\n6. Free play: random pins, endless, running average km."
+   },
+   {
+    "h": "Data",
+    "body": "- `data/scouts-map/birthplaces.json` from the Scout's Map build brief (`006-scouts-map.md`): Wikidata (CC0) birthplaces with lat/lng for PL players with 30+ apps for a club. Born Here uses the same file deduplicated by player. Checked this run: Wikidata returns 457 Everton players born after 1960 with birthplace coordinates.\n- Pins: the daily generator picks a random birthplace from the file and moves it 10 to 80 km in a random direction (so the answer is never \"the dot itself\"), then keeps the pin only if it is on land (d3-geo `geoContains` on the `world-atlas` countries the site already loads) and the closest player is under 300 km away. Difficulty by how many players are within 100 km of the pin (many = easy, one = hard).\n- Cost to keep fresh: zero beyond Scout's Map's summer re-run."
+   },
+   {
+    "h": "Build effort",
+    "body": "S, after Scout's Map: same data file and map setup; new work is the pin generator and the distance scoring (haversine from Halfway's `lib/geo/halfway.ts`)."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by \"Pin the Past\" style birthplace pin games and by footballer birthplace maps. Those ask you to place a known person on the map; Born Here flips it: the place is given and you name the person, scored by distance, so a near miss with a lesser-known player still scores. No football game I found does this."
+   }
+  ]
+ },
+ {
+  "id": "010-stretch",
+  "file": "agents/game-designer/proposals/010-stretch.md",
+  "name": "Stretch",
+  "tagline": "name a club's players to cover the most of the world",
+  "status": "proposed",
+  "area": "other-games",
+  "run": "2026-11-30-1834",
+  "effort": "S",
+  "scores": {
+   "Originality": 5,
+   "Data availability": 5,
+   "Replayability": 4,
+   "Shareability": 4,
+   "Fit with the site": 5
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily football and geography game built only on data the site already has. Today's club is named, for example Blackburn. Name up to five players who played for them in the Premier League. Each one plants his country's flag on the world map, and the flags are joined into a shape. Your score is the area of that shape on the globe, in million km². Five Englishmen score zero; a Paraguayan, a South African, an American, a Norwegian and an Australian cover half the planet. It turns the club's squad history into a map you stretch, and the end screen (your shape against the best possible shape) is a ready clip."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/stretch`. Club name and badge, empty world map, five empty slots.\n2. Type a player (autocomplete over all PL players, accent-insensitive). If he played for today's club, his flag drops at his country's centroid and the shape redraws with the new area. If not, the slot is burned with a red cross.\n3. Players from a country already on the map count, but add no area (the hint says so).\n4. After five slots: final area, the best possible shape for this club (the five countries with PL players for the club that give the biggest hull) drawn faintly behind yours, and the percentage of it you reached.\n5. Share text: `Stretch #N Blackburn 🌍 61% (48.2m km²) topbinsfooty.com/stretch`.\n6. Free play: any club from a dropdown."
+   },
+   {
+    "h": "Data",
+    "body": "- `player_seasons` (`name_display`, `nationality`, `teams_played_for`), already in Supabase and loaded by `app/api/around-the-world/route.ts:42`.\n- Country positions: FIFA code to ISO numeric via `FIFA_TO_ISO` in `data/atw-routes.ts`, centroid from the `world-atlas@2/countries-50m.json` file Around the World uses (`components/AroundTheWorld.tsx:13`), with d3-geo `geoCentroid`. England, Scotland, Wales and Northern Ireland share ISO 826 in that map, so they get hand-set points (London, Edinburgh, Cardiff, Belfast) and add almost no area, which is the joke of the game.\n- Area: spherical polygon area of the convex hull of the points (d3-geo `geoArea` on the hull polygon, times Earth's surface). Best possible shape: precompute per club in a build script into `data/stretch/best.json`. Brute force over all 5-country sets is too slow for big clubs (60 countries is about 5 million sets), so first keep the 15 countries that sit on the convex hull or are furthest from the club's centroid, then brute force those (3,003 sets).\n- Cost to keep fresh: zero. New seasons arrive with the existing `player_seasons` updates; rerun the best-shape script each summer."
+   },
+   {
+    "h": "Build effort",
+    "body": "S. One page, one small API route (or reuse `/api/around-the-world` data), d3-geo is already a dependency of `react-simple-maps`. The best-shape script is about 60 lines."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by Grid's rarity scoring (reward the obscure answer) and by area-claiming games. Different from Around the World, which counts players per country: here the geography of the answers is the score, so the best answer is the most far-flung player, not the most famous. Played Around the World Higher or Lower this run: with England in the pool, \"higher\" is nearly always right; Stretch makes England worth nothing."
+   }
+  ]
+ },
+ {
+  "id": "011-cross-country",
+  "file": "agents/game-designer/proposals/011-cross-country.md",
+  "name": "Cross Country",
+  "tagline": "name every country a straight line passes through",
+  "status": "proposed",
+  "area": "geo",
+  "run": "2026-11-30-1834",
+  "effort": "S to M",
+  "scores": {
+   "Originality": 4,
+   "Data availability": 5,
+   "Replayability": 4,
+   "Shareability": 4,
+   "Fit with the site": 4
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily geography game about borders, not population or distance. Two cities are named, for example Lisbon and Beijing, and the great-circle line between them (the route a plane flies) is drawn on a blank world map. Name every country the line passes through. Each correct country lights up along the line; each wrong one costs a life. The line from Lisbon to Beijing crosses far more countries than people expect, and goes further north than they expect, which is where the game lives. Three lines a day, short to long."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/geo/cross-country`. Blank world map (no labels), two endpoint pins with city names, the line between them. Under the map: \"Line 1 of 3 · 7 countries\", 3 lives, a country input.\n2. Type a country (autocomplete over all countries, accent-insensitive, common aliases like \"UK\", \"Czechia\", \"Ivory Coast\").\n3. Correct: that stretch of the line turns green and the country fills in. Wrong: a life is lost and the country flashes red where it actually is, so you learn which side of the line it sits.\n4. A \"show me\" button after a wrong guess highlights one unnamed crossing for 2 seconds (costs a life).\n5. The line ends when all countries are found or lives run out; missed countries are revealed in order along the line.\n6. Score: countries found across the 3 lines. Share text: `Cross Country #N 7/7 ❤️❤️ · 11/12 ❤️ · 15/19 💀 33/38 topbinsfooty.com/geo/cross-country`.\n7. Free play: random city pairs, plus \"Pick your own\" (two cities from the list)."
+   },
+   {
+    "h": "Data",
+    "body": "- Countries and borders: `world-atlas@2/countries-50m.json`, already used by `components/AroundTheWorld.tsx:13`. Free.\n- Endpoints: capitals and cities over 1M from `lib/geo/halfway-cities.json` (Halfway build brief, SimpleMaps, CC BY 4.0). Do not use the protected `lib/geo/cities.json`.\n- Crossings: sample the great circle every 5 km with d3-geo `geoInterpolate`, run `geoContains` against each country, collapse consecutive runs into an ordered list. A crossing shorter than 10 km (clipping a corner) is dropped from the required list so lines are fair; the reveal still shows it as a bonus. Sea stretches are ignored. Precompute daily lines in the API route or client, both are fast enough.\n- Difficulty: line 1 crosses 3 to 6 countries, line 2 7 to 11, line 3 12+.\n- Cost to keep fresh: zero."
+   },
+   {
+    "h": "Build effort",
+    "body": "S to M. Map and city file come from Halfway; new work is the crossing calculation, the alias table for country names and the line highlighting. Build after Halfway."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by Travle (name the land-border chain between two countries) and Sporcle's \"Straight to the USA\". Travle lets you choose any path; here the path is fixed and real, so it tests where borders actually are rather than which countries touch. I found no daily game using a fixed great-circle line. It also shows the same \"the plane goes north\" surprise Halfway is built on, from a different angle."
+   }
+  ]
+ },
+ {
+  "id": "012-medal-map",
+  "file": "agents/game-designer/proposals/012-medal-map.md",
+  "name": "Medal Map",
+  "tagline": "guess the Olympic event from the countries that win it",
+  "status": "proposed",
+  "area": "other-games",
+  "run": "2026-11-30-1834",
+  "effort": "M",
+  "scores": {
+   "Originality": 5,
+   "Data availability": 4,
+   "Replayability": 4,
+   "Shareability": 3,
+   "Fit with the site": 3
+  },
+  "sections": [
+   {
+    "h": "Pitch",
+    "body": "A daily Olympics puzzle on a world map, following Ben's note on Medal Print that the Olympics are a welcome topic. The map lights up every country that has won a medal in one Olympic event, shaded by how many: Kenya, Ethiopia and Morocco glowing means one thing, the Netherlands and Norway another, Cuba and Kazakhstan a third. Guess the event. Medal Print asked \"which country?\" from a bar chart; Medal Map asks \"which event?\" from a map, so the map does the talking and the answer space is new."
+   },
+   {
+    "h": "How a round plays",
+    "body": "1. Open `/medal-map`. World map, medal-winning countries shaded (1 medal light, 10+ dark). Under it: Summer or Winter, and the number of Games the event has been held.\n2. Type an event (autocomplete over about 300 events, grouped: \"Athletics · 3000m steeplechase (men)\"). Matching is on sport + event; men's and women's versions are separate answers, but guessing the right event with the wrong gender scores as \"close\" and reveals the gender.\n3. Wrong guess: if it is the right sport, the sport chip turns yellow (\"Right sport\"). The guessed event's map flashes in grey for 2 seconds for comparison.\n4. Clues after guesses 2, 4 and 5: the country with the most golds (flag), the first year held, the most recent champion's country.\n5. 6 guesses. Share: `Medal Map #N 🟨🟨🟩 3/6 topbinsfooty.com/medal-map`.\n6. Daily pool: events held at 8+ Games with medals from 10+ countries, so every map has a shape. Free play: any event, filter by Summer / Winter."
+   },
+   {
+    "h": "Data",
+    "body": "- Kaggle \"120 years of Olympic history: athletes and results\" (CC0), 1896 to 2016, plus Tokyo 2020, Beijing 2022, Paris 2024 and Milano Cortina 2026 medallists from Wikipedia event pages (CC BY-SA, attribution line on the page). One-off script `scripts/build-medal-map.ts` writes `data/medal-map/events.json`: `{ sport, event, gender, season, games: n, medals: { ISO3: { g, s, b } } }`.\n- Team events count once per team (the Kaggle file has a row per athlete; dedupe by Games + event + NOC + medal).\n- Historical teams (USSR, East Germany, Yugoslavia, Unified Team) are shown on the modern map as their main successor (Russia, Germany, Serbia), with a note on the reveal. This is the one judgement call; it affects mostly older events.\n- Map: `world-atlas@2/countries-50m.json` as in `components/AroundTheWorld.tsx:13`, ISO3 to ISO numeric with a small table.\n- Cost to keep fresh: one update every two years (LA 2028 next), about an hour. Zero cash cost."
+   },
+   {
+    "h": "Build effort",
+    "body": "M. The page is small; the data join (Kaggle plus Wikipedia, team dedupe, NOC to ISO) is the work, and is the same join Medal Print would have needed."
+   },
+   {
+    "h": "Inspiration and what's different",
+    "body": "Inspired by Worldle-style map reading and by the Medal Print feedback. Olympic host-city map quizzes exist (Jetpunk, Sporcle), but I found no game that turns an event's medal history into a map to identify. It sits in the 30% non-football slot but stays sport and map, which matches what Ben has approved so far, and LA 2028 gives it a built-in moment."
+   }
+  ]
+ }
+]

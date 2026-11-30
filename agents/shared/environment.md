@@ -1,35 +1,35 @@
-# Test environment
+# Running the site locally
 
-All browser testing runs against a copy of the site started inside your run, connected to the **test** Supabase project. Never production.
-
-## Start the site
+## Start it
 ```bash
-npm ci
-npx playwright install --with-deps chromium   # if not already installed
-# required env (set on the routine): TEST_SUPABASE_URL, TEST_SUPABASE_ANON_KEY, PROD_SUPABASE_HOST (for the safety check only)
-NEXT_PUBLIC_SUPABASE_URL="$TEST_SUPABASE_URL" \
-NEXT_PUBLIC_SUPABASE_ANON_KEY="$TEST_SUPABASE_ANON_KEY" \
-NEXT_PUBLIC_AGENT_TEST=1 \
-npx next build && npx next start -p 3100 &
+cd /Users/benlaws/Documents/top-bins
+npm run dev -- -p 3100        # run in the background; leave it running for the whole run
 ```
-Then browse `http://localhost:3100`.
+Browse `http://localhost:3100`. If port 3100 is already serving the site, reuse it. Stop the server at the end of your run if you started it.
 
-**Hard stop:** if `TEST_SUPABASE_URL` is missing, or contains `PROD_SUPABASE_HOST`, do not start the site. Set your status to `blocked` ("test environment not configured") and finish. Do not fall back to production.
+Browser: the Playwright MCP tools (`browser_navigate`, `browser_resize`, `browser_take_screenshot`, ...) for one player, or a Playwright script (`node` with `playwright`, run with `npx`) when you need two players at once. Scripts go in `agents/<you>/log/scripts/`, not in the app.
 
-Vercel Analytics doesn't record from a local server, so test runs never touch site analytics.
+## Viewports
+Mobile **390x844** first, then desktop **1440x900**. Record video (Playwright `recordVideo`) for anything involving motion or turn changes.
+
+## What local play touches
+The local site uses `.env.local`, which points at the **production** Supabase project. There is no test database yet. So:
+
+- **Allowed:** browsing every page, playing solo and practice rounds, and H2H rooms between the two test players below. Rooms are short-lived.
+- **Blocked:** anything that saves a score or a player record. In every Playwright script, block these requests before loading the page:
+  ```js
+  await context.route(/\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-club|golf-device-link|bingo-leaderboard|roulette-leaderboard)(\?|$)/, r =>
+    r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, body: '{}' }))
+  ```
+  With the MCP browser, use `browser_run_code_unsafe` to set the same route first. If a flow you need to test only works by saving a score, note it as "not tested: would write to production" and move on.
+- Never submit a daily puzzle, leaderboard entry or handicap from a real-looking name.
 
 ## Test players
-H2H has no accounts. A player is a browser context with its own `localStorage` (`golf_device_id` and a username). Use two separate browser contexts:
+H2H has no accounts. A player is a browser context with its own `localStorage` (`golf_device_id`) and the name typed into the H2H screen. Use two separate contexts:
 
 | Player | `golf_device_id` | Name |
 |---|---|---|
-| A (host) | `agent-test-host-0001` | Test Ben |
-| B (guest) | `agent-test-guest-0002` | Test Luke |
+| A (host) | `agent-test-host-0001` | Agent Test A |
+| B (guest) | `agent-test-guest-0002` | Agent Test B |
 
-Set them with `context.addInitScript` before loading the page.
-
-## Viewports
-Mobile 390x844 first, then desktop 1440x900. Record video with Playwright's `recordVideo` for anything involving motion or turn changes.
-
-## Status: being built
-Until the test environment setup is finished (test Supabase project, seed data, test players), these instructions may not fully work. If they don't, report exactly what was missing in your summary and stop rather than improvising against production.
+Set `golf_device_id` with `context.addInitScript` before loading the page. Leave `golf_rules_seen` unset on at least one run so the first-time rules screen gets tested too.

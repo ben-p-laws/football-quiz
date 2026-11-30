@@ -1,0 +1,177 @@
+<title>Game Pitch Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a review queue Ben clears on his phone
+   IDEA a manager's team sheet: each pitch is a player card, pick or drop
+   PICTURE the tally strip: one block per pitch, coloured by decision, filling as he decides
+   COLOUR white ground, ink #10223a, TopBins red #E2222F for approve, slate for decline
+   TYPE Outfit 600 display + Inter
+   LAYOUT title and tally across the top, then one full-width card per pitch; phone stacks the same */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1522);--ink:light-dark(#10223a,#e8eef6);--muted:light-dark(#566477,#9aa8ba);--line:light-dark(#dfe5ec,#22324a);--panel:light-dark(#f4f7fa,#132036);--red:#E2222F;--redsoft:light-dark(#fde8e9,#3a1418);--slate:light-dark(#5b6b80,#8796ab);--slatesoft:light-dark(#e9edf2,#1d2a3e);--wait:light-dark(#eef1f5,#17253a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:980px;margin:0 auto}
+h1{font:600 clamp(32px,5vw,46px)/1.05 Outfit,system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 8px}
+.lede{color:var(--muted);margin:0 0 20px;max-width:62ch}
+.tally{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:6px;margin-bottom:10px}
+.tally a{display:block;height:44px;border-radius:6px;background:var(--wait);border:1px solid var(--line);text-decoration:none;color:var(--ink);font:600 13px/44px Inter,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.tally a.approved{background:var(--red);border-color:var(--red);color:#fff}
+.tally a.rejected{background:var(--slatesoft);color:var(--slate);text-decoration:line-through}
+.count{font-size:14px;color:var(--muted)}
+.count b{color:var(--ink)}
+#note{font-size:14px;margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+.card{border:1px solid var(--line);border-radius:12px;padding:clamp(16px,3vw,28px);margin-bottom:20px;background:var(--bg);scroll-margin-top:16px}
+.card.approved{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.card.rejected{opacity:.75}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.card h2{font:600 clamp(24px,3.4vw,32px)/1.1 Outfit,sans-serif;letter-spacing:-.02em;margin:0}
+.tag{color:var(--muted);margin:4px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:13px;padding:3px 9px;border-radius:99px;background:var(--panel);border:1px solid var(--line);white-space:nowrap}
+.state{font:600 13px Inter,sans-serif;padding:5px 10px;border-radius:99px;white-space:nowrap;background:var(--wait)}
+.state.approved{background:var(--red);color:#fff}
+.state.rejected{background:var(--slatesoft);color:var(--slate)}
+.body{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:18px}
+.pitch p{margin:0 0 10px}
+.scores{display:grid;gap:7px;align-content:start}
+.sc{display:grid;grid-template-columns:minmax(0,1fr) 92px 14px;gap:8px;align-items:center;font-size:14px}
+.pips{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.pips i{height:8px;border-radius:2px;background:var(--line)}
+.pips i.on{background:var(--ink)}
+.sc b{font-variant-numeric:tabular-nums;text-align:right}
+.total{font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:7px;margin-top:2px}
+details{border-top:1px solid var(--line);padding-block:10px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+details ol,details ul{padding-left:22px;margin:8px 0}
+details p{margin:8px 0}
+code{font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.decide{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;margin-top:14px;padding-top:16px;border-top:1px solid var(--line)}
+.decide input{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.yes{background:var(--red);color:#fff}
+.yes:hover{filter:brightness(1.08)}
+.no{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.no:hover{background:var(--panel)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.done{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.link{background:none;border:none;color:var(--muted);text-decoration:underline;padding:0;min-height:0;font-weight:500}
+.empty{padding:40px 0;color:var(--muted)}
+@media(max-width:700px){.body{grid-template-columns:minmax(0,1fr)}.decide{grid-template-columns:1fr 1fr}.decide input{grid-column:1/-1}.tally{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<section class="band"><div class="wrap">
+  <h1>Game pitches to review</h1>
+  <p class="lede">From the Game Designer. Approve a pitch to send it to the Builder, or decline it with a reason. The Builder picks up your decisions at the start of its next run.</p>
+  <div class="tally" id="tally"></div>
+  <div class="count" id="count">Loading pitches…</div>
+  <div id="note" hidden></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap" id="list"></div></section>
+
+<script>
+{
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+function md(src) {
+  const out = []; let list = null;
+  const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  for (const ln of String(src).split('\n')) {
+    const ul = ln.match(/^\s*- (.*)/), ol = ln.match(/^\s*\d+\. (.*)/);
+    if (ul || ol) {
+      const t = ul ? 'ul' : 'ol';
+      if (list !== t) { close(); out.push(`<${t}>`); list = t; }
+      out.push(`<li>${inline((ul || ol)[1])}</li>`);
+    } else if (ln.trim()) { close(); out.push(`<p>${inline(ln)}</p>`); }
+    else close();
+  }
+  close(); return out.join('');
+}
+
+let pitches = [], decisions = {}, db = null, writable = true;
+const note = msg => { const n = document.getElementById('note'); n.hidden = !msg; n.textContent = msg || ''; };
+
+function stateOf(p) {
+  const d = decisions[p.id];
+  if (p.status !== 'proposed') return { s: p.status === 'rejected' ? 'rejected' : 'approved', synced: true, label: p.status };
+  if (d && d.synced) return { s: d.decision, synced: true, label: d.decision === 'approved' ? 'approved' : 'rejected' };
+  if (d) return { s: d.decision, synced: false, label: d.decision === 'approved' ? 'Approved' : 'Declined', reason: d.reason };
+  return { s: 'waiting', synced: false, label: 'Waiting for you' };
+}
+
+function render() {
+  const tally = document.getElementById('tally');
+  tally.style.setProperty('--n', Math.max(pitches.length, 1));
+  tally.innerHTML = pitches.map(p => `<a href="#${esc(p.id)}" class="${stateOf(p).s}">${esc(p.name)}</a>`).join('');
+  const st = pitches.map(stateOf);
+  const a = st.filter(x => x.s === 'approved').length, r = st.filter(x => x.s === 'rejected').length;
+  document.getElementById('count').innerHTML = pitches.length
+    ? `<b>${pitches.length - a - r}</b> waiting · <b>${a}</b> approved · <b>${r}</b> declined`
+    : '';
+  const list = document.getElementById('list');
+  if (!pitches.length) { list.innerHTML = '<p class="empty">No pitches yet. The Game Designer adds them here after each run.</p>'; return; }
+  list.innerHTML = pitches.map(p => {
+    const x = stateOf(p);
+    const sc = Object.entries(p.scores || {});
+    const total = sc.reduce((t, [, v]) => t + v, 0);
+    const pitch = (p.sections.find(s => s.h === 'Pitch') || {}).body || '';
+    const rest = p.sections.filter(s => !['Pitch', 'Updates'].includes(s.h));
+    let action;
+    if (x.synced) action = `<div class="done">The Builder has this as <b>${esc(x.label)}</b> in ${esc(p.file)}.</div>`;
+    else if (x.s !== 'waiting') action = `<div class="done"><span>${x.s === 'approved' ? 'Approved. Waiting for the Builder to pick it up.' : 'Declined.'}${x.reason ? ' Reason: ' + esc(x.reason) : ''}</span>${writable ? `<button class="link" data-undo="${esc(p.id)}">Change my mind</button>` : ''}</div>`;
+    else action = writable ? `<form class="decide" data-id="${esc(p.id)}">
+        <input id="reason-${esc(p.id)}" placeholder="Note for the Builder, or why you're declining (optional)" aria-label="Note or reason">
+        <button type="submit" class="yes" value="approved">Approve</button>
+        <button type="submit" class="no" value="rejected">Decline</button></form>`
+      : `<div class="done">Only the page owner can approve or decline.</div>`;
+    return `<article class="card ${x.s}" id="${esc(p.id)}">
+      <div class="top"><div><h2>${esc(p.name)}</h2><p class="tag">${esc(p.tagline)}</p>
+        <div class="chips"><span class="chip">Build: ${esc(p.effort)}</span><span class="chip">${esc(p.area)}</span><span class="chip">${esc(p.id)}.md</span></div></div>
+        <span class="state ${x.s}">${esc(x.label)}</span></div>
+      <div class="body"><div class="pitch">${md(pitch)}</div>
+        <div class="scores">${sc.map(([k, v]) => `<div class="sc"><span>${esc(k)}</span><span class="pips">${[1,2,3,4,5].map(i => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</span><b>${v}</b></div>`).join('')}
+        <div class="total">Total ${total} of ${sc.length * 5}</div></div></div>
+      ${rest.map(s => `<details><summary>${esc(s.h)}</summary>${md(s.body)}</details>`).join('')}
+      ${action}</article>`;
+  }).join('');
+}
+
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('form.decide'); if (!f) return;
+  e.preventDefault();
+  const id = f.dataset.id, decision = e.submitter?.value || 'approved';
+  const reason = (document.getElementById('reason-' + id)?.value || '').trim().slice(0, 1000);
+  if (!db) { note('Saving is not available in this view. Open the page on claude.ai while signed in.'); return; }
+  f.querySelectorAll('button').forEach(b => b.disabled = true);
+  try { await db.doc('decisions/' + id).set({ decision, reason, at: Date.now() }); note(''); }
+  catch (err) { note('That did not save: ' + (err?.message || err?.code || 'unknown error')); f.querySelectorAll('button').forEach(b => b.disabled = false); }
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-undo]'); if (!b || !db) return;
+  try { await db.doc('decisions/' + b.dataset.undo).delete(); } catch (err) { note('Could not undo: ' + (err?.message || 'unknown error')); }
+});
+
+fetch('pitches.json').then(r => r.json()).then(p => { pitches = p; render(); })
+  .catch(() => { document.getElementById('count').textContent = 'Could not load the pitches.'; });
+
+(async () => {
+  const timer = setTimeout(() => note('Decisions are taking a while to load. Buttons will work once they do.'), 10000);
+  try {
+    db = await window.claude?.use?.('db');
+    const user = await window.claude?.use?.('user');
+    if (user) writable = (await user.can('data.write')) !== false;
+    if (!db) { clearTimeout(timer); note('Sign in on claude.ai to save decisions.'); render(); return; }
+    db.collection('decisions').onSnapshot(snap => {
+      clearTimeout(timer); note('');
+      decisions = {};
+      (snap.docs || []).forEach(d => { decisions[d.id] = typeof d.data === 'function' ? d.data() : d.data; });
+      render();
+    }, err => { clearTimeout(timer); note('Could not load decisions: ' + (err?.message || 'unknown error')); });
+  } catch (err) { clearTimeout(timer); note('Could not connect: ' + (err?.message || 'unknown error')); }
+})();
+}
+</script>

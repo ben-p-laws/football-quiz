@@ -1,49 +1,59 @@
 # The TopBins agent team
 
-Six AI agents (Claude Code cloud routines) that test, review, design and build TopBins. Ben and Luke approve everything; nothing reaches `main` without a human merging it.
+Six Claude Code agents that test, review, design and build TopBins. They run locally on this Mac, inside Claude Code. Ben approves everything. Only the Builder changes code, only on local branches, and nothing reaches `main` unless Ben merges it.
 
-| Agent | What it does | When |
+| Agent | What it does | First task |
 |---|---|---|
-| UX Tester | Plays the games like a real player (two browsers for H2H), files bugs and friction with evidence, re-tests fixes | Mon, Wed, Fri |
-| UI Reviewer | Owns the design system; audits every page and writes redesign specs | Tue |
-| Game Designer | Pitches 3-5 original game ideas | Thu |
-| Project Manager | Dedupes and orders the backlog, daily update, weekly report | Daily, plus Sunday report |
-| Builder | The only one that writes code. Implements approved issues as PRs | When an issue is approved |
-| Social Video | 30s golf hole video for Instagram/TikTok, for approval (not live yet) | Every 2 days |
+| [UX Tester](ux-tester/agent.md) | Plays the games like a real user, files findings with repro, screenshot, P0-P3 and a fix | [Golf H2H end to end](ux-tester/tasks/001-golf-h2h-end-to-end.md) |
+| [UI Reviewer](ui-reviewer/agent.md) | Keeps the UI consistent and modern, measured against the landing page and golf lobby | [Design system, then audit](ui-reviewer/tasks/001-design-system-and-audit.md) |
+| [Game Designer](game-designer/agent.md) | Pitches original games, 70% football and geography | [Review and pitch 3-5](game-designer/tasks/001-review-and-pitch.md) |
+| [Builder](builder/agent.md) | Builds approved proposals, one local branch each | [First approved build](builder/tasks/001-first-approved-build.md) |
+| [Product Manager](pm/agent.md) | Dedupes and orders the queue, writes Ben's updates | [First queue review](pm/tasks/001-first-queue-review.md) |
+| [Social Video](social-video/agent.md) | 30s golf hole video for Reels and TikTok, for approval | [First video](social-video/tasks/001-first-video.md) |
 
-Cadences, time limits and caps: [`config.json`](config.json). Shared rules: [`shared/rules.md`](shared/rules.md). Each agent's brief: `agents/<agent>/prompt.md`.
+Shared rules: [`shared/rules.md`](shared/rules.md). Protected areas: [`protected.md`](protected.md). Limits: [`config.json`](config.json).
 
-## Approving work (Ben or Luke)
-Everything waiting on you is a GitHub issue labelled `status:proposed`. [See the queue](https://github.com/ben-p-laws/football-quiz/issues?q=is%3Aissue+is%3Aopen+label%3Astatus%3Aproposed).
+## Each agent's folder
+```
+agents/<agent>/
+  agent.md        definition: role, rules, what it can and can't do
+  tasks.md        ongoing tasks, and which one runs next
+  tasks/NNN-*.md  each task written out, ready to run
+  proposals/      suggested changes waiting on Ben (the approval queue)
+  status.json     live status the hub shows (not committed)
+  log/
+    feed.jsonl    activity feed and Ben's notes (not committed)
+    notes.md      what the agent carries between runs
+    runs/         one report per run
+    evidence/     screenshots and videos (not committed)
+```
 
-- **Approve:** add the label `status:approved` (works in the GitHub phone app). The Builder starts on it.
-- **Reject:** add `status:rejected` and leave a comment saying why. The agents read the reason and won't raise it again without new evidence.
-- **Merge:** the Builder opens a PR that says `Closes #n`. Review it (screenshots for mobile and desktop are in the PR), then merge. That marks the issue done.
+## Running an agent
+- **Agent Hub:** press **Run now** on the agent's card. It asks Claude in the current session to run that agent's next task.
+- **Or ask Claude Code:** "Run the UX Tester agent."
 
-Only `ben-p-laws` and `lukelaws01` can approve or reject; the `agents-labels` workflow removes those labels if anyone else adds them. Ben can also approve from the **Agent Hub** in Claude Code (`/agent-deck`).
+Suggested first order: UX Tester, UI Reviewer and Game Designer (any order), then PM, then approve Builder 001 and run the Builder.
 
-**Daily email:** at 6:00 Adelaide time, if anything is waiting, the `agents-digest` workflow @mentions both of you on the [Daily digest](https://github.com/ben-p-laws/football-quiz/issues?q=is%3Aissue+label%3Adigest) issue and GitHub emails you. Nothing waiting means no email. Make sure GitHub's email notifications for mentions are on.
+## Approving
+Every proposal with `status: proposed` shows on its agent's card in the hub with **Approve** and **Reject**. Those buttons rewrite the file's `status:` line. You can also edit the line by hand. To give a reason for a reject, add it under `## Updates` in the file.
 
-## Running an agent now
-- **Agent Hub** (Claude Code, `/agent-deck`): press **Run now** on the agent's card.
-- **Anywhere else:** ask Claude Code "run the UX Tester now", or press **Run now** on the routine at claude.ai/code/routines.
+## Merging the Builder's work
+The Builder sets a proposal to `built` and writes the branch name under `## Updates`. Each branch has its own worktree in `../top-bins-worktrees/`. Look at it, then:
+```bash
+git merge --no-ff agent/<agent>-NNN-slug
+git worktree remove ../top-bins-worktrees/agent/<agent>-NNN-slug
+```
 
-## Following what agents are doing
-- Agent Hub: live status, progress, approvals and each agent's feed.
-- GitHub: each agent has an `Agent status: <id>` issue (label `agent-status`). Its comments are the run log. Comment there to give an agent a note for its next run.
-- Full run reports, findings and evidence (screenshots, videos): the `agent-logs` branch, `agents/<agent>/`.
+## Notes to an agent
+Type in the box on the agent's page in the hub. It goes into `log/feed.jsonl`, and the agent reads it at the start of its next run.
 
-## Protected areas
-Golf hole calibration and Population Circle scoring are locked: see [`protected.md`](protected.md). Automated checks fail any PR that changes them.
+## The hub
+`hub-mod/` is the Agent Hub mod (a fork of the agent-deck demo with the same cards and approvals). It reads the files above every 15 seconds. To load it in every Claude Code session:
+1. In `~/.claude/settings.json`, add `"env": { "CLAUDE_CODE_PLUGIN_DIRS": "/Users/benlaws/Documents/top-bins/agents/hub-mod" }`.
+2. In the same file, set `"agent-deck@claude-mods": false` under `enabledPlugins` (the demo version).
+3. Restart Claude Code. `/agent-deck` opens it. Run starts the agent as a separate background session (`claude --bg`), so nothing shows in your chat; `claude agents` lists runs, `claude attach <id>` opens one. The hub notifies you only when an agent leaves proposals or is blocked.
 
-## Test environment
-Agents run the site inside their own cloud machine against a separate **test** Supabase project, never production. See [`shared/environment.md`](shared/environment.md).
-
-## Adding a new agent
-1. Create `agents/<id>/prompt.md` (copy an existing one; keep the shared start/end-of-run steps).
-2. Add it to `config.json` with name, role, cron, `maxRunMinutes` and `maxNewTasks`.
-3. Create the label `agent:<id>` and an open issue titled `Agent status: <id>` with label `agent-status` (copy the body from an existing status issue).
-4. Ask Claude Code to "create the routine for the <id> agent". It creates a paused routine whose prompt is "You are the <Name> agent. Read agents/shared/rules.md and agents/<id>/prompt.md and follow them", then writes the routine id into `config.json`.
-5. The hub picks it up on its next refresh.
-
-To change a cadence: edit `config.json`, then ask Claude Code to "sync agent routines".
+## Adding an agent
+1. Copy an agent folder, rewrite `agent.md`, `tasks.md` and `tasks/001-*.md`, empty `proposals/` and `log/`.
+2. Add it to `config.json` with name, role and limits.
+3. The hub picks it up on its next refresh.

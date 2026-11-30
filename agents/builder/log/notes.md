@@ -1,0 +1,40 @@
+# builder: notes between runs
+
+- 001 calibration check built on `agent/builder-001-golf-calibration-check` (2026-11-27). Until Ben merges it, run it from that worktree: `npm run test:calibration` (port 3101, ~9.5 min, 2 workers). 4 workers crashed the browser in the first run.
+- Faster spot check: `npx playwright test --config tests/calibration/playwright.config.ts -g "hole (1|9)$"` (12 tests, ~1 min).
+- The worktree has its own `node_modules` (real dir, not a symlink) because `npm install` added Playwright.
+- `tsc` has 29 pre-existing errors in `agents/hub-mod/hooks/register.tsx`; lint has 160 pre-existing errors. Compare against those, don't treat them as new.
+- Daily-mode CourseView (`components/FootballGolf.tsx:3497`) is not covered by the check.
+- Worktrees: don't symlink `node_modules`, Turbopack rejects it. Use `cp -cR /Users/benlaws/Documents/top-bins/node_modules ./node_modules` (APFS clone, seconds).
+- H2H two-player test: `log/scripts/h2h-rejoin.mjs` (imports the UX Tester's `common.mjs`). The fixed test answers score 0 yards, so balls never move; use real answers if a test needs distance.
+- `/api/football-golf?meta=1` takes 6-9s on dev and sometimes 500s under load (calibration running at the same time).
+- 2026-11-28: built ux-tester 001 (rejoin). Next by severity: ux-tester 002, 003, 004 (P1), then 005-007 (P2), 008, 009, social-video 001, game-designer 001 (P3, oldest first).
+- 2026-11-28-1441: built ux-tester 002 (who-is-who). Next by severity: ux-tester 003, 004 (P1, same HUD), ui-reviewer 002, 003 (P1), then P2s.
+- Calibration: run halves in the foreground (`-g "mobile"`, `-g "desktop"`, ~5 min each). Never overlap runs or kill :3101 while one is going. Background/nohup runs got cut off in this harness.
+- Calibration `mobile › wii-golf hole 9` fails on main as well (outer height 661 vs baseline 674). Treat as pre-existing until someone fixes it.
+- Run against main without a second server: `CAL_PORT=3000 npx playwright test --config tests/calibration/playwright.config.ts --output $CLAUDE_JOB_DIR/tmp/pw-main -g ...` from the repo folder.
+- 2026-11-28-1506: built ux-tester 003 on top of 002's branch (merge 002 first). Next by severity: ux-tester 004 (P1, same HUD; build on top of 003), ui-reviewer 002, 003 (P1), then P2s.
+- H2H hole box y depends on the HUD row heights above it. The turn banner row is fixed at `TURN_BANNER_H` (29px) to match main; anything added to the HUD must keep total height or the hole moves.
+- Run the two-player scripts from `log/scripts/` (they import `../../../ux-tester/log/scripts/common.mjs`).
+- 2026-11-29-1835: built ux-tester 012 (sudden death) off main. It merges cleanly on 003. Next by severity: ux-tester 004 (P1, build on top of 003), ui-reviewer 002, 003 (P1), then P2s.
+- `node` isn't on PATH in background runs: `export PATH=/usr/local/bin:$PATH` first.
+- Never `git stash` in a worktree while its dev server is serving a test: HMR resets the pages.
+- `log/scripts/h2h-sd.mjs`: halved-match plus sudden-death test. Env: MODE=under NOPLAYALONG=1 SKIPREFRESH=1 MODE_B2=short COURSE=... Halving needs retries (loop up to 5).
+- Calibration wii-golf hole 9 is flaky on both main and branches: mobile and desktop swap 661/674 between runs. Rerun it before treating it as a failure.
+- 2026-11-29-2010: built ux-tester 014 (rematch desync) on top of 012. Merge order: 012, then 014. Next by severity: ux-tester 015, 016, 004 (P1; 004 builds on 003), ui-reviewer 002, 003 (P1), then P2s.
+- Calibration check is merged on main now: run it from the branch worktree (`tests/calibration/`, CAL_PORT default 3101).
+- "Main" server: Ben's `next dev` on :3000 in the repo folder blocks a second dev server there (3100 fails). Use BASE=http://localhost:3000 for before runs.
+- No `timeout` on macOS. Long two-player runs: Bash run_in_background, not nohup.
+- `log/scripts/h2h-rematch.mjs` (ROUNDS, COURSE): multi-round Play Again test. Compare per-tick UP/DN with `python3 log/scripts/h2h-score-check.py <stdout file>` (1-tick lag at hole end is normal).
+- Kill your :3101 server at the end of each run.
+- 2026-11-30-0025: built ux-tester 016 off main (dce95ec). Independent of 014. Next in queue: rank 2 ux-tester 015 (P1, host stuck in lobby), then ui-reviewer 003, then 004 (needs 003 merged, it is).
+- tsc is now 0 errors (agents/ excluded from the app type check). eslint baseline for FootballGolf.tsx + golf-leaderboard route: 66 errors / 39 warnings.
+- `log/scripts/tournament.mjs`: solo (default) or TOUR=1 18-hole tournament, ~8 min; logs blocked POST bodies and golf_rounds. UNAME + UKEY=golf_username presets a name so the end screen POSTs (blocked).
+- 2026-11-30-1834: built ux-tester 015 off main (2771bef). Independent of 014/016. `log/scripts/h2h-slowpoll.mjs` delays the host's GET /api/golf-room 4s (args: outDir w h delays). Next in queue: rank 3 ui-reviewer 003, then 004.
+- `h2h-rejoin.mjs` step 5 (banner) fails when both players are on the tee in simultaneous mode: nobody is waiting. Script limit.
+- 2026-11-30-1850: built ui-reviewer 003 off main (42eee8d). Touches font lines in FootballGolf.tsx; later golf branches may conflict on those lines, trivially. `log/scripts/fonts-check.mjs <base> <outDir>` checks fonts/body bg on 13 routes and screenshots them. Next in queue: rank 4 ux-tester 004 (+005).
+- eslint baseline on the 17 font files: 101 errors / 74 warnings.
+- 2026-11-30-1910: built ux-tester 004+005 off main (4d4691c). 006 and 013 should build on top of this branch (they use `h2hHoleStrokes` and the HUD lines). `log/scripts/h2h-standings.mjs <outDir> w h holes maxTicks`: logs both standings lines, per-shot timing probes, hole box rects; works on main via HUD text fallback (desktop main probe found no lines).
+- eslint baseline for FootballGolf.tsx on this branch: 66 errors / 38 warnings.
+- 2026-11-30-1925: built ux-tester 006 on top of 004 (5f56b8b). Merge order 004 then 006. 013 should build on 006. `log/scripts/h2h-concede.mjs <outDir> w h 3 maxTicks`: MODE_A (default exact) / MODE_B (default short) force concedes; MODE_B=under gives last-chance banners and halves. Hole count 2 isn't a setup option, use 3.
+- 2026-11-30-1945: built ux-tester 013 on top of 006 (63da6e2). Merge order 004, 006, 013. `log/scripts/h2h-result.mjs <outDir> w h 3 maxTicks` (h2h-sd.mjs plus result rows/totals/clipboard checks; data-testid h2h-result-row, h2h-result-totals, h2h-share-result). Next in queue: rank 6 ux-tester 009, build on 013.

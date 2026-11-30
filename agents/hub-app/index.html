@@ -1,0 +1,796 @@
+<title>Agent Hub</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<style>
+/* VOICE everyday, a little playful: the team sheet you glance at between tasks
+   IDEA a bird's-eye 6-a-side pitch: each agent is a player in formation, their card is the matchday caption
+   PICTURE the pitch itself, mown stripes and white lines, red-and-white striped kits, keeper in black
+   COLOUR deep muted pitch greens (a night match), kit red #D9252F + white, Apple system colours for state
+   TYPE SF Pro (system-ui) throughout, rounded digits for shirt numbers
+   LAYOUT wide window: landscape pitch attacking right; narrow: portrait pitch attacking up; agent sheet overlays from the tapped player */
+:root{color-scheme:light dark;
+  --turf:#1d4a2a;--turf2:#205030;--edge:#0f2216;--chalk:rgba(255,255,255,.62);
+  --kit:#d9252f;--kitdeep:#a8121c;--keeper:#1c1c1e;--keepnum:#ffd60a;
+  --ok:#30d158;--busy:#ff9f0a;--alert:#ff453a;--idle:#98989d;
+  --sheet:light-dark(rgba(250,250,252,.92),rgba(36,36,38,.9));--card:light-dark(#ffffff,#2c2c2e);--line:light-dark(#e5e5ea,#3a3a3c);
+  --ink:light-dark(#1d1d1f,#f5f5f7);--sub:light-dark(#6e6e73,#a1a1a6);--blue:light-dark(#007aff,#0a84ff);
+  --done:light-dark(#34c759,#30d158);--doing:light-dark(#ff9500,#ff9f0a);--todo:light-dark(#c7c7cc,#545458);--hover:light-dark(rgba(0,0,0,.05),rgba(255,255,255,.07))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--edge);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit}
+.stage{position:relative;height:100%;display:flex;flex-direction:column;background:radial-gradient(120% 90% at 50% 45%,#16321f 0%,var(--edge) 70%)}
+.bar{flex:none;height:52px;display:flex;align-items:center;gap:12px;padding:0 16px 0 84px;app-region:drag;-webkit-app-region:drag;color:#fff}
+.bar h1{font-size:15px;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap}
+.bar>*{white-space:nowrap}
+.bar .sp{flex:1}
+.bar .up{font-size:12px;color:rgba(255,255,255,.6)}
+.chip{app-region:no-drag;-webkit-app-region:no-drag;border:0;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);color:#fff;transition:transform .1s ease-out,background .15s}
+.chip:active{transform:scale(.96)}
+.chip.hot{background:var(--alert)}
+.chip.ghost{background:none;color:rgba(255,255,255,.7);font-weight:500}
+.field{flex:1;display:grid;place-items:center;padding:4px 16px 18px;min-height:0}
+.pitch{position:relative;aspect-ratio:105/68;width:min(100%,calc((100vh - 76px) * 105 / 68));border-radius:14px;overflow:visible}
+.pitch>svg{position:absolute;inset:0;width:100%;height:100%;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.pitch .portrait{display:none}
+.player{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-34px);display:flex;flex-direction:column;align-items:center;gap:8px;border:0;background:none;padding:0;cursor:pointer;width:min(200px,24%)}
+.token{position:relative;width:68px;height:68px;transition:transform .12s ease-out}
+.player:hover .token{transform:scale(1.06)}
+.player:active .token{transform:scale(.96)}
+.token svg{width:100%;height:100%;overflow:visible}
+.pulse{transform-origin:30px 30px;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:.6}}
+.cap{width:100%;text-align:center;padding:7px 10px 8px;border-radius:12px;background:rgba(8,22,12,.52);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.14);color:#fff}
+.cap b{display:block;font-size:13.5px;font-weight:600;letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.92);white-space:nowrap}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.cap .role{display:block;font-size:10.5px;font-weight:600;color:rgba(255,255,255,.5);margin-top:2px}
+.pos{font-size:10.5px;font-weight:600;color:rgba(255,255,255,.5)}
+.scrim{position:fixed;inset:0;z-index:5;background:rgba(0,0,0,.34);opacity:0;pointer-events:none}
+/* The agent window: the pitch's own shape at 80%, so the pitch lines frame it */
+.sheet{position:absolute;left:50%;top:50%;z-index:6;width:80%;height:80%;display:flex;flex-direction:column;overflow:hidden;container-type:inline-size;background:var(--sheet);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid light-dark(rgba(255,255,255,.7),rgba(255,255,255,.1));border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.45);opacity:0;pointer-events:none;transform:translate(-50%,-50%)}
+.open .scrim,.open .sheet{pointer-events:auto}
+.x{position:absolute;top:14px;right:14px;z-index:1;width:30px;height:30px;border-radius:50%;border:0;background:var(--hover);cursor:pointer;font-size:16px;line-height:30px;color:var(--sub)}
+.shead{flex:none;padding:16px 56px 14px 22px;border-bottom:1px solid var(--line)}
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+.cols.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols.one{grid-template-columns:minmax(0,1fr)}
+.col{overflow:auto;padding:14px 22px 22px;overscroll-behavior:contain}
+.col.l{border-right:1px solid var(--line);background:light-dark(rgba(0,0,0,.025),rgba(255,255,255,.025))}
+.col>.sec:first-child{margin-top:4px}
+@container (max-width:640px){.cols,.cols.even{display:block;overflow:auto}.col{overflow:visible}.col.l{border-right:0;border-bottom:1px solid var(--line)}}
+.big{display:flex;align-items:baseline;gap:8px;margin:2px 0 2px}.big b{font-size:30px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.big span{color:var(--sub)}
+.now{font-size:15px;line-height:1.35;margin:10px 0 4px}
+.simple li{padding:7px 0;align-items:center;gap:10px}.simple .t{font-size:13.5px;line-height:1.3}
+.simple .n{flex:none;width:22px;font-size:12px;font-weight:600;color:var(--sub);text-align:right;font-variant-numeric:tabular-nums}
+.simple .q{cursor:grab;border-radius:8px;margin:0 -6px;padding:7px 6px;border-bottom-color:transparent;transition:background .15s}
+.simple .q:hover{background:var(--hover)}.simple .q.dragging{opacity:.35}
+.simple .q.above{box-shadow:inset 0 2px 0 var(--blue)}.simple .q.below{box-shadow:inset 0 -2px 0 var(--blue)}
+.grip{flex:none;color:var(--todo);font-size:13px;letter-spacing:-2px;user-select:none}
+.tonext{flex:none;border:0;background:none;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;padding:2px 4px;opacity:0;transition:opacity .15s}
+.q:hover .tonext,.tonext:focus-visible{opacity:1}
+.op h4{margin:16px 0 6px;font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--sub);display:flex;justify-content:space-between}
+.op ul,.op ol{margin:0;padding:0;list-style:none}.op li{display:flex;gap:9px;align-items:baseline;padding:4px 0;font-size:13.5px;line-height:1.35}
+.op li::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--c,var(--todo));transform:translateY(-1px)}
+.op .take{font-size:15px;line-height:1.45;margin:8px 0 4px}.op .take p{margin:0 0 4px}
+.op .none{color:var(--sub);font-size:13.5px}
+.head{display:flex;align-items:center;gap:14px}
+.keep{display:flex;align-items:center;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.keep div{flex:1}.keep b{display:block;font-size:14px;font-weight:600}.keep span{font-size:12px;color:var(--sub)}
+.switch{flex:none;position:relative;width:46px;height:28px;border-radius:14px;border:0;background:var(--todo);cursor:pointer;transition:background .2s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.switch[aria-checked=true]{background:var(--done)}.switch[aria-checked=true]::after{transform:translateX(18px)}
+.head h2{margin:0;font-size:24px;line-height:1.1;letter-spacing:-.02em;font-weight:700}
+.head p{margin:3px 0 0;color:var(--sub)}
+.sec{font-size:13px;font-weight:600;color:var(--sub);margin:20px 0 8px;display:flex;justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.card h3{margin:0 0 4px;font-size:15px;line-height:1.3;font-weight:600}
+.kick{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.tag{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:6px;background:var(--hover);color:var(--sub)}
+.tag.p0{background:color-mix(in srgb,var(--alert) 16%,transparent);color:var(--alert)}
+.tag.p1{background:color-mix(in srgb,var(--doing) 18%,transparent);color:light-dark(#b25e00,#ffb340)}
+.prog{height:6px;border-radius:3px;background:var(--hover);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;border-radius:3px;background:var(--done)}
+.check{list-style:none;margin:0;padding:0}
+.check li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.check li:last-child{border-bottom:0}
+.check svg{flex:none;margin-top:1px}
+.check .t{flex:1}
+.check .s{display:block;font-size:12px;color:var(--sub)}
+.check .doing .t{font-weight:600}
+.check .todo .t{color:var(--sub)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub);margin:0 0 6px}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.legend span::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.md{font-size:14px}
+.md h1,.md h2,.md h3{font-size:14px;margin:12px 0 4px}
+.md p,.md ul,.md ol{margin:6px 0}.md ul,.md ol{padding-left:20px}
+.md code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--hover);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+.md pre{overflow-x:auto;background:var(--hover);padding:8px 10px;border-radius:8px}
+.md table{border-collapse:collapse;font-size:13px}.md td,.md th{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+.clip{max-height:8.5em;overflow:hidden;position:relative}
+.clip::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3em;background:linear-gradient(transparent,var(--card))}
+.more{border:0;background:none;color:var(--blue);padding:4px 0 0;cursor:pointer;font-size:13px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:6px 14px;font-size:13.5px;font-weight:500;cursor:pointer;min-height:32px;transition:transform .08s ease-out}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.danger{color:var(--alert)}
+.btn.ghost{border-color:transparent;background:none;color:var(--sub)}
+.btn:disabled{opacity:.5}
+textarea{width:100%;font:14px/1.4 -apple-system,system-ui,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;resize:vertical;min-height:60px;margin-top:10px}
+textarea:focus,.btn:focus-visible,.chip:focus-visible,.player:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 50%,transparent);outline-offset:2px}
+.feed li{display:block;padding:8px 0;border-bottom:1px solid var(--line)}.feed li:last-child{border-bottom:0}
+.feed b{font-size:12px}.feed em{font-style:normal;font-size:12px;color:var(--sub);margin-left:6px}.feed p{margin:2px 0 0}
+.warn{color:light-dark(#b25e00,#ffb340);font-size:13px;margin-top:8px}
+.empty{text-align:center;padding:30px 10px;color:var(--sub)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:rgba(28,28,30,.92);color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .2s,transform .3s cubic-bezier(.2,.8,.2,1);pointer-events:none;max-width:90vw;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.gate{height:100%;display:grid;place-items:center;text-align:center;padding:24px;color:#fff}
+.gate div{max-width:420px}.gate h1{font-size:24px;margin:16px 0 6px}.gate p{color:rgba(255,255,255,.7);margin:0 0 18px}
+@media (max-aspect-ratio:1/1){
+  .pitch{aspect-ratio:68/105;width:min(100%,calc((100vh - 80px) * 68 / 105))}
+  .pitch .landscape{display:none}.pitch .portrait{display:block}
+  .player{left:var(--px);top:var(--py);width:min(170px,44%)}
+  .token{width:50px;height:50px}.player{transform:translate(-50%,-25px)}
+}
+@media (max-width:600px){.bar .up,.bar .chip.ghost{display:none}.bar{padding-left:80px}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}.toast,.btn,.chip,.token{transition:none}}
+@media (prefers-reduced-transparency:reduce){.cap{background:#0c1c11;backdrop-filter:none}.sheet{background:light-dark(#fafafc,#242426);backdrop-filter:none}}
+.ship{list-style:none;margin:0 0 14px;padding:0}
+.ship li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ship .th{width:96px;aspect-ratio:390/844;border-radius:10px;overflow:hidden;background:var(--hover);display:grid;place-items:center;font-size:11px;color:var(--sub);text-align:center}
+.ship .th img,.ship .th video{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.ship b{display:block;font-size:15px;font-weight:600;line-height:1.3}.ship span{font-size:12px;color:var(--sub)}
+.ship .th.big{width:min(390px,100%)}.ship li:has(.th.big){grid-template-columns:minmax(0,390px) minmax(0,1fr)}
+.chip.go{background:var(--done)}
+</style>
+
+<div id="root"><div class="gate"><div><p>Loading…</p></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const md = t => { try { return DOMPurify.sanitize(marked.parse(String(t || ''))); } catch { return '<p>' + esc(t) + '</p>'; } };
+const SEV = ['P0','P1','P2','P3'];
+const STALE = 20 * 60e3;
+// 6-a-side: keeper, two defenders, two midfielders, a striker. Landscape attacks right; portrait attacks up.
+const XI = {
+  'social-video':  { pos: 'Goalkeeper',            no: 1,  x: 9,  y: 50, px: 50, py: 81, keeper: true },
+  'ux-tester':     { pos: 'Defender · left',       no: 6,  x: 30, y: 26, px: 25, py: 64 },
+  'builder':       { pos: 'Defender · right',      no: 20,  x: 30, y: 74, px: 75, py: 64 },
+  'pm':            { pos: 'Midfielder · left',     no: 34,  x: 56, y: 26, px: 25, py: 39 },
+  'game-designer': { pos: 'Midfielder · right',    no: 10, x: 56, y: 74, px: 75, py: 39 },
+  'ui-reviewer':   { pos: 'Striker',               no: 9,  x: 82, y: 50, px: 50, py: 13 },
+};
+const ago = t => { if (!t) return 'never'; const s = Math.max(0, (Date.now() - t) / 1e3); return s < 60 ? 'just now' : s < 3600 ? Math.round(s/60)+'m ago' : s < 172800 ? Math.round(s/3600)+'h ago' : Math.round(s/86400)+'d ago'; };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); };
+
+let D = null, HOME = '', BIN = '';
+const S = { keep: store.get('keep', false), keepPaused: '', keepMiss: 0, keepTop: null, keepAt: 0, keepBusy: false, root: store.get('root', '~/Documents/top-bins'), agents: [], all: [], inbox: [], view: null, open: {}, error: null, synced: 0, lastCount: null, busy: false, sig: '' };
+const abs = p => p.startsWith('~/') ? HOME + p.slice(1) : p;
+const A = () => abs(S.root) + '/agents';
+
+// ---------- reading the agents folder ----------
+const read = async p => { try { return await D.fs.readFile(p, 'utf8'); } catch { return null; } };
+const ls = async p => { try { return await D.fs.readdir(p); } catch { return []; } };
+// git runs under /bin/zsh (started directly, no /bin/sh in between) so one Full Disk Access entry for zsh covers it,
+// the same entry the overnight launchd job needs.
+const zsh = (cmd, timeout) => new Promise((res, rej) => {
+  const p = D.childProcess.spawn('/bin/zsh', ['-c', cmd], { cwd: HOME || '/', shell: false });
+  let out = '', err = '';
+  p.stdout.on('data', c => out += c); p.stderr.on('data', c => err += c);
+  const t = setTimeout(() => { p.kill().catch(() => {}); rej(new Error('git timed out')); }, timeout);
+  p.on('error', e => { clearTimeout(t); rej(e); });
+  p.on('close', code => { clearTimeout(t); res({ code, stdout: out, stderr: err }); });
+});
+const git = async (cmd, timeout = 20000) => {
+  const r = await zsh(`/usr/bin/git -C "${abs(S.root)}" ${cmd}`, timeout);
+  if (r.code) {
+    const msg = (r.stderr || r.stdout || 'git failed').trim().split('\n').pop();
+    throw new Error(/not permitted/i.test(msg) ? 'macOS is blocking access to Documents. Add /bin/zsh to System Settings > Privacy & Security > Full Disk Access, then fully quit Claude from the menu bar and reopen it.' : msg);
+  }
+  return r.stdout;
+};
+const field = (t, k) => (t.match(new RegExp('^' + k + ':\\s*(.+)$', 'm')) || [])[1]?.trim() || '';
+async function proposals(id) {
+  const out = [];
+  for (const e of (await ls(`${A()}/${id}/proposals`)).filter(e => e.isFile && /^\d{3}-.*\.md$/.test(e.name)).sort((a, b) => a.name.localeCompare(b.name))) {
+    const text = await read(`${A()}/${id}/proposals/${e.name}`); if (!text) continue;
+    const body = text.replace(/^#\s+.+\n/m, '').replace(/^(status|severity|type|area|source|change):.*\n/gm, '').replace(/\n## Updates\s*$/, '').trim();
+    out.push({ agent: id, file: e.name, title: (text.match(/^#\s+(.+)$/m) || [])[1] || e.name, status: field(text, 'status'), change: field(text, 'change'), sev: field(text, 'severity') || 'P3', type: field(text, 'type'), area: field(text, 'area'), body });
+  }
+  return out;
+}
+async function newestReport(id) {
+  for (const dir of ['log/updates', 'log/runs']) {
+    const n = (await ls(`${A()}/${id}/${dir}`)).filter(e => e.isFile && e.name.endsWith('.md')).map(e => e.name).sort().pop();
+    if (n) { const t = await read(`${A()}/${id}/${dir}/${n}`); if (t && t.trim()) return { name: `${dir}/${n}`, text: t }; }
+  }
+  return null;
+}
+const tasksOf = t => (t || '').split('\n').map(l => l.match(/^\|\s*(\d{3})\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$/)).filter(Boolean)
+  .map(m => ({ title: m[2].replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'), status: m[3], done: /^done/i.test(m[3]) }));
+const feedOf = t => (t || '').split('\n').filter(Boolean).map(l => { try { const j = JSON.parse(l); return { who: j.who === 'you' ? 'you' : 'agent', text: String(j.text || ''), at: +j.at || 0 }; } catch { return null; } }).filter(Boolean);
+async function claudeBin() {
+  if (BIN) return BIN;
+  const r = await D.childProcess.exec('ls -d "$HOME"/.vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude 2>/dev/null | sort -V | tail -1; command -v claude', { timeout: 10000 });
+  BIN = r.stdout.split('\n').map(s => s.trim()).filter(Boolean)[0] || 'claude';
+  return BIN;
+}
+async function sessions() { try { const r = await D.childProcess.exec(`"${await claudeBin()}" agents --json`, { timeout: 15000 }); return JSON.parse(r.stdout || '[]').filter(x => x.kind === 'background'); } catch { return []; } }
+
+async function load() {
+  if (S.busy) return; S.busy = true;
+  try {
+    const cfg = JSON.parse((await read(`${A()}/config.json`)) || 'null');
+    if (!cfg) throw new Error(`No agents/config.json under ${S.root}`);
+    const sess = await sessions(), agents = [];
+    for (const [id, c] of Object.entries(cfg.agents || {})) {
+      if (c.enabled === false) continue;
+      let st = {}; try { st = JSON.parse((await read(`${A()}/${id}/status.json`)) || '{}'); } catch {}
+      const feed = feedOf(await read(`${A()}/${id}/log/feed.jsonl`));
+      const live = sess.filter(x => x.name === `${id}-run` && (x.status === 'busy' || x.status === 'waiting'));
+      agents.push({ id, name: c.name, player: c.player || c.name, role: c.role, onepager: id === 'pm' ? await read(`${A()}/pm/log/onepager.md`) : null, status: st.status || 'waiting', task: st.task || 'No status yet', progress: Math.max(0, Math.min(1, +st.progress || 0)),
+        updatedAt: +st.updatedAt || feed.at(-1)?.at || 0, props: await proposals(id), feed, tasks: tasksOf(await read(`${A()}/${id}/tasks.md`)),
+        report: await newestReport(id), live, waitingPermission: live.some(x => x.status === 'waiting') });
+    }
+    S.queue = queueOf(await read(`${A()}/builder/queue.md`));
+    S.all = agents.flatMap(a => a.props);
+    try { await shipList(); S.shipErr = ''; } catch (e) { S.shipErr = e.message || String(e); }
+    S.merges = S.merged ? S.all.filter(p => p.status === 'built' || p.status === 'verified').map(p => ({ p, branch: (p.body.match(/branch:\s*`?(agent\/[^\s`]+)/) || [])[1] }))
+      .filter(m => m.branch && !S.merged.has(m.branch)).map(m => ({ ...m, key: `${m.p.agent}-${m.p.file.slice(0, 3)}`, line: m.p.change || m.p.title, tested: m.p.status === 'verified' || !verifier(m.p), verifier: verifier(m.p) }))
+      .reduce((acc, m) => { const o = acc.find(x => x.branch === m.branch); if (o) { o.line += ' + ' + m.line; o.tested = o.tested && m.tested; } else acc.push(m); return acc; }, []) : [];
+    S.all = agents.flatMap(a => a.props); S.agents = agents; S.inbox = inboxOf(agents); S.error = null; S.synced = Date.now();
+    notifyChanges();
+    autoRun().catch(e => toast(e.message || String(e)));
+    autoTest().catch(e => toast(e.message || String(e)));
+  } catch (e) { S.error = e.message || String(e); }
+  S.busy = false;
+  if (document.activeElement?.tagName === 'TEXTAREA' && document.activeElement.value) return; // don't redraw under typing
+  render();
+}
+
+const pending = a => a.props.filter(p => p.status === 'proposed');
+// Waiting on Ben for an answer: its status asks something, or it never files proposals (the PM). An agent whose
+// proposals have all been decided is just done, not waiting.
+const asking = a => a.status === 'needs-approval' && !pending(a).length && (/\?/.test(a.task) || !a.props.length);
+const stuck = a => a.waitingPermission || a.status === 'blocked' || (a.status === 'running' && a.updatedAt && Date.now() - a.updatedAt > STALE);
+function inboxOf(agents) {
+  const later = store.get('later', {}), now = Date.now(), items = [];
+  for (const a of agents) {
+    for (const p of pending(a)) items.push({ kind: 'approval', key: `${a.id}/${p.file}`, a, p, rank: SEV.indexOf(p.sev) });
+    if (stuck(a)) items.push({ kind: 'stuck', key: `${a.id}/stuck`, a, rank: -1 });
+    else if (asking(a)) items.push({ kind: 'question', key: `${a.id}/q/${a.updatedAt}`, a, rank: 0 });
+  }
+  return items.filter(i => !(later[i.key] > now)).sort((x, y) => x.rank - y.rank);
+}
+
+// Ready to push: commits on local main that aren't on origin/main yet, one plain line each, with the Builder's demo.
+const AGENT_RE = /(ux-tester|ui-reviewer|game-designer|social-video|builder|pm)[ -](\d{3})\b/;
+async function shipList() {
+  const [log, merged] = await Promise.all([git('log origin/main..main --first-parent --format=%H%x09%s'), git("branch --merged main --format='%(refname:short)'").catch(() => '')]);
+  S.merged = new Set(merged.split('\n').map(x => x.trim()).filter(Boolean));
+  S.ship = log.split('\n').filter(Boolean).map(l => {
+    const [sha, ...r] = l.split('\t'), subj = r.join('\t'), m = subj.match(AGENT_RE);
+    const p = m && S.all.find(x => x.agent === m[1] && x.file.startsWith(m[2] + '-'));
+    const line = p?.change || subj.replace(/^Merge\s+(branch\s+'[^']*'|[a-z-]+\s+\d{3})\s*:?\s*/i, '') || p?.title || subj;
+    return { sha, line: line.charAt(0).toUpperCase() + line.slice(1), who: m ? `${(S.agents.find(a => a.id === m[1]) || {}).name || m[1]} ${m[2]}` : 'Direct change', sev: p?.sev || '', key: m ? `${m[1]}-${m[2]}` : '' };
+  });
+}
+S.demo = {};
+async function loadDemos() {
+  const root = `${A()}/builder/log/evidence`, dirs = (await ls(root)).filter(e => !e.isFile).map(e => e.name);
+  for (const it of [...(S.ship || []), ...(S.merges || [])]) {
+    if (!it.key || it.key in S.demo) continue;
+    S.demo[it.key] = '';
+    const dir = dirs.find(d => d === it.key || d.startsWith(it.key + '-')); if (!dir) continue;
+    const files = (await ls(`${root}/${dir}`)).filter(e => e.isFile).map(e => e.name);
+    const pick = files.find(f => /^demo\.(webm|mp4)$/i.test(f)) || files.find(f => /^demo\.png$/i.test(f))
+      || files.find(f => /after/i.test(f) && /(mobile|390)/i.test(f) && /\.png$/i.test(f)) || files.find(f => /after/i.test(f) && /\.png$/i.test(f)) || files.find(f => /\.png$/i.test(f));
+    if (!pick) continue;
+    try {
+      const b64 = await D.fs.readFile(`${root}/${dir}/${pick}`, 'base64'), ext = pick.split('.').pop().toLowerCase();
+      S.demo[it.key] = { src: `data:${ext === 'png' ? 'image/png' : 'video/' + ext};base64,${b64}`, video: ext !== 'png' };
+    } catch {}
+  }
+}
+function shipSheet() {
+  const list = S.ship || [], n = list.length, ms = S.merges || [];
+  const th = it => { const d = S.demo[it.key]; return `<div class="th${S.open['th' + it.key] ? ' big' : ''}" ${d ? `data-open="th${esc(it.key)}"` : ''}>${!d ? 'No demo' : d.video ? `<video src="${d.src}" autoplay muted loop playsinline></video>` : `<img src="${d.src}" alt="">`}</div>`; };
+  return `<button class="x" data-act="close" aria-label="Close">×</button>
+    <div class="shead"><div class="head"><div><h2>Merge and push</h2><p>${S.shipErr ? `Couldn't read git: ${esc(S.shipErr)}` : 'Built changes waiting to merge, then merged changes waiting to go live.'}</p></div></div></div>
+    <div class="cols one"><div class="col">
+    <div class="sec"><span>Ready to merge</span><span>${ms.filter(m => m.tested).length} tested${ms.some(m => !m.tested) ? ` · ${ms.filter(m => !m.tested).length} in testing` : ''}</span></div>
+    ${ms.length ? `<ul class="ship">${ms.map(m => `<li>${th(m)}<div><b>${esc(m.line)}</b><span>${esc(m.p.agent)} ${esc(m.p.file.slice(0, 3))} · ${esc(m.p.sev)} · ${esc(testState(m))}</span><div class="acts">${m.tested ? `<button class="btn primary" data-act="merge" data-branch="${esc(m.branch)}" data-key="${esc(m.key)}">Merge</button>` : `<button class="btn ghost" data-act="merge" data-branch="${esc(m.branch)}" data-key="${esc(m.key)}">Merge without test</button>`}</div></div></li>`).join('')}</ul>` : '<p class="none">Nothing waiting to merge.</p>'}
+    <div class="sec"><span>Ready to push</span><span>${n}</span></div>
+    ${n ? '' : '<p class="none">Everything merged is already live.</p>'}<ul class="ship">${list.map(it => `<li>${th(it)}<div><b>${esc(it.line)}</b><span>${esc(it.who)}${it.sev ? ' · ' + esc(it.sev) : ''}</span></div></li>`).join('')}</ul>
+    ${n ? `<div class="acts"><button class="btn primary" data-act="push">${S.pushArm ? 'Tap again to push live' : `Push ${n} to prod`}</button></div>` : ''}</div></div>`;
+}
+
+// The Builder's queue: agents/builder/queue.md (the PM ranks it, Ben drags it). Unranked approved proposals go last, by severity.
+const pkey = p => `${p.agent}/proposals/${p.file}`;
+function queueOf(text) {
+  const rows = String(text || '').split('\n').map(l => l.match(/^\|\s*(\d+)\s*\|\s*([\w-]+\/proposals\/[^|\s]+\.md)\s*\|\s*([^|]*?)\s*\|\s*(.*?)\s*\|\s*$/))
+    .filter(Boolean).map(m => ({ rank: +m[1], path: m[2], sev: m[3], why: m[4] }));
+  return { text: String(text || ''), rows };
+}
+function buildQueue() {
+  const by = s => S.all.filter(p => p.status === s), at = new Map((S.queue?.rows || []).map((r, i) => [r.path, i]));
+  const sev = (x, y) => SEV.indexOf(x.sev) - SEV.indexOf(y.sev) || pkey(x).localeCompare(pkey(y));
+  return { done: by('built').concat(by('verified')), doing: by('in-progress'),
+    todo: by('approved').sort((x, y) => (at.get(pkey(x)) ?? 1e9) - (at.get(pkey(y)) ?? 1e9) || sev(x, y)) };
+}
+async function writeQueue(order, moved) {
+  const old = new Map((S.queue?.rows || []).map(r => [r.path, r])), day = new Date().toISOString().slice(0, 10);
+  const cell = s => String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  const sevOf = path => S.all.find(p => pkey(p) === path)?.sev || '';
+  const lines = buildQueue().doing.map(p => `| 0 | ${pkey(p)} | ${p.sev} | ${cell(old.get(pkey(p))?.why || 'In progress.')} |`);
+  order.forEach((path, i) => {
+    let why = old.get(path)?.why || 'Added to the queue.';
+    if (path === moved) why = why.replace(/\s*Ben moved this to #\d+ on [\d-]+\.?/g, '') + ` Ben moved this to #${i + 1} on ${day}.`;
+    lines.push(`| ${i + 1} | ${path} | ${sevOf(path) || old.get(path)?.sev || ''} | ${cell(why)} |`);
+  });
+  const text = S.queue?.text || '', cut = text.search(/^\|\s*rank\s*\|/m);
+  const head = cut > 0 ? text.slice(0, cut) : `# Builder queue\n\nBuild top down. Skip anything that isn't \`status: approved\` when you reach it.\n\n`;
+  await D.fs.writeFile(`${A()}/builder/queue.md`, `${head}| rank | path | severity | why (one line) |\n|---|---|---|---|\n${lines.join('\n')}\n`, 'utf8');
+  const p = S.all.find(x => pkey(x) === moved), n = order.indexOf(moved) + 1;
+  if (p) await appendFeed('builder', { who: 'you', text: `Moved "${p.title}" to #${n} in the build queue` });
+  toast(n === 1 ? 'Up next for the Builder' : `Moved to #${n}`); await load();
+}
+
+// Keep running: when a Builder run ends cleanly and approved work remains, the hub starts the next one.
+// It pauses on anything that needs Ben (a question, blocked, stuck), and after 2 runs in a row that built nothing.
+const AUTO_GAP = 2 * 60e3;
+function keepNote() {
+  if (!S.keep) return S.keepPaused ? `Paused: ${S.keepPaused}` : 'Off. Each build needs Run now.';
+  const left = buildQueue().todo.length;
+  return left ? `On. Starts the next build when this one finishes (${left} queued). Works while Agent Hub is open.` : 'On. Nothing left in the queue.';
+}
+function setKeep(on, why) {
+  S.keep = on; S.keepPaused = on ? '' : (why || ''); S.keepMiss = 0; S.keepTop = null; store.set('keep', on);
+  if (why) { toast(`Keep running paused: ${why}`); D.notification.show({ body: `Builder keep running paused: ${why}` }).catch(() => {}); }
+}
+async function autoRun() {
+  const b = S.agents.find(x => x.id === 'builder'); if (!S.keep || !b || S.keepBusy) return;
+  if (b.live.length || b.status === 'running') return;            // a run is going (or Resume is the right move)
+  if (stuck(b) || b.status === 'blocked') return setKeep(false, 'the Builder is blocked or stuck. Resume it, then switch Keep running on.');
+  if (b.status === 'needs-approval') return setKeep(false, 'the Builder has a question for you.');
+  const q = buildQueue(), top = q.todo[0] ? pkey(q.todo[0]) : null;
+  if (!top) return;                                                  // nothing approved; stays on for the next approval
+  if (Date.now() - (S.keepAt || 0) < AUTO_GAP) return;
+  if (S.keepTop && S.keepTop === top) { if (++S.keepMiss >= 2) return setKeep(false, `two runs in a row didn't build "${q.todo[0].title}".`); } else S.keepMiss = 0;
+  S.keepTop = top; S.keepAt = Date.now(); S.keepBusy = true;
+  try { await launch(b, basePrompt(b) + ' Keep running is on: build exactly one proposal (the next in agents/builder/queue.md), then stop. The hub starts the next run.', 'Keep running: started'); }
+  finally { S.keepBusy = false; }
+}
+
+// What each player is working through: done (green), in progress (orange), to do (grey).
+function checklist(a) {
+  if (a.id === 'builder') {
+    const q = buildQueue();
+    return [...q.done.map(p => ({ s: 'done', t: p.title, d: `${p.sev} · built, ready to merge` })),
+      ...q.doing.map(p => ({ s: 'doing', t: p.title, d: `${p.sev} · building now` })),
+      ...q.todo.map((p, i) => ({ s: 'todo', t: p.title, d: `#${i + 1} · ${p.sev} · ${p.agent}`, path: pkey(p), n: i + 1 }))];
+  }
+  let doing = a.status === 'running';
+  const rows = a.tasks.map(t => { if (t.done) return { s: 'done', t: t.title, d: t.status }; if (doing) { doing = false; return { s: 'doing', t: t.title, d: short(a.task) }; } return { s: 'todo', t: t.title, d: t.status }; });
+  if (doing) rows.push({ s: 'doing', t: short(a.task), d: 'Current run' });
+  return rows;
+}
+
+// ---------- doing things ----------
+const appendFeed = (id, line) => D.fs.appendFile(`${A()}/${id}/log/feed.jsonl`, JSON.stringify({ ...line, at: Date.now() }) + '\n');
+async function setStatus(p, to, note) {
+  const path = `${A()}/${p.agent}/proposals/${p.file}`, text = await read(path);
+  if (!text || field(text, 'status') !== 'proposed') { toast('That one has already been decided'); return load(); }
+  let out = text.replace(/^status:\s*\S+\s*$/m, `status: ${to}`);
+  if (note) out = out.replace(/\s*$/, `\n- ${new Date().toISOString().slice(0, 10)}: Ben ${to}: ${note}\n`);
+  await D.fs.writeFile(path, out, 'utf8');
+  await appendFeed(p.agent, { who: 'you', text: `${to === 'approved' ? 'Approved' : 'Rejected'}: ${p.title}${note ? ' (' + note + ')' : ''}` });
+  toast(`${to === 'approved' ? 'Approved' : 'Rejected'}: ${p.title.slice(0, 60)}`); load();
+}
+async function sendNote(id, text, label) {
+  if (!text.trim()) return;
+  await appendFeed(id, { who: 'you', text: (label ? label + ': ' : '') + text.trim() });
+  toast('Sent. It reads this at the start of its next run.'); load();
+}
+const basePrompt = a => `You are the ${a.name} agent, running in the background. Read agents/shared/rules.md and agents/${a.id}/agent.md, then run the first task in agents/${a.id}/tasks.md that isn't done, keeping agents/${a.id}/status.json and agents/${a.id}/log/feed.jsonl updated as you go. Ben is not watching this run. If you need his input, write the question in your feed, set status.json to needs-approval or blocked with the question as the task, and stop. Work in git worktrees with Bash (cd and absolute paths), not the EnterWorktree tool. Your final answer is a 2-line summary.`;
+const resumeNote = a => ` RESUME: your previous run stopped part-way (the Mac may have slept or a prompt went unanswered). Do not start over. First read agents/${a.id}/status.json (it said: "${a.task.replace(/"/g, "'")}"), the end of agents/${a.id}/log/feed.jsonl, your newest report in agents/${a.id}/log/, and for code work any existing branch and worktree under ../top-bins-worktrees/ (git status, git log). Carry on from the last finished step and say in your feed what you picked up.`;
+// Auto-test: every built branch is tested before it can be merged. UI changes go to the UI Reviewer, tech and video
+// need no play test, everything else goes to the UX Tester. The hub starts the tester as soon as something is waiting.
+const verifier = p => p.type === 'ui' ? 'ui-reviewer' : (p.type === 'tech' || p.type === 'video') ? null : 'ux-tester';
+S.testAt = {}; S.testTries = store.get('testTries', {});
+const testState = m => {
+  if (m.tested) return m.p.status === 'verified' ? 'tested' : 'no test needed';
+  const v = S.agents.find(a => a.id === m.verifier);
+  if (v && (v.live.length || v.status === 'running')) return `${v.name} is testing it`;
+  if ((S.testTries[m.branch] || 0) >= 2) return 'auto-test ran twice without a result';
+  return `waiting for ${v ? v.name : 'a tester'}`;
+};
+async function autoTest() {
+  if (!store.get('autotest', true)) return;
+  for (const vid of ['ux-tester', 'ui-reviewer']) {
+    const v = S.agents.find(a => a.id === vid); if (!v) continue;
+    const todo = (S.merges || []).filter(m => !m.tested && m.verifier === vid && (S.testTries[m.branch] || 0) < 2); if (!todo.length) continue;
+    if (v.live.length || v.status === 'running') continue;
+    if (Date.now() - (S.testAt[vid] || 0) < 10 * 60e3) continue;
+    S.testAt[vid] = Date.now();
+    for (const m of todo) S.testTries[m.branch] = (S.testTries[m.branch] || 0) + 1;
+    store.set('testTries', S.testTries);
+    const list = todo.map(m => `${m.p.agent}/proposals/${m.p.file} (branch ${m.branch})`).join('; ');
+    await launch(v, `You are the ${v.name} agent, running in the background. Read agents/shared/rules.md and agents/${vid}/agent.md. VERIFY ONLY this run: test these built proposals, following "Verifying" in your agent.md: ${list}. Use the worktree under ../top-bins-worktrees/<branch> and port ${vid === 'ui-reviewer' ? 3103 : 3102}. Set each to verified, or back to approved with what's wrong, then stop. Don't start your other tasks. Keep agents/${vid}/status.json and log/feed.jsonl updated. Your final answer is a 2-line summary.`, 'Auto-test: started');
+  }
+}
+function launch(a, prompt, verb) {
+  return new Promise(async res => {
+    try {
+      const p = D.childProcess.spawn(await claudeBin(), ['--bg', '--permission-mode', 'auto', '--name', `${a.id}-run`, prompt], { cwd: abs(S.root) });
+      let out = '';
+      p.stdout.on('data', c => out += c); p.stderr.on('data', c => out += c);
+      p.on('error', e => { toast(`Couldn't start ${a.name}: ${e.message}`); res(); });
+      p.on('exit', async code => {
+        if (code !== 0) toast(`Couldn't start ${a.name}`);
+        else { const id = (out.match(/claude stop ([0-9a-f]+)/) || [])[1]; await appendFeed(a.id, { who: 'agent', text: `${verb} in the background.${id ? ' claude stop ' + id : ''}` }); toast(`${a.name} ${verb.toLowerCase()}`); }
+        load(); res();
+      });
+    } catch (e) { toast(`Couldn't start ${a.name}: ${e.message}`); res(); }
+  });
+}
+async function resume(a) {
+  for (const x of a.live) { try { await D.childProcess.exec(`"${await claudeBin()}" stop ${x.sessionId.slice(0, 8)}`, { timeout: 15000 }); } catch {} }
+  return launch(a, basePrompt(a) + resumeNote(a), 'Resumed');
+}
+const later = key => { const l = store.get('later', {}); l[key] = Date.now() + 4 * 3600e3; store.set('later', l); S.inbox = S.inbox.filter(i => i.key !== key); toast('Hidden for 4 hours'); render(); };
+
+// ---------- the pitch ----------
+function pitchSvg(portrait) {
+  const W = portrait ? 68 : 105, H = portrait ? 105 : 68, L = 105, Wd = 68;
+  // draw in landscape units, rotate the group for portrait
+  const stripes = Array.from({ length: 14 }, (_, i) => `<rect x="${i * L / 14}" y="0" width="${L / 14 + .05}" height="${Wd}" fill="${i % 2 ? 'var(--turf2)' : 'var(--turf)'}"/>`).join('');
+  const box = (x, w, h) => `<rect x="${x}" y="${(Wd - h) / 2}" width="${w}" height="${h}"/>`;
+  const lines = `<g fill="none" stroke="var(--chalk)" stroke-width=".32">
+    <rect x="2" y="2" width="${L - 4}" height="${Wd - 4}"/><line x1="${L / 2}" y1="2" x2="${L / 2}" y2="${Wd - 2}"/>
+    <circle cx="${L / 2}" cy="${Wd / 2}" r="9.15"/>
+    ${box(2, 16.5, 40.3)}${box(L - 18.5, 16.5, 40.3)}${box(2, 5.5, 18.3)}${box(L - 7.5, 5.5, 18.3)}
+    <path d="M18.5 ${Wd / 2 - 7.3} A9.15 9.15 0 0 1 18.5 ${Wd / 2 + 7.3}"/><path d="M${L - 18.5} ${Wd / 2 - 7.3} A9.15 9.15 0 0 0 ${L - 18.5} ${Wd / 2 + 7.3}"/>
+    <path d="M2 3 A1 1 0 0 0 3 2"/><path d="M${L - 3} 2 A1 1 0 0 0 ${L - 2} 3"/><path d="M2 ${Wd - 3} A1 1 0 0 1 3 ${Wd - 2}"/><path d="M${L - 3} ${Wd - 2} A1 1 0 0 1 ${L - 2} ${Wd - 3}"/>
+    <rect x=".6" y="${Wd / 2 - 3.66}" width="1.4" height="7.32"/><rect x="${L - 2}" y="${Wd / 2 - 3.66}" width="1.4" height="7.32"/></g>
+    <g fill="var(--chalk)"><circle cx="${L / 2}" cy="${Wd / 2}" r=".45"/><circle cx="13" cy="${Wd / 2}" r=".4"/><circle cx="${L - 13}" cy="${Wd / 2}" r=".4"/></g>`;
+  const vignette = `<defs><radialGradient id="vg${portrait ? 'p' : 'l'}" cx="50%" cy="50%" r="70%"><stop offset="60%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>`;
+  const g = portrait ? `<g transform="translate(0 ${H}) rotate(-90)">` : '<g>';
+  return `<svg class="${portrait ? 'portrait' : 'landscape'}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${vignette}${g}${stripes}${lines}</g><rect width="${W}" height="${H}" fill="url(#vg${portrait ? 'p' : 'l'})"/></svg>`;
+}
+
+function stateOf(a) {
+  if (stuck(a)) return { c: 'var(--busy)', w: a.waitingPermission ? 'Waiting for permission' : a.status === 'blocked' ? 'Blocked' : 'May be stuck' };
+  const n = pending(a).length;
+  if (n) return { c: 'var(--alert)', w: `Needs you · ${n}` };
+  if (asking(a)) return { c: 'var(--alert)', w: 'Waiting on you' };
+  if (a.status === 'needs-approval') return { c: 'var(--idle)', w: 'Done' };
+  if (a.status === 'running') return { c: 'var(--ok)', w: `Working · ${Math.round(a.progress * 100)}%` };
+  return { c: 'var(--idle)', w: a.status === 'done' ? 'Done' : 'Idle' };
+}
+
+// The player: a striped kit (keeper in black), shirt number, a progress ring while working, a badge when they need you.
+function token(a, size = 60) {
+  const p = XI[a.id] || { no: '?', pos: '' }, keeper = p.keeper, run = a.status === 'running' && !stuck(a);
+  const n = pending(a).length + (asking(a) ? 1 : 0), warn = stuck(a);
+  const arc = 2 * Math.PI * 28, id = `k-${a.id}-${size}`;
+  const stripes = keeper ? '' : Array.from({ length: 5 }, (_, i) => `<rect x="${8 + i * 9.6}" y="0" width="4.8" height="60" fill="#fff"/>`).join('');
+  return `<svg viewBox="0 0 60 60" aria-hidden="true">
+    <defs><clipPath id="${id}"><circle cx="30" cy="30" r="22"/></clipPath><radialGradient id="${id}s" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></radialGradient></defs>
+    <ellipse cx="30" cy="55" rx="16" ry="3.2" fill="#000" opacity=".28"/>
+    ${run ? `<circle class="pulse" cx="30" cy="30" r="28" fill="none" stroke="var(--ok)" stroke-width="3" opacity=".3"/><circle cx="30" cy="30" r="28" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${Math.max(.04, a.progress) * arc} ${arc}" transform="rotate(-90 30 30)"/>` : ''}
+    <g clip-path="url(#${id})"><rect width="60" height="60" fill="${keeper ? 'var(--keeper)' : 'var(--kit)'}"/>${stripes}<rect width="60" height="60" fill="url(#${id}s)"/></g>
+    <circle cx="30" cy="30" r="22" fill="none" stroke="#fff" stroke-width="2"/>
+    <circle cx="30" cy="30" r="11" fill="${keeper ? 'var(--keeper)' : 'var(--kitdeep)'}" stroke="#fff" stroke-opacity=".85" stroke-width="1.2"/>
+    <text x="30" y="30.8" text-anchor="middle" dominant-baseline="middle" fill="${keeper ? 'var(--keepnum)' : '#fff'}" font-size="12.5" font-weight="700" font-family="ui-rounded,-apple-system,system-ui,sans-serif">${esc(p.no)}</text>
+    ${n || warn ? `<circle cx="49" cy="11" r="8.5" fill="${warn ? 'var(--busy)' : 'var(--alert)'}" stroke="var(--edge)" stroke-width="2"/><text x="49" y="11.7" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-size="10.5" font-weight="700" font-family="-apple-system,system-ui,sans-serif">${warn ? '!' : n}</text>` : ''}
+  </svg>`;
+}
+
+function playersHtml() {
+  return S.agents.map(a => {
+    const p = XI[a.id] || { x: 50, y: 50, px: 50, py: 50, pos: '' }, s = stateOf(a);
+    return `<button class="player" data-agent="${esc(a.id)}" style="--x:${p.x}%;--y:${p.y}%;--px:${p.px}%;--py:${p.py}%" aria-label="${esc(a.player)}, ${esc(a.name)}: ${esc(s.w)}">
+      <span class="token">${token(a)}</span>
+      <span class="cap"><b>${esc(a.player)}</b><span class="role">${esc(a.name)}</span><span class="st" style="--c:${s.c}">${esc(s.w)}</span></span></button>`;
+  }).join('');
+}
+
+// ---------- sheets ----------
+const sevTag = s => `<span class="tag ${s === 'P0' ? 'p0' : s === 'P1' ? 'p1' : ''}">${esc(s)}</span>`;
+const short = t => { const x = String(t).replace(/^([a-z-]+ )?(task )?\d{3}( done| built)?:\s*/i, '').replace(/,?\s*proposal \d{3}/gi, '').replace(/ on agent\/[^\s,]+/g, '').replace(/\s*\([^)]*\)/g, '').replace(/\s\d{3}\b/g, '').split(/;\s/)[0].replace(/[,:\s]+$/, '').trim(); return x ? x[0].toUpperCase() + x.slice(1) : t; };
+function itemCard(i) {
+  const a = i.a, open = S.open[i.key];
+  const head = `<div class="kick">${esc(i.kind === 'merge' ? 'Builder' : a.name)} · ${esc(ago(a.updatedAt))}</div>`;
+  if (i.kind === 'approval') {
+    const p = i.p;
+    return `<article class="card">${head}<h3>${esc(p.title.replace(/^New game:\s*/, ''))}</h3>
+      <div class="kick">${sevTag(p.sev)}<span>${esc([p.type, p.area].filter(Boolean).join(' · '))}</span></div>
+      <div class="md ${open ? '' : 'clip'}">${md(p.body)}</div><button class="more" data-open="${esc(i.key)}">${open ? 'Show less' : 'Read all'}</button>
+      <textarea id="n-${esc(i.key)}" placeholder="Optional note (sent with Approve, Reject or Ask for changes)"></textarea>
+      <div class="acts"><button class="btn primary" data-act="approve" data-key="${esc(i.key)}">Approve</button><button class="btn" data-act="changes" data-key="${esc(i.key)}">Ask for changes</button>
+        <button class="btn danger" data-act="reject" data-key="${esc(i.key)}">Reject</button><button class="btn ghost" data-act="later" data-key="${esc(i.key)}">Later</button></div></article>`;
+  }
+  if (i.kind === 'stuck') {
+    const why = a.waitingPermission ? 'Its run is waiting for a permission approval, so nothing is moving.' : a.status === 'blocked' ? 'It says it is blocked.' : `No update for ${ago(a.updatedAt).replace(' ago', '')}. The Mac may have slept.`;
+    return `<article class="card">${head}<h3>${esc(a.name)} looks stuck</h3><p style="margin:2px 0 0;color:var(--sub)">${esc(why)}</p><p style="margin:8px 0 0">${esc(a.task)}</p>
+      <div class="acts"><button class="btn primary" data-act="resume" data-id="${esc(a.id)}">Resume where it stopped</button><button class="btn ghost" data-act="later" data-key="${esc(i.key)}">Later</button></div></article>`;
+  }
+  if (i.kind === 'question') {
+    return `<article class="card">${head}<h3>${esc(a.name)} is waiting on you</h3><p style="margin:2px 0 0">${esc(a.task)}</p>
+      ${a.report ? `<div class="md ${open ? '' : 'clip'}" style="margin-top:8px">${md(a.report.text)}</div><button class="more" data-open="${esc(i.key)}">${open ? 'Show less' : 'Read all'}</button>` : ''}
+      <textarea id="n-${esc(i.key)}" placeholder="Your answer, for ${esc(a.name)}'s next run"></textarea>
+      <div class="acts"><button class="btn primary" data-act="answer" data-id="${esc(a.id)}" data-key="${esc(i.key)}">Send answer</button><button class="btn ghost" data-act="later" data-key="${esc(i.key)}">Later</button></div></article>`;
+  }
+  return `<article class="card">${head}<h3>Ready to merge: ${esc(i.p.title)}</h3><div class="kick">${sevTag(i.p.sev)}<span>${esc(i.branch)}</span></div>
+    <p style="margin:2px 0 0;color:var(--sub)">Built on its own branch. Look it over, then merge it yourself.</p>
+    <div class="acts"><button class="btn primary" data-act="copy" data-text="${esc(`cd ${S.root} && git merge --no-ff ${i.branch}`)}">Copy merge command</button><button class="btn ghost" data-act="later" data-key="${esc(i.key)}">Later</button></div></article>`;
+}
+
+const mark = s => s === 'done'
+  ? `<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="var(--done)"/><path d="M6.5 11.3l3 3 6-6.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+  : s === 'doing'
+  ? `<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="var(--doing)" stroke-width="2.2"/><path d="M11 2a9 9 0 0 1 0 18z" fill="var(--doing)"/></svg>`
+  : `<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="var(--todo)" stroke-width="2"/></svg>`;
+
+// Left column, everyone but the PM: how far along, what it's on, the simple list. The Builder's to-do rows drag.
+function progressCol(a) {
+  const rows = checklist(a), done = rows.filter(r => r.s === 'done').length, s = stateOf(a);
+  const li = r => r.path
+    ? `<li class="todo q" draggable="true" data-q="${esc(r.path)}"><span class="grip" aria-hidden="true">⋮⋮</span><span class="n">${r.n}</span><span class="t">${esc(r.t)}</span>${r.n > 1 ? `<button class="tonext" data-act="qtop" data-path="${esc(r.path)}" title="Make this next">Next ↑</button>` : ''}</li>`
+    : `<li class="${r.s}">${mark(r.s)}<span class="t">${esc(r.t)}</span></li>`;
+  const doneRows = rows.filter(r => r.s === 'done'), rest = rows.filter(r => r.s !== 'done');
+  return `<div class="sec"><span>Progress</span></div>
+    <div class="big"><b>${done}</b><span>of ${rows.length} done</span></div>
+    <div class="prog" style="margin-top:6px"><i style="width:${rows.length ? Math.round(done / rows.length * 100) : 0}%"></i></div>
+    <p class="now"><span class="st" style="--c:${s.c};color:var(--ink);margin:0 8px 0 0">${esc(s.w)}</span>${esc(short(a.task))}</p>
+    ${rest.length ? `<div class="sec"><span>${a.id === 'builder' ? 'Build queue' : 'To do'}</span>${a.id === 'builder' ? '<span>Drag to reorder</span>' : ''}</div><ul class="check simple">${rest.map(li).join('')}</ul>` : ''}
+    ${doneRows.length ? `<div class="sec"><span>Done</span><span>${doneRows.length}</span></div><ul class="check simple">${doneRows.map(li).join('')}</ul>` : ''}
+    ${!rows.length ? '<div class="empty">Nothing on the list yet.</div>' : ''}`;
+}
+// Left column for the PM: a one-pager. The PM's own few lines on top, then live facts from every agent.
+function onePager(a) {
+  const q = buildQueue(), merges = S.merges || [], asks = S.inbox;
+  const title = i => i.kind === 'approval' ? `Decide: ${i.p.title.replace(/^New game:\s*/, '')}` : i.kind === 'stuck' ? `${i.a.player} (${i.a.name}) looks stuck` : `${i.a.player} asks: ${short(i.a.task)}`;
+  const working = S.agents.filter(x => x.status === 'running' && !stuck(x)).length;
+  const auto = `${working} of ${S.agents.length} agents working. ${asks.length ? `${asks.length} ${asks.length === 1 ? 'thing needs' : 'things need'} you.` : 'Nothing needs you.'} ${q.todo.length} builds queued${merges.length ? `, ${merges.length} ready to merge` : ''}.`;
+  const list = (items, empty) => items.length ? `<ul>${items.join('')}</ul>` : `<p class="none">${empty}</p>`;
+  return `<div class="op"><div class="sec"><span>One-pager</span><span>${esc(new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}</span></div>
+    <div class="take">${a.onepager && a.onepager.trim() ? md(a.onepager) : `<p>${esc(auto)}</p>`}</div>
+    ${a.onepager && a.onepager.trim() ? `<p class="none" style="margin:0">${esc(auto)}</p>` : ''}
+    <h4><span>Needs you</span><span>${asks.length}</span></h4>${list(asks.map(i => `<li style="--c:var(--alert)">${esc(title(i))}</li>`), 'All caught up.')}
+    <h4><span>Building now</span></h4>${list(q.doing.map(p => `<li style="--c:var(--doing)">${esc(p.title)}</li>`), 'Nothing in progress.')}
+    <h4><span>Up next</span><span>${q.todo.length} queued</span></h4>${list(q.todo.slice(0, 3).map((p, i) => `<li>${i + 1}. ${esc(p.title)}</li>`), 'Queue is empty.')}
+    <h4><span>Ready to merge</span><span>${merges.length}</span></h4>${list(merges.map(m => `<li style="--c:var(--done)">${esc(m.line)}${m.tested ? '' : ' (not tested yet)'}</li>`), 'Nothing waiting.')}
+    <h4><span>Ready to push</span><span>${(S.ship || []).length}</span></h4>${list((S.ship || []).map(it => `<li style="--c:var(--blue)">${esc(it.line)}</li>`), 'Everything is live.')}
+    <h4><span>Team</span></h4><ul>${S.agents.map(x => { const s = stateOf(x); return `<li style="--c:${s.c}"><span><b>${esc(x.player)}</b> · ${esc(x.name)} · ${esc(s.w)}</span></li>`; }).join('')}</ul></div>`;
+}
+// Right column: the full detail and everything you can do.
+function detailCol(a) {
+  const mine = S.inbox.filter(i => i.a.id === a.id && i.kind !== 'merge'), key = `${a.id}/report`;
+  const rows = a.id === 'pm' ? checklist(a) : [];
+  return `<div class="card"><div class="kick">Now · ${esc(ago(a.updatedAt))}</div><div style="font-size:15px">${esc(a.task)}</div>
+      ${a.status === 'running' ? `<div class="prog"><i style="width:${Math.round(a.progress * 100)}%"></i></div>` : ''}
+      ${stuck(a) ? `<div class="warn">${a.waitingPermission ? 'Its run is waiting for a permission approval.' : 'No recent update. It may be stuck.'} Resume picks up where it stopped.</div>` : ''}
+      <div class="acts">${a.status !== 'running' && !a.live.length ? `<button class="btn ${stuck(a) ? '' : 'primary'}" data-act="run" data-id="${esc(a.id)}">Run now</button>` : ''}<button class="btn ${stuck(a) ? 'primary' : ''}" data-act="resume" data-id="${esc(a.id)}">Resume</button></div>
+      ${a.id === 'builder' ? `<div class="keep"><div><b>Keep running</b><span>${esc(keepNote())}</span></div><button class="switch" role="switch" aria-checked="${!!S.keep}" aria-label="Keep running" data-act="keep"></button></div>` : ''}</div>
+    ${mine.length ? `<div class="sec"><span>Needs you</span><span>${mine.length}</span></div>${mine.map(itemCard).join('')}` : ''}
+    ${rows.length ? `<div class="sec"><span>Tasks</span><span>${rows.filter(r => r.s === 'done').length} of ${rows.length} done</span></div><div class="card"><ul class="check">${rows.map(r => `<li class="${r.s}">${mark(r.s)}<span class="t">${esc(r.t)}<span class="s">${esc(r.d)}</span></span></li>`).join('')}</ul></div>` : ''}
+    ${a.report ? `<div class="sec"><span>Latest update</span><span>${esc(a.report.name)}</span></div><div class="card"><div class="md ${S.open[key] ? '' : 'clip'}">${md(a.report.text)}</div><button class="more" data-open="${esc(key)}">${S.open[key] ? 'Show less' : 'Read all'}</button></div>` : ''}
+    <div class="sec"><span>Activity</span></div>
+    <div class="card"><ul class="check feed">${a.feed.slice(-5).reverse().map(f => `<li><b style="color:${f.who === 'you' ? 'var(--blue)' : 'var(--sub)'}">${f.who === 'you' ? 'You' : esc(a.name)}</b><em>${esc(ago(f.at))}</em><p>${esc(f.text)}</p></li>`).join('') || '<li>No activity yet.</li>'}</ul>
+      <textarea id="note-${esc(a.id)}" placeholder="Message ${esc(a.name)} for its next run"></textarea><div class="acts"><button class="btn" data-act="note" data-id="${esc(a.id)}">Send</button></div></div>`;
+}
+function agentSheet(a) {
+  const s = stateOf(a), p = XI[a.id] || { pos: '' };
+  return `<button class="x" data-act="close" aria-label="Close">×</button>
+    <div class="shead"><div class="head"><span style="width:52px;height:52px;flex:none">${token(a, 52)}</span><div><h2>${esc(a.player)}</h2>
+      <p><span class="st" style="--c:${s.c};color:var(--ink);margin:0">${esc(s.w)}</span> <span class="pos" style="color:var(--sub)">· ${esc(a.name)} · ${esc(a.role)} · ${esc(p.pos)}</span></p></div></div></div>
+    <div class="cols ${a.id === 'pm' ? 'even' : ''}"><div class="col l">${a.id === 'pm' ? onePager(a) : progressCol(a)}</div><div class="col">${detailCol(a)}</div></div>`;
+}
+function inboxSheet() {
+  const n = S.inbox.length;
+  return `<button class="x" data-act="close" aria-label="Close">×</button>
+    <div class="shead"><div class="head"><div><h2>${n ? `${n} ${n === 1 ? 'thing needs' : 'things need'} you` : 'All caught up'}</h2><p>${n ? 'Decisions, questions and branches to merge, most urgent first.' : 'Nothing needs you right now.'}</p></div></div></div>
+    <div class="cols one"><div class="col">${S.inbox.map(itemCard).join('')}</div></div>`;
+}
+
+// ---------- the sheet's motion: a critically damped spring from the tapped player, interruptible ----------
+const SPR = { p: 0, v: 0, target: 0, raf: 0, ox: 0, oy: 0 };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+function step() {
+  const response = .38, k = (2 * Math.PI / response) ** 2, c = 4 * Math.PI / response, dt = 1 / 60; // damping ratio 1
+  for (let i = 0; i < 2; i++) { const a = -k * (SPR.p - SPR.target) - c * SPR.v; SPR.v += a * dt / 2; SPR.p += SPR.v * dt / 2; }
+  paintSheet();
+  if (Math.abs(SPR.p - SPR.target) < .001 && Math.abs(SPR.v) < .001) { SPR.p = SPR.target; paintSheet(); SPR.raf = 0; if (!SPR.target) { $('.app')?.classList.remove('open'); S.view = null; } return; }
+  SPR.raf = requestAnimationFrame(step);
+}
+function paintSheet() {
+  const sh = $('.sheet'), sc = $('.scrim'); if (!sh) return;
+  const pr = $('.pitch')?.getBoundingClientRect(), p = SPR.p, cx = pr ? pr.left + pr.width / 2 : innerWidth / 2, cy = pr ? pr.top + pr.height / 2 : innerHeight / 2;
+  if (reduce.matches) { sh.style.transform = 'translate(-50%,-50%)'; sh.style.opacity = p; sc.style.opacity = p; return; }
+  const dx = (SPR.ox - cx) * (1 - p), dy = (SPR.oy - cy) * (1 - p), s = .16 + .84 * p;
+  sh.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${s})`;
+  sh.style.opacity = Math.min(1, p * 1.8); sc.style.opacity = p;
+}
+function openSheet(view, from) {
+  const r = from?.getBoundingClientRect?.();
+  if (r && SPR.p < .05) { SPR.ox = r.left + r.width / 2; SPR.oy = r.top + Math.min(r.height, 60) / 2; }
+  S.view = view; $('.app').classList.add('open'); fillSheet(); $('.sheet').querySelectorAll('.col,.cols').forEach(c => c.scrollTop = 0);
+  SPR.target = 1; if (!SPR.raf) SPR.raf = requestAnimationFrame(step);
+}
+function closeSheet() { SPR.target = 0; if (!SPR.raf) SPR.raf = requestAnimationFrame(step); }
+function fillSheet() {
+  const sh = $('.sheet'); if (!sh || !S.view || S.drag) return; // never redraw under a drag
+  const drafts = {}; sh.querySelectorAll('textarea').forEach(t => { if (t.value) drafts[t.id] = t.value; });
+  const scrolls = [...sh.querySelectorAll('.col,.cols')].map(c => c.scrollTop), a = S.agents.find(x => x.id === S.view);
+  sh.innerHTML = S.view === 'inbox' ? inboxSheet() : S.view === 'ship' ? shipSheet() : a ? agentSheet(a) : '';
+  for (const [id, v] of Object.entries(drafts)) { const t = document.getElementById(id); if (t) t.value = v; }
+  sh.querySelectorAll('.col,.cols').forEach((c, i) => { c.scrollTop = scrolls[i] || 0; });
+}
+
+// ---------- drawing ----------
+function render() {
+  if (!D) return;
+  const n = S.inbox.length;
+  if (!$('.app')) {
+    $('#root').innerHTML = `<div class="app stage"><header class="bar"><h1>Agent Hub</h1><span class="sp"></span><span class="up" id="up"></span>
+      <button class="chip ghost" data-act="refresh">Refresh</button><button class="chip" id="ship" data-act="ship"></button><button class="chip" id="need" data-act="inbox"></button></header>
+      <div class="field"><div class="pitch">${pitchSvg(false)}${pitchSvg(true)}<div id="players"></div><div class="sheet" role="dialog" aria-modal="true"></div></div></div>
+      <div class="scrim" data-act="close"></div></div>`;
+  }
+  $('#up').textContent = S.error ? 'Sync failed' : 'Updated ' + ago(S.synced);
+  const sh = $('#ship'), sn = (S.ship || []).length, mn = (S.merges || []).filter(m => m.tested).length; sh.hidden = false;
+  sh.textContent = S.shipErr ? 'Merge & push: git error' : mn || sn ? `${mn} to merge · ${sn} to push` : 'All live'; sh.classList.toggle('go', !!(mn || sn) && !S.shipErr);
+  const need = $('#need'); need.classList.toggle('hot', n > 0); need.textContent = n ? `${n} need${n === 1 ? 's' : ''} you` : 'All caught up';
+  if (S.error && !S.agents.length) {
+    $('#players').innerHTML = `<div class="gate" style="position:absolute;inset:0"><div><h1>Can't read the agents folder</h1><p>${esc(S.error)}</p>
+      <textarea id="rootin" style="min-height:40px">${esc(S.root)}</textarea><div class="acts" style="justify-content:center"><button class="btn primary" data-act="setroot">Use this folder</button></div></div></div>`;
+  } else {
+    const sig = JSON.stringify(S.agents.map(a => [a.id, a.status, a.progress, pending(a).length, stuck(a), a.name, a.player]));
+    if (sig !== S.sig) { $('#players').innerHTML = playersHtml(); S.sig = sig; }
+  }
+  if (S.view) fillSheet();
+  if (render.n !== n) {
+    render.n = n;
+    D.app.dock.setBadge(n ? String(n) : '').catch(() => {});
+    D.tray.set({ icon: trayIcon(), title: n ? String(n) : '', toolTip: n ? `${n} need you` : 'All caught up', click: () => D.window.show() }).catch(() => {});
+  }
+}
+function notifyChanges() {
+  const n = S.inbox.length;
+  if (S.lastCount != null && n > S.lastCount) D.notification.show({ body: `${n - S.lastCount} new ${n - S.lastCount === 1 ? 'thing needs' : 'things need'} you: ${S.inbox[0] ? (S.inbox[0].p?.title || S.inbox[0].a.name) : ''}`.slice(0, 300) }).catch(() => {});
+  S.lastCount = n;
+}
+
+// ---------- events ----------
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.view) closeSheet(); });
+document.addEventListener('click', async e => {
+  const pl = e.target.closest('[data-agent]'); if (pl) return openSheet(pl.dataset.agent, pl.querySelector('.token'));
+  const op = e.target.closest('[data-open]'); if (op) { S.open[op.dataset.open] = !S.open[op.dataset.open]; return fillSheet(); }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, key = el.dataset.key, item = S.inbox.find(i => i.key === key), agent = S.agents.find(x => x.id === el.dataset.id);
+  if (act === 'close') return closeSheet();
+  if (act === 'inbox') return openSheet('inbox', el);
+  if (act === 'ship') { openSheet('ship', el); await loadDemos(); return fillSheet(); }
+  const note = key ? (document.getElementById('n-' + key)?.value || '').trim() : '';
+  el.disabled = true;
+  try {
+    if (act === 'refresh') await load();
+    else if (act === 'approve' && item) await setStatus(item.p, 'approved', note);
+    else if (act === 'reject' && item) await setStatus(item.p, 'rejected', note);
+    else if (act === 'changes' && item) { if (!note) { toast('Write what should change in the note first'); el.disabled = false; return; } await sendNote(item.p.agent, note, `Changes requested on ${item.p.title}`); }
+    else if (act === 'later') later(key);
+    else if (act === 'answer' && agent) await sendNote(agent.id, note, 'Answer');
+    else if (act === 'note' && agent) await sendNote(agent.id, document.getElementById('note-' + agent.id)?.value || '');
+    else if (act === 'run' && agent) await launch(agent, basePrompt(agent), 'Started');
+    else if (act === 'resume' && agent) await resume(agent);
+    else if (act === 'keep') { setKeep(!S.keep); toast(S.keep ? 'Keep running on' : 'Keep running off'); S.keepAt = 0; fillSheet(); await load(); }
+    else if (act === 'qtop') { const order = buildQueue().todo.map(pkey).filter(x => x !== el.dataset.path); order.unshift(el.dataset.path); await writeQueue(order, el.dataset.path); }
+    else if (act === 'copy') { try { await navigator.clipboard.writeText(el.dataset.text); toast('Merge command copied'); } catch { toast(el.dataset.text); } }
+    else if (act === 'merge') {
+      const m = (S.merges || []).find(x => x.branch === el.dataset.branch); if (!m) return;
+      if (!m.tested && S.mergeArm !== m.branch) { S.mergeArm = m.branch; el.textContent = 'Not tested. Tap again to merge'; el.disabled = false; setTimeout(() => { S.mergeArm = null; fillSheet(); }, 5000); return; }
+      S.mergeArm = null;
+      try { await git(`merge --no-ff ${m.branch} -m ${JSON.stringify(`Merge ${m.p.agent} ${m.p.file.slice(0, 3)}: ${m.line}`)}`, 60000); }
+      catch (err) { await git('merge --abort').catch(() => {}); throw new Error(`Couldn't merge cleanly, left as it was: ${err.message}`); }
+      await appendFeed('builder', { who: 'agent', text: `Ben merged ${m.branch}.` });
+      toast('Merged. It is now under Ready to push.'); await load(); fillSheet();
+    }
+    else if (act === 'push') {
+      if (!S.pushArm) { S.pushArm = true; fillSheet(); setTimeout(() => { S.pushArm = false; fillSheet(); }, 5000); return; }
+      S.pushArm = false; const n = (S.ship || []).length; toast('Pushing…');
+      await git('push origin main', 90000);
+      await appendFeed('builder', { who: 'agent', text: `Ben pushed ${n} change${n === 1 ? '' : 's'} to prod.` });
+      toast('Pushed. Live in about a minute.'); await load(); fillSheet();
+    }
+    else if (act === 'setroot') { const v = (document.getElementById('rootin')?.value || '').trim(); if (v) { S.root = v; store.set('root', v); await load(); } }
+  } catch (err) { toast(err.message || String(err)); }
+  el.disabled = false;
+});
+addEventListener('resize', () => { if (S.view) paintSheet(); });
+
+// Drag a Builder queue row to a new place. A thin blue line shows where it lands.
+const clearMarks = () => document.querySelectorAll('.q.above,.q.below').forEach(x => x.classList.remove('above', 'below'));
+document.addEventListener('dragstart', e => {
+  const r = e.target.closest?.('[data-q]'); if (!r) return;
+  S.drag = r.dataset.q; r.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', S.drag);
+});
+document.addEventListener('dragover', e => {
+  const r = e.target.closest?.('[data-q]'); if (!r || !S.drag) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  const b = r.getBoundingClientRect(), below = e.clientY > b.top + b.height / 2;
+  clearMarks(); if (r.dataset.q !== S.drag) r.classList.add(below ? 'below' : 'above');
+});
+document.addEventListener('drop', async e => {
+  const r = e.target.closest?.('[data-q]'), from = S.drag; if (!r || !from) return;
+  e.preventDefault();
+  const below = r.classList.contains('below'), to = r.dataset.q; clearMarks();
+  const order = buildQueue().todo.map(pkey).filter(x => x !== from);
+  if (to !== from) { const i = order.indexOf(to); order.splice(i < 0 ? order.length : i + (below ? 1 : 0), 0, from); }
+  S.drag = null;
+  if (to !== from && order.join() !== buildQueue().todo.map(pkey).join()) { try { await writeQueue(order, from); } catch (err) { toast(err.message || String(err)); } }
+  else fillSheet();
+});
+document.addEventListener('dragend', () => { if (!S.drag) return; S.drag = null; clearMarks(); fillSheet(); });
+
+// ---------- icons ----------
+function appIcon() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.beginPath(); x.roundRect(8, 8, 240, 240, 56); const g = x.createLinearGradient(0, 8, 0, 248); g.addColorStop(0, '#2a6a3c'); g.addColorStop(1, '#163a21'); x.fillStyle = g; x.fill();
+  x.save(); x.clip(); x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 5; x.beginPath(); x.moveTo(128, 8); x.lineTo(128, 248); x.stroke(); x.beginPath(); x.arc(128, 128, 46, 0, 7); x.stroke(); x.restore();
+  x.save(); x.beginPath(); x.arc(128, 128, 30, 0, 7); x.clip(); x.fillStyle = '#d9252f'; x.fillRect(90, 90, 80, 80); x.fillStyle = '#fff'; for (let i = 0; i < 5; i++) x.fillRect(100 + i * 12, 90, 6, 80); x.restore();
+  x.strokeStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.arc(128, 128, 30, 0, 7); x.stroke();
+  return c.toDataURL('image/png');
+}
+function trayIcon() {
+  if (trayIcon.v) return trayIcon.v;
+  const c = document.createElement('canvas'); c.width = c.height = 36; const x = c.getContext('2d');
+  x.strokeStyle = '#000'; x.lineWidth = 2.4; x.strokeRect(3, 7, 30, 22); x.beginPath(); x.moveTo(18, 7); x.lineTo(18, 29); x.stroke(); x.beginPath(); x.arc(18, 18, 5, 0, 7); x.stroke();
+  return (trayIcon.v = c.toDataURL('image/png'));
+}
+
+// ---------- start ----------
+(async () => {
+  const desk = await window.claude?.use?.('desktop').catch(() => null);
+  if (!desk?.fs) {
+    const st = await desk?.install?.state?.().catch(() => 'unavailable');
+    $('#root').innerHTML = `<div class="gate stage"><div><img src="${appIcon()}" width="96" height="96" alt=""><h1>Agent Hub</h1>
+      <p>${st === 'available' ? 'Your TopBins agent team, lined up on the pitch: who is working, who needs you, and every decision in one window.' : st === 'installed' ? 'Agent Hub is installed. Open it from your Dock or Applications.' : 'Agent Hub runs as a desktop app. Open this page in the Claude desktop app to install it.'}</p>
+      ${st === 'available' ? '<button class="btn primary" id="install">Install as app</button>' : ''}</div></div>`;
+    $('#install')?.addEventListener('click', () => desk.install.request().catch(err => toast(err.message)));
+    return;
+  }
+  D = desk;
+  D.app.dock.setIcon(appIcon()).catch(() => {});
+  D.window.setOptions({ titleBarStyle: 'hiddenInset', width: 1180, height: 800, minWidth: 420, minHeight: 560, backgroundColor: '#0f2216' }).catch(() => {});
+  const perms = await D.permissions.state().catch(() => ({}));
+  if (perms['full-access'] !== 'granted') {
+    $('#root').innerHTML = `<div class="gate stage"><div><img src="${appIcon()}" width="96" height="96" alt=""><h1>One permission</h1>
+      <p>Agent Hub reads your agents folder, writes your decisions into it and starts agent runs. That needs full access to files and commands on this Mac.</p>
+      <button class="btn primary" id="grant">Allow access</button><p class="warn" id="perm-msg"></p></div></div>`;
+    $('#grant').addEventListener('click', async () => {
+      const r = await D.permissions.request(['full-access', 'notifications', 'menu-bar']).catch(() => ({}));
+      if (r?.['full-access'] === 'granted') start(); else $('#perm-msg').textContent = r?.['full-access'] === 'denied' ? "Access was declined. Turn it on in the app's Permissions menu." : 'Access is not available here.';
+    });
+    return;
+  }
+  start();
+})();
+async function start() {
+  try { HOME = await D.os.homedir(); } catch { HOME = ''; }
+  $('#root').innerHTML = ''; render(); await load();
+  setInterval(load, 10000);
+  setInterval(() => { S.sig = ''; render(); }, 60000);
+}
+}
+</script>

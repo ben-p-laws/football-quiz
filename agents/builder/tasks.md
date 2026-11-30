@@ -1,0 +1,13 @@
+- [x] Task 001: build the first approved proposal (done 2026-11-27, builder 001)
+- [x] 2026-11-28-1417: ux-tester 001 H2H rejoin built
+- [x] 2026-11-28-1441: ux-tester 002 H2H who-is-who built
+- [x] 2026-11-28-1506: ux-tester 003 H2H whose-turn built
+- [x] 2026-11-29-1835: ux-tester 012 H2H sudden death built (P0, taken ahead of 004)
+- [x] 2026-11-29-2010: ux-tester 014 H2H rematch desync built (P0, on top of 012)
+- [x] 2026-11-30-0025: ux-tester 016 tournament round holes built (queue rank 1)
+- [x] 2026-11-30-1834: ux-tester 015 H2H host stuck in lobby built (queue rank 2)
+- [x] 2026-11-30-1850: ui-reviewer 003 one font built (queue rank 3)
+- [x] 2026-11-30-1910: ux-tester 004 + 005 H2H hole standings built (queue rank 2-3)
+- [x] 2026-11-30-1925: ux-tester 006 H2H auto-concede built (queue rank 4, on top of 004)
+- [x] 2026-11-30-1945: ux-tester 013 H2H match result built (queue rank 5, on top of 006)
+- [ ] Next run: queue rank 6, ux-tester 009 (no stroke cap), on top of 013's branch

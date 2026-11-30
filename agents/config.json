@@ -1,47 +1,17 @@
 {
-  "$comment": "Single place for agent cadences and guardrails. Times are Australia/Adelaide. After editing cadences, ask Claude to 'sync agent routines' so the routines pick up the change.",
-  "timezone": "Australia/Adelaide",
-  "repo": "ben-p-laws/football-quiz",
-  "approvers": [
-    { "name": "Ben", "github": "ben-p-laws", "email": "ben.p.laws@gmail.com" },
-    { "name": "Luke", "github": "lukelaws01", "email": "lukelaws01@hotmail.com" }
-  ],
-  "digest": { "localTime": "06:00", "issue": "Daily digest" },
+  "$comment": "The TopBins agent team. Local only: agents run inside Claude Code on Ben's Mac. The Agent Hub reads this file for the agent list. Runs: from the hub (Run now, Keep running for the Builder), and overnight at 01:00 via agents/shared/nightly/run.sh (launchd job com.topbins.agents-nightly).",
+  "approver": "Ben",
   "viewports": {
     "mobile": { "width": 390, "height": 844 },
     "desktop": { "width": 1440, "height": 900 }
   },
-  "focus": ["golf-h2h", "golf-lobby", "landing"],
+  "localUrl": "http://localhost:3100",
   "agents": {
-    "ux-tester": {
-      "name": "UX Tester", "role": "Plays the games like a real user",
-      "cron": "13 7 * * 1,3,5", "maxRunMinutes": 60, "maxNewTasks": 12,
-      "routineId": null
-    },
-    "ui-reviewer": {
-      "name": "UI Reviewer", "role": "Visual consistency and quality",
-      "cron": "23 7 * * 2", "maxRunMinutes": 60, "maxNewTasks": 10,
-      "routineId": null
-    },
-    "game-designer": {
-      "name": "Game Designer", "role": "Pitches original new games",
-      "cron": "33 7 * * 4", "maxRunMinutes": 45, "maxNewTasks": 5,
-      "routineId": null
-    },
-    "pm": {
-      "name": "Project Manager", "role": "Runs the backlog, reports to Ben and Luke",
-      "cron": "47 6 * * *", "weeklyCron": "7 18 * * 0", "maxRunMinutes": 20, "weeklyMaxRunMinutes": 30, "maxNewTasks": 0,
-      "routineId": null, "weeklyRoutineId": null
-    },
-    "builder": {
-      "name": "Builder", "role": "Implements approved tasks via PRs",
-      "cron": null, "trigger": "issue labelled status:approved", "maxRunMinutes": 90, "maxPRsPerDay": 3,
-      "routineId": null
-    },
-    "social-video": {
-      "name": "Social Video", "role": "30s golf hole video every 2 days",
-      "cron": "17 6 */2 * *", "maxRunMinutes": 60, "maxNewTasks": 1, "retries": 1,
-      "routineId": null, "enabled": false
-    }
+    "ux-tester":     { "name": "UX Tester", "player": "Lee Cattermole",       "role": "Plays the games like a real user",       "maxRunMinutes": 60, "maxNewProposals": 12 },
+    "ui-reviewer":   { "name": "UI Reviewer", "player": "Brian Brobbey",     "role": "Keeps the site's UI consistent and modern", "maxRunMinutes": 60, "maxNewProposals": 10 },
+    "game-designer": { "name": "Game Designer", "player": "Patrick Roberts",   "role": "Pitches original new games",             "maxRunMinutes": 45, "maxNewProposals": 5, "reviewUrl": "https://claude.ai/artifact/9tdc6r1T9169Td7gGX1inY" },
+    "builder":       { "name": "Builder", "player": "Nordi Mukiele",         "role": "Builds approved changes on local branches", "maxRunMinutes": 90, "maxBranchesPerRun": 1 },
+    "pm":            { "name": "Product Manager", "player": "Granit Xhaka", "role": "Orders the queue, reports to Ben",       "maxRunMinutes": 20, "maxNewProposals": 0 },
+    "social-video":  { "name": "Social Video", "player": "Craig Gordon",    "role": "30s golf hole video for Reels/TikTok",   "maxRunMinutes": 60, "maxNewProposals": 1 }
   }
 }
