@@ -1123,6 +1123,7 @@ export default function FootballGolf(){
   const [matchScore, setMatchScore] = useState(0)
   const [h2hHoleResults, setH2HHoleResults] = useState<('W'|'L'|'H')[]>([])
   const [h2hHoleStrokes, setH2HHoleStrokes] = useState<{me:number;opp:number}[]>([]) // per finished hole
+  const [h2hResultCopied, setH2HResultCopied] = useState(false)
   const [h2hSdBanner, setH2HSdBanner] = useState(false)
   const [h2hError, setH2HError] = useState('')
   const [h2hLinkCopied, setH2HLinkCopied] = useState(false)
@@ -3524,14 +3525,27 @@ export default function FootballGolf(){
     const is2v2Done = gm2 === 'h2h-scramble' || gm2 === 'h2h-alt'
     const mySlot=h2hMySlotRef.current
     const isHostTeamDone=mySlot==='host'||mySlot==='host_partner'
-    const myName = is2v2Done ? 'Team A' : h2hPlayerName || 'You'
-    const oppName = is2v2Done ? 'Team B' : h2hOppName || (isTeamScramble?'Partner':'Opponent')
+    const myName = is2v2Done ? (isHostTeamDone ? 'Team A' : 'Team B') : h2hPlayerName || 'You'
+    const oppName = is2v2Done ? (isHostTeamDone ? 'Team B' : 'Team A') : h2hOppName || (isTeamScramble?'Partner':'Opponent')
     const iWon = is2v2Done ? (isHostTeamDone ? matchScore>0 : matchScore<0) : matchScore > 0
     const theyWon = is2v2Done ? (isHostTeamDone ? matchScore<0 : matchScore>0) : matchScore < 0
     const isHalved = matchScore === 0
     const abs = Math.abs(matchScore)
     const resultText = iWon ? `${myName} wins ${abs} up` : theyWon ? `${oppName} wins ${abs} up` : 'Match halved'
     if (!h2hIsHost.current && !rematchPollRef.current && !isTeamScramble && !is2v2Done) startRematchPoll()
+    // Match result scorecard (ux-tester 013): one row per decided hole, plus totals and a share line.
+    const mrRows = h2hHoleResults.map((r,i)=>({i,h:holes[i],st:h2hHoleStrokes[i],r})).filter(x=>x.h)
+    const mrMyTotal = mrRows.reduce((t,x)=>t+(x.st?.me??0),0)
+    const mrOppTotal = mrRows.reduce((t,x)=>t+(x.st?.opp??0),0)
+    const mrCols = '34px 28px 1fr 1fr 28px'
+    const mrPlayed = mrRows.length
+    const mrStanding = isHalved ? `All square after ${mrPlayed}` : `${abs} ${iWon?'up':'down'} after ${mrPlayed}`
+    const mrCourse = courseMode==='real' ? (REAL_COURSES.find(c=>c.id===selectedCourse)?.name ?? 'Top Bins Golf') : 'a random course'
+    const mrShareHead = isHalved
+      ? `Halved with ${oppName} on ${mrCourse} (${mrPlayed} holes, ${mrMyTotal}-${mrOppTotal} strokes)`
+      : iWon
+        ? `Beat ${oppName} ${abs} up on ${mrCourse} (${mrPlayed} holes, ${mrMyTotal}-${mrOppTotal} strokes)`
+        : `Lost to ${oppName} ${abs} down on ${mrCourse} (${mrPlayed} holes, ${mrMyTotal}-${mrOppTotal} strokes)`
 
     if(isTeamScramble){
       const totalStrokes=scores.reduce((s:number,n)=>s+(n??0),0)
@@ -3567,18 +3581,39 @@ export default function FootballGolf(){
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:13,fontWeight:700,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>Match Result</div>
           <div style={{fontSize:32,fontWeight:900,color:iWon?'#22c55e':theyWon?'#ef4444':'#94a3b8'}}>{resultText}</div>
-          <div style={{fontSize:14,color:'rgba(255,255,255,0.45)',marginTop:6}}>{numHoles}-hole match play</div>
+          <div style={{fontSize:14,color:'rgba(255,255,255,0.45)',marginTop:6}}>{numHoles}-hole match play · {mrStanding}</div>
+          <div data-testid="h2h-result-totals" style={{fontSize:13,fontWeight:700,color:'rgba(255,255,255,0.7)',marginTop:6}}>{myName} {mrMyTotal} · {oppName} {mrOppTotal}</div>
         </div>
-        <div style={{display:'flex',gap:12,width:'100%',maxWidth:340}}>
-          <div style={{flex:1,background:'#111827',border:`2px solid ${iWon?'#22c55e':'#1e2d4a'}`,borderRadius:12,padding:'14px',textAlign:'center'}}>
-            <div style={{fontSize:11,color:'rgba(255,255,255,0.4)',marginBottom:4}}>{myName}</div>
-            <div style={{fontSize:28,fontWeight:900,color:iWon?'#22c55e':theyWon?'#ef4444':'#94a3b8'}}>{matchScore>0?`+${matchScore}`:matchScore<0?matchScore:'-'}</div>
+        <div style={{width:'100%',maxWidth:340,background:'#111827',border:'1px solid #1e2d4a',borderRadius:12,overflow:'hidden'}}>
+          <div style={{display:'grid',gridTemplateColumns:mrCols,gap:6,padding:'8px 12px',borderBottom:'1px solid rgba(255,255,255,0.08)',alignItems:'center'}}>
+            {['Hole','Par',myName,oppName,''].map((h,k)=>(
+              <div key={k} style={{fontSize:9,fontWeight:800,color:k===2?'#22c55e':'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.04em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',textAlign:k>=2?'center':'left'}}>{h}</div>
+            ))}
           </div>
-          <div style={{flex:1,background:'#111827',border:`2px solid ${theyWon?'#22c55e':'#1e2d4a'}`,borderRadius:12,padding:'14px',textAlign:'center'}}>
-            <div style={{fontSize:11,color:'rgba(255,255,255,0.4)',marginBottom:4}}>{oppName}</div>
-            <div style={{fontSize:28,fontWeight:900,color:theyWon?'#22c55e':iWon?'#ef4444':'#94a3b8'}}>{matchScore<0?`+${Math.abs(matchScore)}`:matchScore>0?`-${matchScore}`:'-'}</div>
+          {mrRows.map(({i,h,st,r})=>(
+            <div key={i} data-testid="h2h-result-row" style={{display:'grid',gridTemplateColumns:mrCols,gap:6,padding:'6px 12px',borderBottom:'1px solid rgba(255,255,255,0.04)',alignItems:'center'}}>
+              <div style={{fontSize:12,fontWeight:800,color:'rgba(255,255,255,0.5)'}}>{i>=numHoles?'SD':h.number}</div>
+              <div style={{fontSize:12,fontWeight:700,color:'rgba(255,255,255,0.5)'}}>{h.par}</div>
+              <div style={{fontSize:13,fontWeight:900,color:'white',textAlign:'center'}}>{st?.me ?? '·'}</div>
+              <div style={{fontSize:13,fontWeight:900,color:'white',textAlign:'center'}}>{st?.opp ?? '·'}</div>
+              <div style={{display:'flex',justifyContent:'center'}}>
+                <span style={{fontSize:10,fontWeight:900,borderRadius:4,padding:'2px 0',width:20,textAlign:'center',color:r==='W'?'#052e16':r==='L'?'white':'#0f172a',background:r==='W'?'#22c55e':r==='L'?'#ef4444':'#94a3b8'}}>{r}</span>
+              </div>
+            </div>
+          ))}
+          <div style={{display:'grid',gridTemplateColumns:mrCols,gap:6,padding:'8px 12px',alignItems:'center',background:'rgba(255,255,255,0.03)'}}>
+            <div style={{fontSize:10,fontWeight:800,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',gridColumn:'1 / span 2'}}>Total</div>
+            <div style={{fontSize:14,fontWeight:900,color:'white',textAlign:'center'}}>{mrMyTotal}</div>
+            <div style={{fontSize:14,fontWeight:900,color:'white',textAlign:'center'}}>{mrOppTotal}</div>
+            <div/>
           </div>
         </div>
+        <button data-testid="h2h-share-result" onClick={()=>{
+          const text=`${mrShareHead}\n${mrRows.map(x=>x.r==='W'?'🟩':x.r==='L'?'🟥':'⬜').join('')}\nPlay Top Bins Golf: ${window.location.origin}/football-golf`
+          navigator.clipboard.writeText(text).then(()=>{setH2HResultCopied(true);setTimeout(()=>setH2HResultCopied(false),2000)}).catch(()=>{})
+        }} style={{...h2hSecBtnStyle,width:'100%',maxWidth:340}}>
+          {h2hResultCopied?'✓ Result copied!':'Share result'}
+        </button>
         {!is2v2Done && h2hIsHost.current ? (
           <div style={{display:'flex',flexDirection:'column',gap:10,width:'100%',maxWidth:340}}>
             {isHalved && (
