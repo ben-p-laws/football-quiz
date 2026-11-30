@@ -184,7 +184,7 @@ function LoadingAnimation() {
 
 // ── Style constants ──────────────────────────────────────────────────────────
 const s = {
-  page:  { background: '#0a0f1e', minHeight: '100vh', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+  page:  { background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit' },
   card:  { background: '#111827', border: '1px solid #1e2d4a', borderRadius: '12px', padding: '16px' } as React.CSSProperties,
   hdr:   { background: '#1e2d4a', border: '1px solid #2a3d5e', borderRadius: '8px', textAlign: 'center' as const, fontSize: '11px', fontWeight: 700, color: '#f97316', textTransform: 'uppercase' as const, letterSpacing: '0.04em', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   input: { width: '100%', background: '#0a0f1e', border: '1px solid #2a3d5e', borderRadius: '8px', padding: '10px 14px', fontSize: '16px', color: 'white', outline: 'none', boxSizing: 'border-box' as const },

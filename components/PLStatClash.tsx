@@ -63,7 +63,7 @@ function scoreLabel(score: number): { text: string; color: string } {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const s = {
-  page:  { minHeight: '100vh', background: '#0a0f1e', fontFamily: "'DM Sans', -apple-system, sans-serif", paddingBottom: 60 } as React.CSSProperties,
+  page:  { minHeight: '100vh', background: '#0a0f1e', fontFamily: 'inherit', paddingBottom: 60 } as React.CSSProperties,
   card:  { background: '#111827', border: '1px solid #1e2d4a', borderRadius: 12, padding: '16px 20px' } as React.CSSProperties,
   btn:   (color = '#dc2626'): React.CSSProperties => ({ background: color, border: 'none', borderRadius: 10, padding: '12px 24px', fontSize: 14, fontWeight: 700, color: 'white', cursor: 'pointer' }),
   ghost: { background: '#111827', border: '1px solid #1e2d4a', borderRadius: 10, padding: '8px 14px', fontSize: 12, fontWeight: 600, color: '#8899bb', cursor: 'pointer' } as React.CSSProperties,

@@ -6,7 +6,7 @@ export default function GeoPage() {
   const router = useRouter()
 
   const s = {
-    page: { background: '#0a0f1e', minHeight: '100vh', fontFamily: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif" } as React.CSSProperties,
+    page: { background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit' } as React.CSSProperties,
     inner: { maxWidth: 560, margin: '0 auto', padding: '0 20px' } as React.CSSProperties,
     header: { padding: '20px 0 16px', borderBottom: '1px solid #1e2d4a' } as React.CSSProperties,
     h1: { fontSize: 22, fontWeight: 900, color: 'white', margin: '0 0 4px', letterSpacing: '-0.5px' } as React.CSSProperties,
@@ -16,7 +16,6 @@ export default function GeoPage() {
 
   return (
     <div style={s.page}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');`}</style>
 
       <div style={s.inner}>
         <div style={s.header}>

@@ -64,7 +64,7 @@ const s = {
     minHeight: "100vh",
     background: "#0a0f1e",
     color: "white",
-    fontFamily: "'DM Sans', -apple-system, sans-serif",
+    fontFamily: 'inherit',
     paddingBottom: 80,
   } as React.CSSProperties,
   card: {
@@ -424,7 +424,6 @@ export default function MinimiseGame() {
   return (
     <div style={s.page}>
       <NavBar />
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');`}</style>
       <div style={{ maxWidth: 520, margin: "0 auto", padding: "16px 20px 0" }}>
 
         {/* Header */}

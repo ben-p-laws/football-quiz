@@ -41,7 +41,7 @@ export default function LeaderboardPage() {
         minHeight: 'calc(100dvh - 56px)',
         background: '#0a0f1e',
         color: 'white',
-        fontFamily: "'DM Sans', -apple-system, sans-serif",
+        fontFamily: 'inherit',
       }}>
         <div style={{ maxWidth: 640, margin: '0 auto', padding: '24px 18px 60px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>

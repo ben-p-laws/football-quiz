@@ -295,8 +295,8 @@ function LobbyScreen({ leaderboard, userBest, loading, onPlay }: {
   onPlay: () => void
 }) {
   return (
-    <div style={{ minHeight: 'calc(100dvh - 56px)', background: '#0a0f1e', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px 20px 40px', gap: 20, fontFamily: "'DM Sans',sans-serif" }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{ minHeight: 'calc(100dvh - 56px)', background: '#0a0f1e', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px 20px 40px', gap: 20, fontFamily: 'inherit' }}>
+      <style>{`*{box-sizing:border-box;}`}</style>
 
       <div style={{ textAlign: 'center', marginTop: 4 }}>
         <div style={{ fontSize: 38, fontWeight: 900, color: 'white', letterSpacing: '-1.5px', lineHeight: 1 }}>
@@ -391,8 +391,8 @@ function GameScreen({ round, spinning, spinText, currentPlayer, assignments, onS
   }
 
   return (
-    <div style={{ minHeight: 'calc(100dvh - 56px)', background: '#0a0f1e', fontFamily: "'DM Sans',sans-serif" }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{ minHeight: 'calc(100dvh - 56px)', background: '#0a0f1e', fontFamily: 'inherit' }}>
+      <style>{`*{box-sizing:border-box;}`}</style>
 
       <div style={{ maxWidth: 560, margin: '0 auto', width: '100%', padding: '20px 20px 32px', display: 'flex', flexDirection: 'column', gap: 0 }}>
 
