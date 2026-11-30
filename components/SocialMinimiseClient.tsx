@@ -174,10 +174,9 @@ export default function SocialMinimiseClient() {
       minHeight: '100dvh',
       background: '#000',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontFamily: "'DM Sans', -apple-system, sans-serif",
+      fontFamily: 'inherit',
     }}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');
         * { box-sizing: border-box; }
         ::-webkit-scrollbar { display: none; }
       `}</style>

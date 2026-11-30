@@ -766,7 +766,7 @@ const pageStyle: React.CSSProperties = {
   minHeight: 'calc(100dvh - 56px)',
   background: '#0a0f1e',
   color: 'white',
-  fontFamily: "'DM Sans', -apple-system, sans-serif",
+  fontFamily: 'inherit',
 }
 
 const cardStyle: React.CSSProperties = {

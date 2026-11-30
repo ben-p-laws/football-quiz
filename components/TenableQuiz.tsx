@@ -107,7 +107,7 @@ type Quiz = {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 const s = {
-  page:   { minHeight: '100vh', background: '#0a0f1e', fontFamily: "'DM Sans', -apple-system, sans-serif", paddingBottom: 60 } as React.CSSProperties,
+  page:   { minHeight: '100vh', background: '#0a0f1e', fontFamily: 'inherit', paddingBottom: 60 } as React.CSSProperties,
   select: { width: '100%', background: '#0a0f1e', border: '1px solid #1e2d4a', borderRadius: 10, padding: '11px 16px', fontSize: 16, fontWeight: 600, color: 'white', cursor: 'pointer', outline: 'none' } as React.CSSProperties,
   input:  { background: '#0a0f1e', border: '1px solid #1e2d4a', borderRadius: 10, padding: '12px 16px', fontSize: 16, color: 'white', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' } as React.CSSProperties,
   modePill: (active: boolean) => ({
@@ -393,7 +393,6 @@ export default function TenableQuiz() {
   return (
     <div style={s.page}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
         @keyframes slideIn { from{transform:scaleX(0);opacity:0} to{transform:scaleX(1);opacity:1} }
         @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
         @keyframes fadeIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:translateY(0)} }

@@ -195,7 +195,7 @@ function formatSpells(years: string[]): string[] {
 
 const pageOuter: React.CSSProperties = {
   minHeight: '100vh', background: '#0a0f1e',
-  fontFamily: "'DM Sans', -apple-system, sans-serif",
+  fontFamily: 'inherit',
 }
 const pageInner: React.CSSProperties = { padding: '24px 16px 48px', maxWidth: 520, margin: '0 auto' }
 
@@ -413,7 +413,6 @@ export default function TeammatesPageClient() {
     const pct = Math.round((finalScore / MAX_SCORE) * 100)
     return (
       <div style={pageOuter}>
-        <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');`}</style>
         <NavBar />
         <div style={pageInner}>
 
@@ -518,7 +517,6 @@ export default function TeammatesPageClient() {
   return (
     <div style={pageOuter}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
         @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
       `}</style>
       <NavBar />

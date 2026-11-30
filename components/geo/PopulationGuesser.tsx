@@ -240,9 +240,8 @@ export default function PopulationGuesser() {
   }
 
   return (
-    <div style={{ background: '#0a0f1e', minHeight: '100vh', fontFamily: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif", paddingBottom: 48 }}>
+    <div style={{ background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit', paddingBottom: 48 }}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
         .geo-input::placeholder { color: #4a5568; }
         .geo-input:focus { outline: none; border-color: #dc2626 !important; }
         .geo-suggestion:hover { background: rgba(255,255,255,0.06) !important; }

@@ -1376,7 +1376,7 @@ export default function AroundTheWorld() {
     return '🗺️ Keep exploring'
   }
 
-  const page = { background: '#0a0f1e', minHeight: '100vh', fontFamily: "'DM Sans', -apple-system, sans-serif" } as const
+  const page = { background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit' } as const
 
   // ── LOBBY ──────────────────────────────────────────────────────────
   if (gameMode === 'lobby') {
@@ -1399,7 +1399,6 @@ export default function AroundTheWorld() {
     )
     return (
       <div style={page}>
-        <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');`}</style>
         <NavBar />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 56px)', padding: 16 }}>
           <div style={{ width: '100%', maxWidth: 620 }}>
@@ -1628,7 +1627,6 @@ export default function AroundTheWorld() {
   if (phase === 'setup') {
     return (
       <div style={page}>
-        <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');`}</style>
         <NavBar />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 56px)', padding: 24 }}>
           <div style={{ textAlign: 'center', maxWidth: 520 }}>
@@ -1979,7 +1977,6 @@ export default function AroundTheWorld() {
     return (
       <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
         <style>{`
-          @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
         `}</style>
         <NavBar />
         <div style={WRAP}>
@@ -2122,7 +2119,6 @@ export default function AroundTheWorld() {
     return (
       <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
         <style>{`
-          @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
           .atw-sug:hover { background: rgba(255,255,255,0.07) !important; }
         `}</style>
         <NavBar />
@@ -2648,7 +2644,6 @@ export default function AroundTheWorld() {
   return (
     <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap');
         .atw-sug:hover { background: rgba(255,255,255,0.07) !important; }
       `}</style>
       <NavBar />

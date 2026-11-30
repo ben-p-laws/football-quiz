@@ -431,7 +431,7 @@ export default function BingoPageClient() {
     </div>
   )
 
-  const pageStyle = { background: '#0a0f1e', minHeight: '100vh', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }
+  const pageStyle = { background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit' }
 
   if (!puzzle) return (
     <div style={pageStyle}>

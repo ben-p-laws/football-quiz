@@ -3272,7 +3272,7 @@ export default function FootballGolf(){
   // ── Render ─────────────────────────────────────────────────────────────────
 
   // H2H screens (take priority over setup)
-  const h2hScreenStyle:React.CSSProperties={minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:20,fontFamily:"'Instrument Sans',system-ui,sans-serif",padding:'24px'}
+  const h2hScreenStyle:React.CSSProperties={minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:20,fontFamily:'inherit',padding:'24px'}
   const h2hInputStyle:React.CSSProperties={background:'#1e2d4a',border:'1px solid #2d3f5e',borderRadius:10,padding:'12px 16px',color:'white',fontSize:16,fontWeight:600,width:'100%',maxWidth:300,fontFamily:'inherit'}
   const h2hBtnStyle:React.CSSProperties={background:'#dc2626',color:'white',border:'none',borderRadius:10,padding:'13px 36px',fontSize:14,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}
   const h2hSecBtnStyle:React.CSSProperties={...h2hBtnStyle,background:'#1e2d4a'}
@@ -3566,9 +3566,8 @@ export default function FootballGolf(){
   const displayPos = (isAnimating || !!shotResult || !!bunkerQ || !!bunkerLieResult) ? animBallPos : ballPos
 
   return (
-    <div style={{minHeight:'100dvh',background:'#0a0f1e',fontFamily:"'Instrument Sans',system-ui,sans-serif"}}>
+    <div style={{minHeight:'100dvh',background:'#0a0f1e',fontFamily:'inherit'}}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap');
         * { box-sizing:border-box; }
         input::placeholder { color:rgba(255,255,255,0.35); }
         .fg-input-active::placeholder { color:white; }
@@ -3616,7 +3615,7 @@ export default function FootballGolf(){
       {/* ── Rules overlay ── */}
       {showRules && (
         <div onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{position:'fixed',inset:0,zIndex:1200,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
-          <div onClick={e=>e.stopPropagation()} style={{background:'#111827',border:'1px solid rgba(255,255,255,0.1)',borderRadius:12,padding:'24px 24px 20px',maxWidth:340,width:'100%',fontFamily:"'Instrument Sans',system-ui,sans-serif"}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:'#111827',border:'1px solid rgba(255,255,255,0.1)',borderRadius:12,padding:'24px 24px 20px',maxWidth:340,width:'100%',fontFamily:'inherit'}}>
             <div style={{fontSize:17,fontWeight:900,color:'white',marginBottom:16}}>How to play</div>
             {([
               ['👥','Pick up to 3 players per shot'],
@@ -5310,7 +5309,7 @@ function ClubLobbyScreen({ club, onBack }: { club:ClubInfo; onBack:()=>void }) {
   }
 
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',overflowY:'auto',fontFamily:"'DM Sans',sans-serif"}}>
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',overflowY:'auto',fontFamily:'inherit'}}>
       <div style={{maxWidth:480,margin:'0 auto',padding:'16px 20px 40px'}}>
         {/* Header */}
         <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:20}}>
@@ -5580,14 +5579,13 @@ function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,
   },[])
 
   const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'>('home')
-  const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:"'Instrument Sans',system-ui,sans-serif",padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
+  const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
   const maxW:React.CSSProperties = {width:'100%',maxWidth:420}
 
   // ── Home screen ──────────────────────────────────────────────────────────────
   if(setupStep==='home') return(
     <div style={{...screenStyle,background:'radial-gradient(700px 360px at 50% -80px, rgba(34,197,94,.16), transparent 70%), #0a0f1e'}}>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap');
         *{box-sizing:border-box;}
         .lb-row-btn{background:transparent;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:white;padding:0;display:flex;align-items:center;}
         .lb-row-btn:focus-visible{outline:2px solid #22c55e;outline-offset:2px;border-radius:2px;}
@@ -5732,7 +5730,7 @@ function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,
     const lbl:React.CSSProperties={fontSize:10,fontWeight:700,color:'rgba(255,255,255,.25)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:9}
     return(
       <div style={screenStyle}>
-        <style>{`@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap');*{box-sizing:border-box;}`}</style>
+        <style>{`*{box-sizing:border-box;}`}</style>
         <div style={{...maxW,paddingTop:20}}>
           <button onClick={()=>setSetupStep('home')} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',padding:'0 0 20px',display:'block'}}>← Back</button>
           <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,.3)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:10}}>Football Golf</div>
@@ -5806,7 +5804,7 @@ function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,
   const lbl2:React.CSSProperties={fontSize:10,fontWeight:700,color:'rgba(255,255,255,.25)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:9}
   return(
     <div style={screenStyle}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700;800&display=swap');*{box-sizing:border-box;}`}</style>
+      <style>{`*{box-sizing:border-box;}`}</style>
       <div style={{...maxW,paddingTop:20}}>
         <button onClick={()=>setSetupStep('home')} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',padding:'0 0 20px',display:'block'}}>← Back</button>
         <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,.3)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:10}}>Football Golf</div>
@@ -5914,8 +5912,8 @@ function DailySetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=
     onPlay(n)
   }
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:24,fontFamily:"'DM Sans',sans-serif",padding:'16px 24px'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:24,fontFamily:'inherit',padding:'16px 24px'}}>
+      <style>{`*{box-sizing:border-box;}`}</style>
       <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
       <div style={{textAlign:'center'}}>
         <div style={{fontSize:32,marginBottom:8}}>⛳</div>
@@ -5983,8 +5981,8 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
     : null
 
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:"'DM Sans',sans-serif",padding:'16px 24px'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'16px 24px'}}>
+      <style>{`*{box-sizing:border-box;}`}</style>
       <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
       <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:'0 0 16px 0'}}>← Back</button>
 
@@ -6070,8 +6068,8 @@ function DailyRoundSetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBac
     onPlay(n)
   }
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:24,fontFamily:"'DM Sans',sans-serif",padding:'16px 24px'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:24,fontFamily:'inherit',padding:'16px 24px'}}>
+      <style>{`*{box-sizing:border-box;}`}</style>
       <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
       <div style={{textAlign:'center'}}>
         <div style={{fontSize:32,marginBottom:8}}>🏌️</div>
@@ -6127,8 +6125,8 @@ function DailyRoundDoneScreen({result,leaderboard,playerName,onBack}:{
   function scoreLabel(s:number){ return s===0?'E':s>0?`+${s}`:String(s) }
   function scoreColor(s:number){ return s<0?'#22c55e':s>0?'#ef4444':'#94a3b8' }
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:"'DM Sans',sans-serif",padding:'16px 24px'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'16px 24px'}}>
+      <style>{`*{box-sizing:border-box;}`}</style>
       <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
       <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:'0 0 16px 0'}}>← Back</button>
 
@@ -6190,8 +6188,8 @@ function TournamentSetupScreen({tournamentId,onPlay,onBack}:{tournamentId:string
   const {rows} = getTournamentLeaderboard(t.standings, t.r3LeaderScore)
   function scoreStr(n:number){ return n===0?'E':n>0?`+${n}`:String(n) }
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:16,fontFamily:"'DM Sans',sans-serif",padding:'12px 20px',overflowY:'auto'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:16,fontFamily:'inherit',padding:'12px 20px',overflowY:'auto'}}>
+      <style>{`*{box-sizing:border-box;}`}</style>
       <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
       <div style={{textAlign:'center'}}>
         <div style={{fontSize:24,fontWeight:900,color:'#f59e0b',letterSpacing:'-0.5px'}}>{t.name}</div>
@@ -6276,8 +6274,8 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
   }
 
   return(
-    <div style={{minHeight:'100dvh',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',gap:20,fontFamily:"'DM Sans',sans-serif",padding:'28px 20px 40px',overflowY:'auto'}}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700;800;900&display=swap');*{box-sizing:border-box;}`}</style>
+    <div style={{minHeight:'100dvh',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',gap:20,fontFamily:'inherit',padding:'28px 20px 40px',overflowY:'auto'}}>
+      <style>{`*{box-sizing:border-box;}`}</style>
 
       {/* Score */}
       <div style={{textAlign:'center'}}>
