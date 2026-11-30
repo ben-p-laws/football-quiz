@@ -2709,8 +2709,16 @@ export default function FootballGolf(){
 
   function startLobbyPoll(){
     stopH2HPoll()
-    h2hPollRef.current=setInterval(async()=>{
+    // On a slow network a fetch can resolve after this poll was stopped (guest found, game started).
+    // Skip ticks while one is in flight, and drop any response once this interval is no longer the
+    // current poll, so a stale lobby response can't send the host back to the lobby or kill the match poll.
+    let inFlight=false
+    const poll:ReturnType<typeof setInterval>=setInterval(async()=>{
+      if(inFlight) return
+      inFlight=true
       const d=await fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}`).then(r=>r.json()).catch(()=>null)
+      inFlight=false
+      if(h2hPollRef.current!==poll) return
       if(!d?.room) return
       const room=d.room
       const gm=room.config?.gameMode as string|undefined
@@ -2751,6 +2759,7 @@ export default function FootballGolf(){
         startH2HGame()
       }
     },2000)
+    h2hPollRef.current=poll
   }
 
   function concedeNote(oppFinal:number){
