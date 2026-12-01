@@ -5769,6 +5769,8 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   const [clubExpanded, setClubExpanded] = useState(false)
   const [globalRank, setGlobalRank]   = useState<number|null>(null)
   const [selectedTournament, setSelectedTournament] = useState(TOURNAMENTS[0].id)
+  const [nameMissing, setNameMissing] = useState(false)
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const today = new Date().toISOString().slice(0,10)
   const dailyPlayed      = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_${today}`)
   const dailyRoundPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_round_${today}`)
@@ -6002,16 +6004,22 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   const tog2=(active:boolean):React.CSSProperties=>({
     flex:1,background:active?'rgba(255,255,255,.12)':'transparent',
     color:active?'white':'rgba(255,255,255,.4)',
-    border:'none',borderRadius:3,padding:'9px 0',fontSize:12,
+    border:'none',borderRadius:3,padding:'0',minHeight:44,fontSize:14,
     fontWeight:active?700:400,cursor:'pointer',fontFamily:'inherit',
   })
+  // 44px tall controls and 16px fields so iOS Safari doesn't zoom on focus (ux-tester 010)
+  const modeDesc:React.CSSProperties={fontSize:12,color:'rgba(255,255,255,.5)',marginTop:2}
+  const createH2H=()=>{
+    if(!playerName.trim()){ setNameMissing(true); nameInputRef.current?.focus(); return }
+    onH2H()
+  }
   const sec2:React.CSSProperties={borderBottom:'1px solid rgba(255,255,255,.07)',paddingBottom:10,marginBottom:10}
   const lbl2:React.CSSProperties={fontSize:10,fontWeight:700,color:'rgba(255,255,255,.25)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:9}
   return(
     <div style={screenStyle}>
       <style>{`*{box-sizing:border-box;}`}</style>
       <div style={{...maxW,paddingTop:20}}>
-        <button onClick={()=>setSetupStep('home')} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',padding:'0 0 20px',display:'block'}}>← Back</button>
+        <button onClick={()=>setSetupStep('home')} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',padding:'0 16px 0 0',minHeight:44,margin:'-12px 0 8px',display:'block'}}>← Back</button>
         <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,.3)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:10}}>Football Golf</div>
         <div style={{fontSize:28,fontWeight:800,color:'white',letterSpacing:'-0.04em',lineHeight:.93,marginBottom:20}}>vs Friend</div>
 
@@ -6023,7 +6031,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
               style={{background:'#080d18',padding:'10px 14px',border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:10}}>
               <div style={{flex:1}}>
                 <div style={{fontSize:15,fontWeight:multiMode==='h2h-1v1'?700:500,color:multiMode==='h2h-1v1'?'white':'rgba(255,255,255,.55)'}}>1v1</div>
-                <div style={{fontSize:10,color:'rgba(255,255,255,.25)',marginTop:2}}>Same course, take turns · lowest score wins</div>
+                <div style={modeDesc}>Same course, take turns · lowest score wins</div>
               </div>
               {multiMode==='h2h-1v1'&&<div style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',flexShrink:0}}/>}
             </button>
@@ -6031,7 +6039,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
               style={{background:'#080d18',padding:'10px 14px',border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:10}}>
               <div style={{flex:1}}>
                 <div style={{fontSize:15,fontWeight:multiMode==='team-scramble'?700:500,color:multiMode==='team-scramble'?'white':'rgba(255,255,255,.55)'}}>Team Scramble</div>
-                <div style={{fontSize:10,color:'rgba(255,255,255,.25)',marginTop:2}}>Both play every shot · best ball counts</div>
+                <div style={modeDesc}>Both play every shot · best ball counts</div>
               </div>
               {multiMode==='team-scramble'&&<div style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',flexShrink:0}}/>}
             </button>
@@ -6039,49 +6047,53 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
               style={{background:'#080d18',padding:'10px 14px',border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:10}}>
               <div style={{flex:1}}>
                 <div style={{fontSize:15,fontWeight:multiMode==='team-alt'?700:500,color:multiMode==='team-alt'?'white':'rgba(255,255,255,.55)'}}>Team Alt Shot</div>
-                <div style={{fontSize:10,color:'rgba(255,255,255,.25)',marginTop:2}}>Take turns hitting the same ball</div>
+                <div style={modeDesc}>Take turns hitting the same ball</div>
               </div>
               {multiMode==='team-alt'&&<div style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',flexShrink:0}}/>}
             </button>
           </div>
         </div>
 
-        {/* Course + Holes */}
+        {/* Course */}
         <div style={sec2}>
           <div style={lbl2}>Course</div>
-          <div style={{display:'flex',gap:8,alignItems:'flex-start'}}>
-            <div style={{flex:2,position:'relative'}}>
-              <select value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(3) }}
-                style={{width:'100%',background:'rgba(255,255,255,.06)',color:'white',border:'1px solid rgba(255,255,255,.12)',borderRadius:4,padding:'9px 28px 9px 10px',fontSize:12,fontWeight:600,fontFamily:'inherit',cursor:'pointer',appearance:'none',WebkitAppearance:'none'}}>
-                {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
-                {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
-              </select>
-              <div style={{position:'absolute',right:8,top:'50%',transform:'translateY(-50%)',pointerEvents:'none',color:'rgba(255,255,255,.3)',fontSize:9}}>▼</div>
-            </div>
-            <div style={{flex:1}}>
-              <div style={{display:'flex',background:'rgba(255,255,255,.06)',borderRadius:5,padding:2,gap:2}}>
-                {([3,6,9,18] as number[]).map(n=>{
-                  const disabled=selectedCourse==='wii-golf'&&n===18
-                  return(
-                    <button key={n} onClick={()=>{ if(!disabled) setNumHoles(n) }}
-                      style={{flex:1,background:(numHoles===n&&!disabled)?'rgba(255,255,255,.12)':'transparent',color:disabled?'rgba(255,255,255,.12)':(numHoles===n&&!disabled)?'white':'rgba(255,255,255,.4)',border:'none',borderRadius:3,padding:'9px 0',fontSize:12,fontWeight:(numHoles===n&&!disabled)?700:400,cursor:disabled?'default':'pointer',fontFamily:'inherit',opacity:disabled?0.4:1}}>
-                      {n}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
+          <div style={{position:'relative'}}>
+            <select data-testid="h2h-setup-course" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(9) }}
+              style={{width:'100%',minHeight:44,background:'rgba(255,255,255,.06)',color:'white',border:'1px solid rgba(255,255,255,.12)',borderRadius:4,padding:'0 32px 0 12px',fontSize:16,fontWeight:600,fontFamily:'inherit',cursor:'pointer',appearance:'none',WebkitAppearance:'none'}}>
+              {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
+              {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
+            </select>
+            <div style={{position:'absolute',right:12,top:'50%',transform:'translateY(-50%)',pointerEvents:'none',color:'rgba(255,255,255,.3)',fontSize:10}}>▼</div>
           </div>
+        </div>
+
+        {/* Holes */}
+        <div style={sec2}>
+          <div style={lbl2}>Holes</div>
+          <div data-testid="h2h-setup-holes" style={{display:'flex',background:'rgba(255,255,255,.06)',borderRadius:5,padding:2,gap:2}}>
+            {([3,6,9,18] as number[]).map(n=>{
+              const disabled=selectedCourse==='wii-golf'&&n===18
+              return(
+                <button key={n} disabled={disabled} onClick={()=>setNumHoles(n)}
+                  style={{...tog2(numHoles===n&&!disabled),cursor:disabled?'default':'pointer',opacity:disabled?0.3:1}}>
+                  {n}
+                </button>
+              )
+            })}
+          </div>
+          {selectedCourse==='wii-golf'&&<div data-testid="h2h-setup-wii-note" style={{fontSize:12,color:'rgba(255,255,255,.5)',marginTop:8}}>Wii Sports has 9 holes</div>}
         </div>
 
         {/* Name + Dataset */}
         <div style={sec2}>
           <div style={lbl2}>Your name</div>
           <input
-            value={playerName} onChange={e=>setPlayerName(e.target.value)} maxLength={20}
+            ref={nameInputRef} data-testid="h2h-setup-name"
+            value={playerName} onChange={e=>{ setPlayerName(e.target.value); if(e.target.value.trim()) setNameMissing(false) }} maxLength={20}
             placeholder="Enter your name"
-            style={{width:'100%',background:'rgba(255,255,255,.06)',border:'1px solid rgba(255,255,255,.12)',borderRadius:4,padding:'10px 14px',fontSize:14,fontWeight:500,color:'white',fontFamily:'inherit',outline:'none',marginBottom:14}}
+            style={{width:'100%',minHeight:44,background:'rgba(255,255,255,.06)',border:`1px solid ${nameMissing?'#f59e0b':'rgba(255,255,255,.12)'}`,borderRadius:4,padding:'0 14px',fontSize:16,fontWeight:500,color:'white',fontFamily:'inherit',outline:'none',marginBottom:nameMissing?6:14}}
           />
+          {nameMissing&&<div data-testid="h2h-setup-name-hint" style={{fontSize:12,color:'#f59e0b',marginBottom:14}}>Add your name so your friend knows it&apos;s you</div>}
           <div style={lbl2}>Dataset</div>
           <div style={{display:'flex',background:'rgba(255,255,255,.06)',borderRadius:5,padding:2,gap:2}}>
             <button onClick={()=>setDataMode('pl')} style={tog2(dataMode==='pl')}>Premier League</button>
@@ -6089,11 +6101,11 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
           </div>
         </div>
 
-        <button onClick={onH2H} disabled={!metaReady}
+        <button data-testid="h2h-setup-create" onClick={createH2H} disabled={!metaReady}
           style={{display:'block',width:'100%',padding:'14px 0',background:metaReady?'#22c55e':'rgba(255,255,255,.08)',color:metaReady?'#0a0f1e':'rgba(255,255,255,.25)',border:'none',borderRadius:100,fontSize:15,fontWeight:800,cursor:metaReady?'pointer':'default',fontFamily:'inherit',letterSpacing:'-.01em',marginBottom:10}}>
           {metaReady?'Create game →':'Loading…'}
         </button>
-        <button onClick={onJoin} style={{width:'100%',background:'transparent',color:'rgba(255,255,255,.35)',border:'none',padding:'10px 0',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',textAlign:'center'}}>
+        <button onClick={onJoin} style={{width:'100%',minHeight:44,background:'transparent',color:'rgba(255,255,255,.5)',border:'none',padding:'10px 0',fontSize:14,fontWeight:600,cursor:'pointer',fontFamily:'inherit',textAlign:'center'}}>
           Join a game
         </button>
       </div>
