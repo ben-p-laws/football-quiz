@@ -1112,6 +1112,8 @@ export default function FootballGolf(){
   const [h2hRoomId, setH2HRoomId] = useState('')
   const [h2hJoinInput, setH2HJoinInput] = useState('')
   const [h2hCodeFromUrl, setH2HCodeFromUrl] = useState(false)
+  // Room config shown on the join and lobby screens (ux-tester 011)
+  const [h2hRoomCfg, setH2HRoomCfg] = useState<{gameMode?:MultiMode;courseMode?:'random'|'real';selectedCourse?:string;numHoles?:number;hostName?:string}|null>(null)
   const [h2hPlayerName, setH2HPlayerName] = useState(getSavedUsername)
   const [h2hOppName, setH2HOppName] = useState('')
   const [h2hWaiting, setH2HWaiting] = useState(false)
@@ -1282,6 +1284,20 @@ export default function FootballGolf(){
     }
     prevMyTurnLive.current=myTurnLive
   },[myTurnLive])
+
+  // Guest from a shared link: load the room's mode, course and holes for the join screen (ux-tester 011)
+  useEffect(()=>{
+    if(h2hStep!=='join'||!h2hCodeFromUrl||h2hJoinInput.length!==6) return
+    let live=true
+    setH2HRoomCfg(null)
+    fetch(`/api/golf-room?roomId=${encodeURIComponent(h2hJoinInput)}`).then(r=>r.json()).then(d=>{
+      const room=d?.room
+      if(!live||!room) return
+      const cfg=room.config||{}
+      setH2HRoomCfg({gameMode:cfg.gameMode??'h2h-1v1',courseMode:cfg.courseMode,selectedCourse:cfg.selectedCourse,numHoles:room.holes?.length??cfg.numHoles,hostName:room.host_name})
+    }).catch(()=>{})
+    return ()=>{live=false}
+  },[h2hStep,h2hCodeFromUrl,h2hJoinInput])
 
   // Read ?room=XXX from URL (guest) or the saved active match (host) → resume a started
   // 1v1 match this device is already in, otherwise show the join screen as before
@@ -2891,6 +2907,7 @@ export default function FootballGolf(){
     setH2HRoomId(res.roomId)
     h2hRoomIdRef.current=res.roomId
     h2hGameModeRef.current=multiMode
+    setH2HRoomCfg({gameMode:multiMode,courseMode,selectedCourse,numHoles:hs.length})
     h2hRoomData.current={holes:hs,teeCategories:teeCats}
     setH2HStep('waiting-host')
     startLobbyPoll()
@@ -2930,6 +2947,7 @@ export default function FootballGolf(){
       if(cfg.tee) setTee(cfg.tee)
       if(gm) { h2hGameModeRef.current=gm; setMultiMode(gm) }
     }
+    setH2HRoomCfg({gameMode:gm??'h2h-1v1',courseMode:cfg?.courseMode,selectedCourse:cfg?.selectedCourse,numHoles:room.holes?.length??cfg?.numHoles,hostName:room.host_name})
     h2hRoomData.current={holes:room.holes,teeCategories:room.tee_categories}
     setH2HRoomId(code)
     h2hRoomIdRef.current=code
@@ -3339,6 +3357,18 @@ export default function FootballGolf(){
   const h2hBtnStyle:React.CSSProperties={background:'#dc2626',color:'white',border:'none',borderRadius:10,padding:'13px 36px',fontSize:14,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}
   const h2hSecBtnStyle:React.CSSProperties={...h2hBtnStyle,background:'#1e2d4a'}
 
+  // Mode, course and hole count line for the join and lobby screens (ux-tester 011)
+  const h2hModeLabel:Record<MultiMode,string>={'h2h-1v1':'1v1','team-scramble':'Team Scramble','team-alt':'Team Alt Shot','h2h-scramble':'2v2 Scramble','h2h-alt':'2v2 Alt Shot'}
+  const h2hCfgLine=h2hRoomCfg?[
+    h2hRoomCfg.gameMode?h2hModeLabel[h2hRoomCfg.gameMode]:null,
+    h2hRoomCfg.courseMode==='random'?'Random course':(REAL_COURSES.find(c=>c.id===h2hRoomCfg.selectedCourse)?.name??null),
+    h2hRoomCfg.numHoles?plural(h2hRoomCfg.numHoles,'hole'):null,
+  ].filter(Boolean).join(' · '):''
+  const h2hCfgEl=h2hCfgLine?<div data-testid="h2h-room-config" style={{fontSize:14,fontWeight:800,color:'#22c55e',marginTop:6}}>{h2hCfgLine}</div>:null
+  // Team Scramble / Team Alt Shot: the other player is on your team
+  const h2hCoop=(h2hRoomCfg?.gameMode??multiMode)==='team-scramble'||(h2hRoomCfg?.gameMode??multiMode)==='team-alt'
+  const oppWord=h2hCoop?'Partner':'Opponent'
+
   if(h2hResuming){
     return(<><NavBar />
       <div style={h2hScreenStyle}>
@@ -3353,9 +3383,10 @@ export default function FootballGolf(){
     return(<><NavBar />
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center'}}>
-          <div style={{fontSize:24,fontWeight:900,color:'white'}}>{codeFromUrl?'Join game':'Join Room'}</div>
+          <div style={{fontSize:24,fontWeight:900,color:'white'}}>{codeFromUrl?(h2hCoop&&h2hRoomCfg?.hostName?`Join ${h2hRoomCfg.hostName}'s team`:'Join game'):'Join Room'}</div>
+          {codeFromUrl&&h2hCfgEl}
           <div style={{fontSize:13,color:'rgba(255,255,255,0.4)',marginTop:6,marginBottom:4}}>
-            {codeFromUrl?`Joining room ${h2hJoinInput}`:'Enter your name and the room code from your opponent'}
+            {codeFromUrl?`Joining room ${h2hJoinInput}`:'Enter your name and the room code from your friend'}
           </div>
         </div>
         <input style={h2hInputStyle} placeholder="Your name" value={h2hPlayerName} onChange={e=>setH2HPlayerName(e.target.value)} maxLength={20}/>
@@ -3391,7 +3422,8 @@ export default function FootballGolf(){
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center',maxWidth:340,width:'100%'}}>
           <div style={{fontSize:22,fontWeight:900,color:'white',marginBottom:4}}>Game ready</div>
-          <div style={{fontSize:13,color:'rgba(255,255,255,0.4)',marginBottom:16}}>Send the link to your friend — they tap it to join</div>
+          {h2hCfgEl&&<div style={{marginBottom:8}}>{h2hCfgEl}</div>}
+          <div style={{fontSize:13,color:'rgba(255,255,255,0.4)',marginBottom:16}}>{h2hCoop?'Send the link to your partner — they tap it to join your team':'Send the link to your friend — they tap it to join'}</div>
 
           {/* URL display — tappable to copy */}
           <div onClick={handleCopy}
@@ -3464,7 +3496,7 @@ export default function FootballGolf(){
         ) : (
           <div style={{display:'flex',alignItems:'center',gap:8}}>
             <div style={{width:8,height:8,borderRadius:'50%',background:'#f59e0b',animation:'pulse 1.5s ease-in-out infinite'}}/>
-            <div style={{fontSize:14,color:'rgba(255,255,255,0.5)'}}>Waiting for opponent to join…</div>
+            <div style={{fontSize:14,color:'rgba(255,255,255,0.5)'}}>{h2hCoop?'Waiting for your partner to join…':'Waiting for opponent to join…'}</div>
           </div>
         )}
       </div>
@@ -3481,6 +3513,7 @@ export default function FootballGolf(){
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:24,fontWeight:900,color:'white',marginBottom:4}}>Room {h2hRoomId}</div>
           <div style={{fontSize:13,color:'rgba(255,255,255,0.4)'}}>{is2v2?'4-player match':'Connected'}</div>
+          {h2hCfgEl}
         </div>
         <div style={{background:'#111827',border:'1px solid #1e2d4a',borderRadius:10,padding:'20px',textAlign:'center',maxWidth:300,width:'100%'}}>
           {assigned
@@ -3508,11 +3541,12 @@ export default function FootballGolf(){
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:24,fontWeight:900,color:'white',marginBottom:4}}>Room {h2hRoomId}</div>
           <div style={{fontSize:13,color:'rgba(255,255,255,0.4)'}}>Both players connected</div>
+          {h2hCfgEl}
         </div>
         <div style={{display:'flex',gap:12}}>
-          {[{name:h2hPlayerName||'You',isYou:true},{name:h2hOppName||'Opponent',isYou:false}].map(({name,isYou})=>(
+          {[{name:h2hPlayerName||'You',isYou:true},{name:h2hOppName||oppWord,isYou:false}].map(({name,isYou})=>(
             <div key={name} style={{background:'#111827',border:`1px solid ${isYou?'#22c55e':'#1e2d4a'}`,borderRadius:10,padding:'14px 20px',textAlign:'center',minWidth:120}}>
-              <div style={{fontSize:11,color:isYou?'#22c55e':'#6b7fa3',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:4}}>{isYou?'You':'Opponent'}</div>
+              <div style={{fontSize:11,color:isYou?'#22c55e':'#6b7fa3',fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:4}}>{isYou?'You':oppWord}</div>
               <div style={{fontSize:16,fontWeight:800,color:'white'}}>{name}</div>
             </div>
           ))}
@@ -3809,7 +3843,7 @@ export default function FootballGolf(){
                 )}
                 {h2hHoleStrokes[holeIdx]&&(
                   <div data-testid="h2h-hole-totals" style={{fontSize:18,fontWeight:800,color:'white',marginTop:10}}>
-                    You {h2hHoleStrokes[holeIdx].me} · {h2hOppName||'Opponent'} {h2hHoleStrokes[holeIdx].opp}
+                    You {h2hHoleStrokes[holeIdx].me} · {h2hOppName||oppWord} {h2hHoleStrokes[holeIdx].opp}
                   </div>
                 )}
                 <div style={{fontSize:16,fontWeight:700,color:'rgba(255,255,255,0.6)',marginTop:10}}>
@@ -3849,8 +3883,8 @@ export default function FootballGolf(){
               </div>
               <div style={{textAlign:'center',flexShrink:0}}>
                 {(multiMode==='team-scramble'||multiMode==='team-alt') ? (
-                  <div style={{fontSize:13,fontWeight:900,color:vsPar<0?'#22c55e':vsPar>0?'#ef4444':'#94a3b8'}}>
-                    {vsParStr}
+                  <div data-testid="h2h-hud-team" style={{fontSize:13,fontWeight:900,color:vsPar<0?'#22c55e':vsPar>0?'#ef4444':'#94a3b8'}}>
+                    <span style={{fontSize:10,fontWeight:800,color:'rgba(255,255,255,0.45)',textTransform:'uppercase',letterSpacing:'0.04em',marginRight:4}}>Team</span>{vsParStr}
                   </div>
                 ) : (
                   <div style={{fontSize:13,fontWeight:900,color:matchScore>0?'#22c55e':matchScore<0?'#ef4444':'#94a3b8'}}>
@@ -3862,7 +3896,8 @@ export default function FootballGolf(){
               <div style={{flex:1,display:'flex',flexDirection:'column',gap:1,alignItems:'flex-end'}}>
                 <div style={{display:'flex',alignItems:'center',gap:5}}>
                   {!h2hIsMyTurn&&<div style={{fontSize:10,fontWeight:800,color:'#22c55e'}}>▶</div>}
-                  <div style={{fontSize:12,fontWeight:!h2hIsMyTurn?900:600,color:!h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||'Opp'}</div>
+                  <div style={{fontSize:12,fontWeight:!h2hIsMyTurn?900:600,color:!h2hIsMyTurn?'white':'rgba(255,255,255,0.45)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||(h2hCoop?'Partner':'Opp')}</div>
+                  {h2hCoop&&<div data-testid="h2h-hud-partner" style={{fontSize:10,fontWeight:800,color:'#0a0f1e',background:'#fbbf24',borderRadius:4,padding:'1px 5px',textTransform:'uppercase',letterSpacing:'0.04em',flexShrink:0}}>Partner</div>}
                   <div style={{width:8,height:8,borderRadius:'50%',background:'#fbbf24',flexShrink:0}}/>
                 </div>
                 <div data-testid="h2h-hud-opp" style={{fontSize:13,fontWeight:800,color:h2hConcede?.who==='opp'?'rgba(255,255,255,0.55)':h2hOppHoledOut?'#22c55e':!h2hIsMyTurn?'#fbbf24':'rgba(255,255,255,0.55)',paddingRight:13,whiteSpace:'nowrap'}}>
@@ -3873,7 +3908,7 @@ export default function FootballGolf(){
             {/* Turn banner + opp picks toggle. Keep this row's height fixed: the hole box sits directly below. */}
             <div style={{paddingBottom:6}}>
               {(()=>{
-                const oppN=h2hOppName||'Opponent'
+                const oppN=h2hOppName||oppWord
                 const simultaneousTee=strokes===0&&h2hGameModeRef.current!=='team-alt'
                 const lockedIn=h2hWaiting&&h2hIsMyTurn
                 const kind:'mine'|'theirs'|'locked'=lockedIn?'locked':h2hIsMyTurn?'mine':'theirs'
@@ -4020,13 +4055,13 @@ export default function FootballGolf(){
                 if(h2hStep==='playing'&&myHoledN!=null&&!h2hOppHoledOut&&!holeResult&&!isAnimating) return (
                   <div data-testid="h2h-holed-header" style={{display:'flex',flexDirection:'column',gap:2}}>
                     <span style={{fontSize:22,fontWeight:900,color:'#22c55e',lineHeight:1}}>You holed out in {myHoledN}</span>
-                    <span style={{fontSize:12,fontWeight:700,color:'#fbbf24'}}>{h2hOppName||'Opponent'} is on {plural(h2hOppShotCount,'shot')}{h2hOppRemaining!==null?`, ${h2hOppRemaining} yds out`:''}</span>
+                    <span style={{fontSize:12,fontWeight:700,color:'#fbbf24'}}>{h2hOppName||oppWord} is on {plural(h2hOppShotCount,'shot')}{h2hOppRemaining!==null?`, ${h2hOppRemaining} yds out`:''}</span>
                   </div>
                 )
                 // H2H, opponent's turn: the header shows their shot, not yours
                 if(h2hStep==='playing'&&h2hWaiting&&!h2hIsMyTurn&&!shotResult&&!isAnimating&&!bunkerQ&&!bunkerLieResult) return (
                   <div style={{display:'flex',flexDirection:'column',gap:2}}>
-                    <span style={{fontSize:12,fontWeight:800,color:'#fbbf24',textTransform:'uppercase',letterSpacing:'0.04em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||'Opponent'}</span>
+                    <span style={{fontSize:12,fontWeight:800,color:'#fbbf24',textTransform:'uppercase',letterSpacing:'0.04em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||oppWord}</span>
                     <span style={{fontSize:22,fontWeight:900,color:'white',lineHeight:1}}>Shot {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}</span>
                   </div>
                 )
@@ -4051,14 +4086,14 @@ export default function FootballGolf(){
               const shownQ = waitingOnOpp ? h2hOppQ : question
               if(!shownQ) return (
                 <div style={{padding:'4px 0 8px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,fontSize:17,lineHeight:1.3,fontWeight:600,color:'rgba(255,255,255,0.45)'}}>
-                  {h2hIsMyTurn?'Your shot is locked in.':`Waiting for ${h2hOppName||'your opponent'}'s category…`}
+                  {h2hIsMyTurn?'Your shot is locked in.':`Waiting for ${h2hOppName||`your ${oppWord.toLowerCase()}`}'s category…`}
                 </div>
               )
               const filterText = makeFilterLabel(shownQ)
               const showBy = !filterText.startsWith('in ') && !filterText.startsWith('All ')
               return (
                 <div style={{padding:'4px 0 8px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,fontSize:17,lineHeight:1.3}}>
-                  {waitingOnOpp&&<div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:2}}>{h2hOppName||'Opponent'}'s shot</div>}
+                  {waitingOnOpp&&<div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:2}}>{h2hOppName||oppWord}'s shot</div>}
                   <span style={{fontWeight:800,color:'white'}}>{shownQ.statLabel}</span>
                   {showBy && <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}> by </span>}
                   <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}>{showBy ? filterText : ` ${filterText}`}</span>
@@ -4100,7 +4135,7 @@ export default function FootballGolf(){
                 {h2hGameModeRef.current==='h2h-1v1'&&h2hOppQuietSecs>=H2H_OPP_QUIET_BANNER_S&&(
                   <div role="status" style={{display:'flex',alignItems:'center',gap:8,padding:'7px 10px',background:'rgba(245,158,11,0.12)',border:'1px solid rgba(245,158,11,0.35)',borderRadius:8}}>
                     <div style={{flex:1,fontSize:12,fontWeight:700,color:'#fbbf24',lineHeight:1.3}}>
-                      {h2hOppName||'Your opponent'} may have lost connection. Waiting for them to come back…
+                      {h2hOppName||`Your ${oppWord.toLowerCase()}`} may have lost connection. Waiting for them to come back…
                     </div>
                     {h2hOppQuietSecs>=H2H_OPP_QUIET_LEAVE_S&&(
                       <button onClick={leaveH2HMatch} style={{flexShrink:0,background:'rgba(255,255,255,0.08)',color:'white',border:'1px solid rgba(255,255,255,0.15)',borderRadius:6,padding:'5px 10px',fontSize:12,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
