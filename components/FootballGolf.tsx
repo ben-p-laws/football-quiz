@@ -1576,6 +1576,11 @@ export default function FootballGolf(){
     }
   })()
 
+  // First-time H2H guest: show the rules in the lobby while they wait for the host (ux-tester 007)
+  useEffect(() => {
+    if ((h2hStep === 'lobby' || h2hStep === 'waiting-guest') && !h2hIsHost.current && !localStorage.getItem('golf_rules_seen')) setShowRules(true)
+  }, [h2hStep])
+
   // Reset + open tee picker when entering a branched hole
   useEffect(() => {
     if (!currentHole || courseMode !== 'real' || selectedCourse !== 'wii-golf' || dailyMode) { setBranchPicker(null); setBranchChoice({}); return }
@@ -3386,6 +3391,29 @@ export default function FootballGolf(){
   const h2hCoop=(h2hRoomCfg?.gameMode??multiMode)==='team-scramble'||(h2hRoomCfg?.gameMode??multiMode)==='team-alt'
   const oppWord=h2hCoop?'Partner':'Opponent'
 
+  // Rules overlay, shared by the game screen and the H2H lobby screens
+  const rulesOverlay = showRules && (
+        <div data-testid="golf-rules" onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{position:'fixed',inset:0,zIndex:1200,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:'#111827',border:'1px solid rgba(255,255,255,0.1)',borderRadius:12,padding:'24px 24px 20px',maxWidth:340,width:'100%',fontFamily:'inherit'}}>
+            <div style={{fontSize:17,fontWeight:900,color:'white',marginBottom:16}}>How to play</div>
+            {([
+              ['👥','Pick up to 3 players per shot'],
+              ['⚽','Their combined stat = shot distance in yards'],
+              ['🏌️','Driver is capped at 300 yds — anything over is OOB'],
+              ['🎯','Land within 5 yards of the pin = auto gimme'],
+            ] as const).map(([icon,text],i)=>(
+              <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:12}}>
+                <div style={{fontSize:20,lineHeight:1.2,flexShrink:0}}>{icon}</div>
+                <div style={{fontSize:14,color:'rgba(255,255,255,0.75)',lineHeight:1.45}}>{text}</div>
+              </div>
+            ))}
+            <button onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{marginTop:4,width:'100%',background:'#22c55e',color:'#0a0f1e',border:'none',borderRadius:100,padding:'12px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
+              Got it →
+            </button>
+          </div>
+        </div>
+  )
+
   if(h2hResuming){
     return(<><NavBar />
       <div style={h2hScreenStyle}>
@@ -3558,6 +3586,7 @@ export default function FootballGolf(){
           <div style={{fontSize:14,color:'rgba(255,255,255,0.5)'}}>Waiting for host to start…</div>
         </div>
       </div>
+      {rulesOverlay}
     </>)
   }
 
@@ -3585,6 +3614,7 @@ export default function FootballGolf(){
             </div>
         }
       </div>
+      {rulesOverlay}
     </>)
   }
 
@@ -3768,28 +3798,7 @@ export default function FootballGolf(){
         </div>
       )}
 
-      {/* ── Rules overlay ── */}
-      {showRules && (
-        <div onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{position:'fixed',inset:0,zIndex:1200,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
-          <div onClick={e=>e.stopPropagation()} style={{background:'#111827',border:'1px solid rgba(255,255,255,0.1)',borderRadius:12,padding:'24px 24px 20px',maxWidth:340,width:'100%',fontFamily:'inherit'}}>
-            <div style={{fontSize:17,fontWeight:900,color:'white',marginBottom:16}}>How to play</div>
-            {([
-              ['👥','Pick up to 3 players per shot'],
-              ['⚽','Their combined stat = shot distance in yards'],
-              ['🏌️','Driver is capped at 300 yds — anything over is OOB'],
-              ['🎯','Land within 5 yards of the pin = auto gimme'],
-            ] as const).map(([icon,text],i)=>(
-              <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:12}}>
-                <div style={{fontSize:20,lineHeight:1.2,flexShrink:0}}>{icon}</div>
-                <div style={{fontSize:14,color:'rgba(255,255,255,0.75)',lineHeight:1.45}}>{text}</div>
-              </div>
-            ))}
-            <button onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{marginTop:4,width:'100%',background:'#22c55e',color:'#0a0f1e',border:'none',borderRadius:100,padding:'12px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
-              Got it →
-            </button>
-          </div>
-        </div>
-      )}
+      {rulesOverlay}
 
       {/* Tournament leaderboard overlay — shown after each hole */}
       {showTournamentLeaderboard&&tournamentId&&(()=>{
