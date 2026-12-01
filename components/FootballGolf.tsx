@@ -6457,7 +6457,9 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
   const totalStrokes = scores.reduce((s,n)=>s+n,0)
   const totalPar     = holes.reduce((s,h)=>s+h.par,0)
   const vsPar        = totalStrokes - totalPar
-  const vsParColor   = vsPar<0?'#22c55e':vsPar>0?'#ef4444':'white'
+  const outcome      = (d:number)=>d<0?'var(--color-success)':d>0?'var(--color-error)':'var(--color-ink)'
+  const diffs        = holes.map((h,i)=>(scores[i]??0)-h.par)
+  const strip        = diffs.map(d=>d<0?'🟩':d>0?'🟥':'⬜').join('')
 
   const [name,setName]               = useState(getSavedUsername)
   const [submitted,setSubmitted]     = useState(false)
@@ -6467,6 +6469,8 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
   const [lbLoading,setLbLoading]     = useState(true)
   const [lbError,setLbError]         = useState('')
   const [copied,setCopied]           = useState(false)
+  const [showAll,setShowAll]         = useState(false)
+  const [wide,setWide]               = useState(false)
 
   useEffect(()=>{
     saveGolfRound(numHoles, totalStrokes, totalPar)
@@ -6475,12 +6479,20 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
   },[])
 
   useEffect(()=>{
+    const mq = window.matchMedia('(min-width: 960px)')
+    const on = ()=>setWide(mq.matches); on()
+    mq.addEventListener('change',on); return ()=>mq.removeEventListener('change',on)
+  },[])
+
+  function loadLeaderboard(){
+    setLbLoading(true); setLbError('')
     fetch(`/api/golf-leaderboard?holes=${numHoles}`)
       .then(r=>r.json())
       .then(d=>{ if(d.error) setLbError(d.error); else setLeaderboard(d.leaderboard??[]) })
       .catch(e=>setLbError(String(e)))
       .finally(()=>setLbLoading(false))
-  },[numHoles])
+  }
+  useEffect(loadLeaderboard,[numHoles])
 
   async function saveScore(){
     if(!name.trim()||saving) return
@@ -6499,97 +6511,143 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
     setSaving(false)
   }
 
+  async function share(){
+    const payload: SharePayload = { n: name.trim()||'Someone', h: numHoles, sp: vsPar, st: totalStrokes, b: diffs }
+    const url = `${window.location.origin}/football-golf?s=${encodeShare(payload)}`
+    const text = `I shot ${vsParLabel(vsPar)} over ${numHoles} holes on Top Bins Golf. Can you beat it?\n${strip}`
+    if(typeof navigator.share==='function' && window.matchMedia('(pointer: coarse)').matches){
+      try{ await navigator.share({title:'Top Bins Golf',text,url}); return }
+      catch(e){ if((e as Error)?.name==='AbortError') return }
+    }
+    navigator.clipboard.writeText(url).then(()=>{ setCopied(true); setTimeout(()=>setCopied(false),2000) }).catch(()=>{})
+  }
+
+  const label:React.CSSProperties = {fontSize:11,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'0.08em'}
+  const pill:React.CSSProperties  = {width:'100%',height:48,borderRadius:999,fontSize:16,fontWeight:800,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',gap:8}
+  const secondary:React.CSSProperties = {background:'rgb(255 255 255 / .06)',border:'1px solid var(--color-rule)',color:'var(--color-ink)'}
+  const card:React.CSSProperties  = {background:'var(--color-paper-2)',borderRadius:16,border:'1px solid oklch(76% 0.13 150 / .3)',padding:'4px 16px'}
+  const textBtn:React.CSSProperties = {background:'none',border:'none',padding:'8px 0',color:'var(--color-accent-2)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}
+  const tab:React.CSSProperties = {fontVariantNumeric:'tabular-nums'}
+
+  const meIdx  = submitted ? leaderboard.findIndex(e=>e.username===name.trim() && e.vs_par===vsPar && e.strokes===totalStrokes) : -1
+  const top    = showAll ? leaderboard.length : wide ? 10 : 5
+  const rows   = leaderboard.map((e,i)=>({e,i})).filter(({i})=>i<top)
+  const showMe = meIdx>=top
+  const lbRow  = ({e,i}:{e:LeaderboardEntry;i:number})=>{
+    const isMe = i===meIdx
+    return(
+      <div key={i} data-testid="lb-row" style={{display:'grid',gridTemplateColumns:'32px 1fr auto 40px',alignItems:'center',gap:8,height:44,padding:'0 12px',borderTop:'1px solid var(--color-rule)',background:isMe?'rgb(255 255 255 / .06)':'transparent',boxShadow:isMe?'inset 2px 0 0 var(--color-accent-2)':'none'}}>
+        <div style={{...tab,fontSize:13,fontWeight:800,color:i===0?'#fbbf24':i===1?'#94a3b8':i===2?'#cd7c3c':'var(--color-muted)'}}>{i+1}</div>
+        <div style={{fontSize:14,fontWeight:600,color:'var(--color-ink-2)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{e.username}</div>
+        <div style={{...tab,fontSize:13,fontWeight:600,color:'var(--color-muted)'}}>{e.strokes} str</div>
+        <div style={{...tab,fontSize:14,fontWeight:800,color:e.vs_par===0?'var(--color-muted)':outcome(e.vs_par),textAlign:'right'}}>{vsParLabel(e.vs_par)}</div>
+      </div>
+    )
+  }
+  const check = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M20 6 9 17l-5-5"/></svg>
+
   return(
-    <div style={{minHeight:'100dvh',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',gap:20,fontFamily:'inherit',padding:'28px 20px 40px',overflowY:'auto'}}>
-      <style>{`*{box-sizing:border-box;}`}</style>
+    <div className="golf-done" style={{minHeight:'100dvh',background:'var(--color-paper)',color:'var(--color-ink)',fontFamily:'inherit',padding:'28px 16px 40px',overflowY:'auto'}}>
+      <style>{`*{box-sizing:border-box;}
+        .golf-done-wrap{display:flex;flex-direction:column;gap:16px;max-width:420px;margin:0 auto}
+        .golf-done-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+        @media (min-width:960px){.golf-done-wrap{display:grid;grid-template-columns:420px 1fr;gap:40px;max-width:960px;align-items:start}}
+        @keyframes golf-done-shimmer{0%,100%{opacity:.5}50%{opacity:1}}
+        @keyframes golf-done-spin{to{transform:rotate(360deg)}}`}</style>
+      <div className="golf-done-wrap">
+        <div className="golf-done-col">
+          {/* Result header */}
+          <div style={{textAlign:'center'}}>
+            <div style={label}>Final score · {numHoles} holes</div>
+            <div data-testid="done-score" style={{...tab,fontSize:72,fontWeight:800,letterSpacing:'-0.04em',color:outcome(vsPar),lineHeight:1,marginTop:6}}>{vsParLabel(vsPar)}</div>
+            <div style={{fontSize:14,fontWeight:500,color:'var(--color-muted)',marginTop:6}}>{totalStrokes} strokes · par {totalPar}</div>
+          </div>
 
-      {/* Score */}
-      <div style={{textAlign:'center'}}>
-        <div style={{fontSize:12,fontWeight:800,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.1em',marginBottom:4}}>Final Score · {numHoles} Holes</div>
-        <div style={{fontSize:72,fontWeight:900,color:vsParColor,lineHeight:1}}>{vsParLabel(vsPar)}</div>
-        <div style={{fontSize:14,color:'rgba(255,255,255,0.4)',marginTop:4}}>{totalStrokes} strokes · Par {totalPar}</div>
-      </div>
+          {/* Share block */}
+          <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:8}}>
+            <button data-testid="done-share" onClick={share} style={{...pill,background:'var(--color-accent-2)',color:'var(--color-accent-ink)',border:'none'}}>
+              {copied ? <>{check}Link copied</> : <>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+                Challenge a friend</>}
+            </button>
+            <div aria-label="Round summary" style={{fontSize:20,letterSpacing:2}}>{strip}</div>
+            <div style={{fontSize:13,fontWeight:500,color:'var(--color-muted)',textAlign:'center'}}>They play the same holes and try to beat {vsParLabel(vsPar)}.</div>
+          </div>
 
-      {/* Share */}
-      <button onClick={()=>{
-        const breakdown = holes.map((h,i)=>(scores[i]??0)-h.par)
-        const payload: SharePayload = { n: name.trim()||'Someone', h: numHoles, sp: vsPar, st: totalStrokes, b: breakdown }
-        const url = `${window.location.origin}/football-golf?s=${encodeShare(payload)}`
-        navigator.clipboard.writeText(url).then(()=>{ setCopied(true); setTimeout(()=>setCopied(false),2000) }).catch(()=>{})
-      }} style={{background:'#1e2d4a',color:'white',border:'1.5px solid rgba(255,255,255,0.12)',borderRadius:12,padding:'13px 20px',fontSize:15,fontWeight:900,cursor:'pointer',fontFamily:'inherit',width:'100%',maxWidth:340,textAlign:'center'}}>
-        {copied ? '✓ Link copied!' : '🏌️ Challenge a Friend'}
-        {!copied&&<div style={{fontSize:11,fontWeight:500,color:'rgba(255,255,255,0.45)',marginTop:3}}>Share this link to see if they can beat your score</div>}
-      </button>
-
-      {/* Hole breakdown */}
-      <div style={{width:'100%',maxWidth:340,background:'#111827',borderRadius:12,overflow:'hidden'}}>
-        <div style={{display:'grid',gridTemplateColumns:'36px 1fr 1fr 1fr',padding:'7px 12px',borderBottom:'1px solid rgba(255,255,255,0.08)'}}>
-          {['Hole','Par','Score','+/−'].map(h=>(
-            <div key={h} style={{fontSize:9,fontWeight:800,color:'rgba(255,255,255,0.3)',textTransform:'uppercase'}}>{h}</div>
-          ))}
-        </div>
-        {holes.map((h,i)=>{
-          const s=scores[i]??0; const diff=s-h.par
-          return(
-            <div key={i} style={{display:'grid',gridTemplateColumns:'36px 1fr 1fr 1fr',padding:'6px 12px',borderBottom:'1px solid rgba(255,255,255,0.04)'}}>
-              <div style={{fontSize:12,fontWeight:800,color:'rgba(255,255,255,0.5)'}}>{h.number}</div>
-              <div style={{fontSize:12,fontWeight:700,color:'rgba(255,255,255,0.5)'}}>{h.par}</div>
-              <div style={{fontSize:12,fontWeight:800,color:'white'}}>{s}</div>
-              <div style={{fontSize:12,fontWeight:800,color:diff<0?'#22c55e':diff>0?'#ef4444':'rgba(255,255,255,0.4)'}}>{vsParLabel(diff)}</div>
+          {/* Result card */}
+          <div style={card}>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr 1fr',alignItems:'center',height:36}}>
+              {['Hole','Par','Score','+/−'].map(h=><div key={h} style={label}>{h}</div>)}
             </div>
-          )
-        })}
-      </div>
-
-      {/* Save score */}
-      {!submitted ? (
-        <div style={{width:'100%',maxWidth:340,display:'flex',gap:8}}>
-          <input
-            value={name} onChange={e=>setName(e.target.value)}
-            onKeyDown={e=>e.key==='Enter'&&saveScore()}
-            placeholder="Your name"
-            maxLength={20}
-            style={{flex:1,background:'#1e2d4a',border:'1.5px solid rgba(255,255,255,0.1)',borderRadius:10,padding:'11px 14px',fontSize:16,fontWeight:700,color:'white',fontFamily:'inherit'}}
-          />
-          <button onClick={saveScore} disabled={!name.trim()||saving}
-            style={{background:name.trim()&&!saving?'#dc2626':'#1e2d4a',color:'white',border:'none',borderRadius:10,padding:'11px 18px',fontSize:14,fontWeight:800,cursor:name.trim()?'pointer':'default',fontFamily:'inherit',transition:'background 0.2s'}}>
-            {saving?'…':'Save'}
-          </button>
-        </div>
-      ) : (
-        <div style={{fontSize:13,fontWeight:700,color:'#22c55e'}}>✓ Score saved</div>
-      )}
-      {saveError&&<div style={{fontSize:11,color:'#ef4444',textAlign:'center',maxWidth:300}}>{saveError}</div>}
-
-      {/* Leaderboard */}
-      <div style={{width:'100%',maxWidth:340}}>
-        <div style={{fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.3)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{numHoles}-Hole Leaderboard</div>
-        {lbLoading ? (
-          <div style={{fontSize:12,color:'rgba(255,255,255,0.3)',textAlign:'center',padding:'16px 0'}}>Loading…</div>
-        ) : lbError ? (
-          <div style={{fontSize:11,color:'#ef4444',textAlign:'center',padding:'16px 0'}}>{lbError}</div>
-        ) : leaderboard.length===0 ? (
-          <div style={{fontSize:12,color:'rgba(255,255,255,0.3)',textAlign:'center',padding:'16px 0'}}>No scores yet — be the first!</div>
-        ) : (
-          <div style={{background:'#111827',borderRadius:12,overflow:'hidden'}}>
-            {leaderboard.map((e,i)=>{
-              const isMe = submitted && e.username===name.trim() && e.vs_par===vsPar && e.strokes===totalStrokes
+            {holes.map((h,i)=>{
+              const s=scores[i]??0; const d=s-h.par
               return(
-                <div key={i} style={{display:'grid',gridTemplateColumns:'28px 1fr auto auto',alignItems:'center',padding:'8px 12px',borderBottom:'1px solid rgba(255,255,255,0.04)',background:isMe?'rgba(220,38,38,0.08)':'transparent'}}>
-                  <div style={{fontSize:11,fontWeight:800,color:i===0?'#fbbf24':i===1?'#94a3b8':i===2?'#cd7c3c':'rgba(255,255,255,0.3)'}}>{i+1}</div>
-                  <div style={{fontSize:13,fontWeight:700,color:isMe?'white':'rgba(255,255,255,0.75)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{e.username}</div>
-                  <div style={{fontSize:12,fontWeight:700,color:'rgba(255,255,255,0.4)',marginRight:10}}>{e.strokes} str</div>
-                  <div style={{fontSize:13,fontWeight:900,color:e.vs_par<0?'#22c55e':e.vs_par>0?'#ef4444':'white',minWidth:28,textAlign:'right'}}>{vsParLabel(e.vs_par)}</div>
+                <div key={i} style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr 1fr',alignItems:'center',height:44,borderTop:'1px solid var(--color-rule)'}}>
+                  <div style={{...tab,fontSize:14,fontWeight:600,color:'var(--color-ink-2)'}}>{h.number}</div>
+                  <div style={{...tab,fontSize:14,fontWeight:600,color:'var(--color-ink-2)'}}>{h.par}</div>
+                  <div style={{...tab,fontSize:14,fontWeight:800}}>{s}</div>
+                  <div style={{...tab,fontSize:14,fontWeight:800,color:d===0?'var(--color-muted)':outcome(d)}}>{vsParLabel(d)}</div>
                 </div>
               )
             })}
           </div>
-        )}
-      </div>
 
-      <button onClick={onRestart} style={{background:'#dc2626',color:'white',border:'none',borderRadius:12,padding:'13px 48px',fontSize:15,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}}>
-        Play Again
-      </button>
+          <button data-testid="done-play-again" onClick={onRestart} style={{...pill,...secondary}}>Play again</button>
+        </div>
+
+        <div className="golf-done-col">
+          {/* Save */}
+          <div style={{display:'flex',flexDirection:'column',gap:8}}>
+            <div style={label}>Add your score</div>
+            {!submitted ? (
+              <div style={{display:'flex',gap:8}}>
+                <label htmlFor="golf-done-name" style={{position:'absolute',width:1,height:1,overflow:'hidden',clip:'rect(0 0 0 0)'}}>Your name</label>
+                <input id="golf-done-name"
+                  value={name} onChange={e=>setName(e.target.value)}
+                  onKeyDown={e=>e.key==='Enter'&&saveScore()}
+                  placeholder="Your name"
+                  maxLength={20}
+                  style={{flex:1,minWidth:0,height:48,background:'var(--color-paper-2)',border:'1px solid var(--color-rule)',borderRadius:12,padding:'0 14px',fontSize:16,fontWeight:600,color:'var(--color-ink)',fontFamily:'inherit'}}
+                />
+                <button onClick={saveScore} disabled={!name.trim()||saving} aria-busy={saving}
+                  style={{...secondary,height:48,borderRadius:12,padding:'0 20px',fontSize:14,fontWeight:800,fontFamily:'inherit',cursor:name.trim()&&!saving?'pointer':'default',opacity:name.trim()?1:.6,display:'flex',alignItems:'center'}}>
+                  {saving?<span aria-label="Saving" style={{width:16,height:16,borderRadius:'50%',border:'2px solid var(--color-muted)',borderTopColor:'var(--color-ink)',animation:'golf-done-spin .8s linear infinite'}}/>:'Save'}
+                </button>
+              </div>
+            ) : (
+              <div style={{display:'flex',alignItems:'center',gap:6,fontSize:14,fontWeight:600,color:'var(--color-success)'}}>{check}Saved as {name.trim()}</div>
+            )}
+            {saveError&&<div style={{fontSize:13,fontWeight:500,color:'var(--color-error)'}}>Couldn’t save your score. <button onClick={saveScore} style={textBtn}>Try again</button></div>}
+          </div>
+
+          {/* Leaderboard */}
+          <div style={{display:'flex',flexDirection:'column',gap:8}}>
+            <div style={label}>{numHoles}-hole leaderboard</div>
+            {lbLoading ? (
+              <div aria-label="Loading leaderboard" style={{display:'flex',flexDirection:'column',gap:4}}>
+                {[0,1,2,3,4].map(i=><div key={i} style={{height:44,borderRadius:8,background:'rgb(255 255 255 / .04)',animation:'golf-done-shimmer 1.4s ease-in-out infinite'}}/>)}
+              </div>
+            ) : lbError ? (
+              <div style={{fontSize:13,fontWeight:500,color:'var(--color-error)'}}>Couldn’t load the leaderboard. <button onClick={loadLeaderboard} style={textBtn}>Retry</button></div>
+            ) : leaderboard.length===0 ? (
+              <div style={{fontSize:14,color:'var(--color-muted)',padding:'12px 0'}}>No scores yet. Be the first.</div>
+            ) : (
+              <div style={{background:'var(--color-paper-2)',borderRadius:16,border:'1px solid var(--color-rule)',overflow:'hidden'}}>
+                <div style={{marginTop:-1}}>
+                  {rows.map(lbRow)}
+                  {showMe&&<>
+                    <div style={{height:28,display:'flex',alignItems:'center',padding:'0 12px',borderTop:'1px solid var(--color-rule)',color:'var(--color-muted)'}}>…</div>
+                    {lbRow({e:leaderboard[meIdx],i:meIdx})}
+                  </>}
+                </div>
+              </div>
+            )}
+            {!lbLoading&&!lbError&&leaderboard.length>top&&(
+              <button data-testid="lb-show-all" onClick={()=>setShowAll(true)} style={{...textBtn,alignSelf:'center'}}>Show all</button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
