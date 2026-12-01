@@ -5,6 +5,10 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 const { ComposableMap, Geographies, Geography, Marker } = require('react-simple-maps')
 import NavBar from './NavBar'
 import {
+  ATW_HUE, atwPage, atwPrimary, atwSecondary, AtwPlayLayout, AtwHud, AtwLives, AtwMap, AtwRow, AtwCard, AtwDailyBoard, AtwResult,
+  type AtwLbRow,
+} from './AtwUi'
+import {
   ROUTES, COUNTRY_NAMES, FIFA_TO_ISO, STAT_LABELS, STAT_KEYS,
   type StatKey, type ATWRoute,
 } from '@/data/atw-routes'
@@ -280,7 +284,14 @@ function routeIsValid(countries: string[]): boolean {
   return true
 }
 
-const WRAP = { maxWidth: 560, margin: '0 auto', width: '100%', padding: '0 20px', boxSizing: 'border-box' as const }
+// Map state colours (design system: selection lime, correct success, wrong error; fills on countries only)
+const SEL_FILL   = 'oklch(88% .195 115 / .35)'
+const SEL_STROKE = 'oklch(88% .195 115)'
+const OK_FILL    = 'oklch(76% .13 150 / .35)'
+const OK_STROKE  = 'oklch(76% .13 150)'
+const BAD_FILL   = 'oklch(72% .15 27 / .35)'
+const BAD_STROKE = 'oklch(72% .15 27)'
+
 
 // ── Continent Challenge constants ──────────────────────────────────────────
 const CNT_STATS: StatKey[] = ['goals', 'goalsAssists', 'games']
@@ -441,109 +452,6 @@ function mineSummaryText(cat: MineCategory): string {
   return ''
 }
 
-function DailyEndPanel({ phase, pct, runningTotal, target, mode, playerName, setPlayerName, scoreSubmitted, onSubmit, leaderboard, onPlayMore }: {
-  phase: 'won' | 'failed'; pct: number; runningTotal: number; target: number; mode: string;
-  playerName: string; setPlayerName: (v: string) => void;
-  scoreSubmitted: boolean; onSubmit: () => void;
-  leaderboard: LeaderboardEntry[]; onPlayMore: () => void;
-}) {
-  const sorted = [...leaderboard].sort((a, b) => {
-    if (a.won !== b.won) return a.won ? -1 : 1
-    return Math.abs(a.pct - 100) - Math.abs(b.pct - 100)
-  })
-  const pctColor = (p: number) => { const d = Math.abs(p - 100); return d <= 10 ? '#4ade80' : d <= 20 ? '#22c55e' : d <= 30 ? '#eab308' : d <= 40 ? '#f97316' : '#ef4444' }
-  return (
-    <div style={{ marginTop: 8 }}>
-      {!scoreSubmitted ? (
-        <div style={{ background: 'rgba(59,130,246,0.07)', border: '1px solid #2a3d5e', borderRadius: 10, padding: '16px 20px', marginBottom: 12 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#8899bb', marginBottom: 10 }}>
-            Submit your score to the leaderboard
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              value={playerName}
-              onChange={e => setPlayerName(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && playerName.trim()) onSubmit() }}
-              placeholder="Your name…"
-              style={{ flex: 1, background: '#111827', border: '1px solid #2a3d5e', borderRadius: 6, padding: '8px 12px', color: 'white', fontSize: 16, outline: 'none', fontFamily: 'inherit' }}
-            />
-            <button onClick={onSubmit} disabled={!playerName.trim()} style={{ padding: '8px 18px', background: playerName.trim() ? '#dc2626' : '#2a3d5e', color: 'white', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 13, cursor: playerName.trim() ? 'pointer' : 'default' }}>Submit</button>
-          </div>
-        </div>
-      ) : (
-        <div style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
-          {sorted.length === 0
-            ? <p style={{ color: '#4a5568', fontSize: 13 }}>No scores yet.</p>
-            : sorted.map((e, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', marginBottom: 4, background: e.player_name === playerName ? 'rgba(220,38,38,0.08)' : 'rgba(255,255,255,0.02)', border: `1px solid ${e.player_name === playerName ? '#7f1d1d' : '#1e2d4a'}`, borderRadius: 6 }}>
-                <span style={{ fontSize: 11, color: '#4a5568', width: 20 }}>{i + 1}.</span>
-                <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: e.won ? 'white' : '#8899bb' }}>{e.player_name}</span>
-                <span style={{ fontSize: 11, color: '#4a5568', marginRight: 4 }}>{e.mode}</span>
-                <span style={{ fontSize: 11, color: e.won ? '#22c55e' : '#ef4444' }}>{e.won ? '✓' : '✗'}</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: pctColor(e.pct) }}>{Math.abs(e.pct - 100)}% away</span>
-              </div>
-            ))
-          }
-        </div>
-      )}
-      <button onClick={onPlayMore} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
-        Play More Routes →
-      </button>
-    </div>
-  )
-}
-
-function MineDailyEndPanel({ won, livesLost, playerName, setPlayerName, scoreSubmitted, onSubmit, leaderboard, onPlayMore }: {
-  won: boolean; livesLost: number;
-  playerName: string; setPlayerName: (v: string) => void;
-  scoreSubmitted: boolean; onSubmit: () => void;
-  leaderboard: MineLbEntry[]; onPlayMore: () => void;
-}) {
-  const sorted = [...leaderboard].sort((a, b) => {
-    if (a.won !== b.won) return a.won ? -1 : 1
-    return a.lives_lost - b.lives_lost
-  })
-  const lifeColor = (l: number) => l === 0 ? '#4ade80' : l === 1 ? '#22c55e' : l === 2 ? '#eab308' : '#ef4444'
-  return (
-    <div style={{ marginTop: 8 }}>
-      {!scoreSubmitted ? (
-        <div style={{ background: 'rgba(59,130,246,0.07)', border: '1px solid #2a3d5e', borderRadius: 10, padding: '16px 20px', marginBottom: 12 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#8899bb', marginBottom: 10 }}>Submit your score to the leaderboard</div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              value={playerName}
-              onChange={e => setPlayerName(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && playerName.trim()) onSubmit() }}
-              placeholder="Your name…"
-              style={{ flex: 1, background: '#111827', border: '1px solid #2a3d5e', borderRadius: 6, padding: '8px 12px', color: 'white', fontSize: 16, outline: 'none', fontFamily: 'inherit' }}
-            />
-            <button onClick={onSubmit} disabled={!playerName.trim()} style={{ padding: '8px 18px', background: playerName.trim() ? '#dc2626' : '#2a3d5e', color: 'white', border: 'none', borderRadius: 6, fontWeight: 800, fontSize: 13, cursor: playerName.trim() ? 'pointer' : 'default' }}>Submit</button>
-          </div>
-        </div>
-      ) : (
-        <div style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
-          {sorted.length === 0
-            ? <p style={{ color: '#4a5568', fontSize: 13 }}>No scores yet.</p>
-            : sorted.map((e, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', marginBottom: 4, background: e.player_name === playerName ? 'rgba(220,38,38,0.08)' : 'rgba(255,255,255,0.02)', border: `1px solid ${e.player_name === playerName ? '#7f1d1d' : '#1e2d4a'}`, borderRadius: 6 }}>
-                <span style={{ fontSize: 11, color: '#4a5568', width: 20 }}>{i + 1}.</span>
-                <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: e.won ? 'white' : '#8899bb' }}>{e.player_name}</span>
-                <span style={{ fontSize: 11, color: e.won ? '#22c55e' : '#ef4444' }}>{e.won ? '✓' : '✗'}</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: lifeColor(e.lives_lost) }}>
-                  {e.lives_lost === 0 ? 'Perfect' : `${e.lives_lost} mistake${e.lives_lost !== 1 ? 's' : ''}`}
-                </span>
-              </div>
-            ))
-          }
-        </div>
-      )}
-      <button onClick={onPlayMore} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Play More →</button>
-    </div>
-  )
-}
-
 export default function AroundTheWorld() {
   const [mounted,    setMounted]    = useState(false)
   const [players,    setPlayers]    = useState<ATWPlayer[] | null>(null)
@@ -643,6 +551,7 @@ export default function AroundTheWorld() {
   const [hlDailyLb,           setHlDailyLb]            = useState<{player_name:string;streak:number}[]>([])
   const [hlDailyName,         setHlDailyName]          = useState('')
   const [hlDailySubmitted,    setHlDailySubmitted]     = useState(false)
+  const [hlFlash,             setHlFlash]              = useState<{ dir: 'higher' | 'lower'; ok: boolean } | null>(null)
   const [showHlLobbyLb,       setShowHlLobbyLb]        = useState(false)
 
   const [input,       setInput]       = useState('')
@@ -1117,11 +1026,11 @@ export default function AroundTheWorld() {
     if (!trimmed) return
     const p = playerByName[norm2(trimmed)] ?? players!.find(pl => norm2(pl.name) === norm2(trimmed))
     const currentCode = route.countries[step]
-    if (!p) { setFailReason(`"${trimmed}" not found in the PL database`); setPhase('failed'); return }
+    if (!p) { setFailReason(`"${trimmed}" isn't in the PL database.`); setPhase('failed'); return }
     if (normNat(p.nat) !== currentCode) {
       const got  = COUNTRY_NAMES[normNat(p.nat)]  ?? p.nat
       const need = COUNTRY_NAMES[currentCode] ?? currentCode
-      setFailReason(`${p.name} is from ${got} — you needed a player from ${need}`)
+      setFailReason(`${p.name} is from ${got}. You needed a player from ${need}.`)
       setPhase('failed'); return
     }
     const val  = statVal(p, stat)
@@ -1176,15 +1085,15 @@ export default function AroundTheWorld() {
     const trimmed = name.trim()
     if (!trimmed) return
     const p = playerByName[norm2(trimmed)] ?? players.find(pl => norm2(pl.name) === norm2(trimmed))
-    if (!p) { setCntFail(`"${trimmed}" not found in the PL database`); setPhase('failed'); return }
+    if (!p) { setCntFail(`"${trimmed}" isn't in the PL database.`); setPhase('failed'); return }
     if (normNat(p.nat) !== cntSelected) {
       const got  = COUNTRY_NAMES[normNat(p.nat)]  ?? p.nat
       const need = COUNTRY_NAMES[cntSelected] ?? cntSelected
-      setCntFail(`${p.name} is from ${got} — you needed a player from ${need}`); setPhase('failed'); return
+      setCntFail(`${p.name} is from ${got}. You needed a player from ${need}.`); setPhase('failed'); return
     }
     const v = statVal(p, stat)
     if (v === 0) {
-      setCntFail(`${p.name} has 0 ${STAT_LABELS[stat].toLowerCase()} — pick someone with at least 1`); setPhase('failed'); return
+      setCntFail(`${p.name} has 0 ${STAT_LABELS[stat].toLowerCase()}. Pick someone with at least 1.`); setPhase('failed'); return
     }
     const newFilled = { ...cntFilled, [cntSelected]: { player: p.name, val: v } }
     setCntFilled(newFilled); setCntSelected(null); setInput(''); setSuggestions([]); setSuggActive(-1)
@@ -1224,30 +1133,30 @@ export default function AroundTheWorld() {
   function geoFill(id: string | number) {
     const n = norm(id)
     if (n === '826') {
-      if (currentCode && UK_NATIONS.has(currentCode)) return 'rgba(245,158,11,0.30)'
-      if ([...completedSet].some(c => UK_NATIONS.has(c))) return 'rgba(34,197,94,0.32)'
+      if (currentCode && UK_NATIONS.has(currentCode)) return SEL_FILL
+      if ([...completedSet].some(c => UK_NATIONS.has(c))) return OK_FILL
       if ([...routeSet].some(c => UK_NATIONS.has(c)))    return 'rgba(59,130,246,0.22)'
       return '#1a2d45'
     }
     const fifa = ISO_TO_FIFA[n]
     if (!fifa) return '#1a2d45'
-    if (completedSet.has(fifa)) return 'rgba(34,197,94,0.32)'
-    if (fifa === currentCode)   return 'rgba(245,158,11,0.30)'
+    if (completedSet.has(fifa)) return OK_FILL
+    if (fifa === currentCode)   return SEL_FILL
     if (routeSet.has(fifa))     return 'rgba(59,130,246,0.22)'
     return '#1a2d45'
   }
   function geoStroke(id: string | number) {
     const n = norm(id)
     if (n === '826') {
-      if (currentCode && UK_NATIONS.has(currentCode)) return '#f59e0b'
-      if ([...completedSet].some(c => UK_NATIONS.has(c))) return '#22c55e'
+      if (currentCode && UK_NATIONS.has(currentCode)) return SEL_STROKE
+      if ([...completedSet].some(c => UK_NATIONS.has(c))) return OK_STROKE
       if ([...routeSet].some(c => UK_NATIONS.has(c)))    return '#5b8fd4'
       return '#3d5f82'
     }
     const fifa = ISO_TO_FIFA[n]
     if (!fifa) return '#3d5f82'
-    if (completedSet.has(fifa)) return '#22c55e'
-    if (fifa === currentCode)   return '#f59e0b'
+    if (completedSet.has(fifa)) return OK_STROKE
+    if (fifa === currentCode)   return SEL_STROKE
     if (routeSet.has(fifa))     return '#5b8fd4'
     return '#2e4a6a'
   }
@@ -1271,15 +1180,15 @@ export default function AroundTheWorld() {
     if (n === '826') {
       const ukInGame = ['ENG','SCO','WAL','NIR'].filter(c => cntSet.has(c))
       if (!ukInGame.length) return '#1a2d45'
-      if (ukInGame.some(c => c === cntSelected))     return 'rgba(245,158,11,0.30)'
-      if (ukInGame.every(c => !!cntFilled[c]))       return 'rgba(34,197,94,0.32)'
+      if (ukInGame.some(c => c === cntSelected))     return SEL_FILL
+      if (ukInGame.every(c => !!cntFilled[c]))       return OK_FILL
       if (ukInGame.some(c => !!cntFilled[c]))        return 'rgba(59,130,246,0.30)'
       return 'rgba(59,130,246,0.22)'
     }
     fifa = ISO_TO_FIFA[n] ?? null
     if (!fifa || !cntSet.has(fifa)) return '#1a2d45'
-    if (cntFilled[fifa])    return 'rgba(34,197,94,0.32)'
-    if (fifa === cntSelected) return 'rgba(245,158,11,0.30)'
+    if (cntFilled[fifa])    return OK_FILL
+    if (fifa === cntSelected) return SEL_FILL
     return 'rgba(59,130,246,0.22)'
   }
   function cntGeoStroke(id: string | number) {
@@ -1287,14 +1196,14 @@ export default function AroundTheWorld() {
     if (n === '826') {
       const ukInGame = ['ENG','SCO','WAL','NIR'].filter(c => cntSet.has(c))
       if (!ukInGame.length) return '#2e4a6a'
-      if (ukInGame.some(c => c === cntSelected)) return '#f59e0b'
-      if (ukInGame.every(c => !!cntFilled[c]))   return '#22c55e'
+      if (ukInGame.some(c => c === cntSelected)) return SEL_STROKE
+      if (ukInGame.every(c => !!cntFilled[c]))   return OK_STROKE
       return '#5b8fd4'
     }
     const fifa = ISO_TO_FIFA[n]
     if (!fifa || !cntSet.has(fifa)) return '#2e4a6a'
-    if (cntFilled[fifa])    return '#22c55e'
-    if (fifa === cntSelected) return '#f59e0b'
+    if (cntFilled[fifa])    return OK_STROKE
+    if (fifa === cntSelected) return SEL_STROKE
     return '#5b8fd4'
   }
   function cntGeoStrokeW(id: string | number) {
@@ -1317,16 +1226,16 @@ export default function AroundTheWorld() {
     if (n === '826') {
       const ukInGame = ['ENG','SCO','WAL','NIR'].filter(c => mineAllCountries.includes(c))
       if (!ukInGame.length) return '#1a2d45'
-      if (ukInGame.some(c => minePicked[c]))          return 'rgba(34,197,94,0.32)'
-      if (ukInGame.some(c => mineWrong.includes(c)))  return 'rgba(239,68,68,0.30)'
-      if (ukInGame.some(c => c === minePending))      return 'rgba(245,158,11,0.30)'
+      if (ukInGame.some(c => minePicked[c]))          return OK_FILL
+      if (ukInGame.some(c => mineWrong.includes(c)))  return BAD_FILL
+      if (ukInGame.some(c => c === minePending))      return SEL_FILL
       return 'rgba(59,130,246,0.18)'
     }
     const fifa = ISO_TO_FIFA[n] ?? null
     if (!fifa || !mineAllCountries.includes(fifa)) return '#1a2d45'
-    if (minePicked[fifa])          return 'rgba(34,197,94,0.32)'
-    if (mineWrong.includes(fifa))  return 'rgba(239,68,68,0.30)'
-    if (fifa === minePending)      return 'rgba(245,158,11,0.30)'
+    if (minePicked[fifa])          return OK_FILL
+    if (mineWrong.includes(fifa))  return BAD_FILL
+    if (fifa === minePending)      return SEL_FILL
     return 'rgba(59,130,246,0.18)'
   }
   function mineGeoStroke(id: string | number) {
@@ -1334,16 +1243,16 @@ export default function AroundTheWorld() {
     if (n === '826') {
       const ukInGame = ['ENG','SCO','WAL','NIR'].filter(c => mineAllCountries.includes(c))
       if (!ukInGame.length) return '#2e4a6a'
-      if (ukInGame.some(c => minePicked[c]))          return '#22c55e'
-      if (ukInGame.some(c => mineWrong.includes(c)))  return '#ef4444'
-      if (ukInGame.some(c => c === minePending))      return '#f59e0b'
+      if (ukInGame.some(c => minePicked[c]))          return OK_STROKE
+      if (ukInGame.some(c => mineWrong.includes(c)))  return BAD_STROKE
+      if (ukInGame.some(c => c === minePending))      return SEL_STROKE
       return '#5b8fd4'
     }
     const fifa = ISO_TO_FIFA[n] ?? null
     if (!fifa || !mineAllCountries.includes(fifa)) return '#2e4a6a'
-    if (minePicked[fifa])          return '#22c55e'
-    if (mineWrong.includes(fifa))  return '#ef4444'
-    if (fifa === minePending)      return '#f59e0b'
+    if (minePicked[fifa])          return OK_STROKE
+    if (mineWrong.includes(fifa))  return BAD_STROKE
+    if (fifa === minePending)      return SEL_STROKE
     return '#5b8fd4'
   }
   function mineGeoStrokeW(id: string | number) {
@@ -1367,14 +1276,6 @@ export default function AroundTheWorld() {
     return fifa ? 'pointer' : 'default'
   }
 
-  function scoreLabel() {
-    const d = Math.abs(pct - 100)
-    if (d === 0)  return '🎯 Bullseye!'
-    if (d <= 5)   return '🔥 Almost perfect'
-    if (d <= 15)  return '✈️ Great journey'
-    if (d <= 30)  return '🌍 Good effort'
-    return '🗺️ Keep exploring'
-  }
 
   const page = { background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit' } as const
 
@@ -1391,7 +1292,7 @@ export default function AroundTheWorld() {
     })
     const lbRow = (e: typeof leaderboard[0], i: number) => (
       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', marginBottom: 4, background: 'rgba(255,255,255,0.03)', border: '1px solid #1e2d4a', borderRadius: 6 }}>
-        <span style={{ fontSize: 12, color: '#4a5568', width: 18 }}>{i + 1}.</span>
+        <span style={{ fontSize: 12, color: 'var(--color-muted)', width: 18 }}>{i + 1}.</span>
         <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: e.won ? 'white' : '#8899bb' }}>{e.player_name}</span>
         <span style={{ fontSize: 11, color: e.won ? '#22c55e' : '#ef4444' }}>{e.won ? '✓' : '✗'}</span>
         <span style={{ fontSize: 12, fontWeight: 700, color: (() => { const d = Math.abs(e.pct - 100); return d <= 10 ? '#4ade80' : d <= 20 ? '#22c55e' : d <= 30 ? '#eab308' : d <= 40 ? '#f97316' : '#ef4444' })() }}>{Math.abs(e.pct - 100)}% away</span>
@@ -1423,7 +1324,7 @@ export default function AroundTheWorld() {
                   onClick={mineAlreadyPlayed ? viewMinefieldDailyLeaderboard : startMinefieldDailyGame}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: `2px solid ${mineAlreadyPlayed ? '#1e5c2e' : '#dc2626'}`,
+                    border: `2px solid ${mineAlreadyPlayed ? '#1e5c2e' : 'var(--color-accent-2)'}`,
                     background: mineAlreadyPlayed ? 'rgba(34,197,94,0.07)' : 'rgba(220,38,38,0.10)',
                     color: 'white', cursor: (mineDailyLoading || !players) ? 'default' : 'pointer',
                     fontSize: 12, fontWeight: 800,
@@ -1432,7 +1333,7 @@ export default function AroundTheWorld() {
                   onClick={() => { setChallengeType('minefield'); setGameMode('freeplay'); setPhase('setup') }}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: '2px solid #2a3d5e', background: 'transparent',
+                    border: '2px solid rgb(255 255 255 / .12)', background: 'transparent',
                     color: '#c0cde0', cursor: 'pointer',
                     fontSize: 12, fontWeight: 800,
                   }}>🎲 Free Play</button>
@@ -1442,10 +1343,10 @@ export default function AroundTheWorld() {
                 <div style={{ marginTop: 12 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
                   {[...mineDailyLeaderboard].sort((a, b) => { if (a.won !== b.won) return a.won ? -1 : 1; return a.lives_lost - b.lives_lost }).length === 0
-                    ? <p style={{ color: '#4a5568', fontSize: 13, margin: 0 }}>No scores yet today.</p>
+                    ? <p style={{ color: 'var(--color-muted)', fontSize: 13, margin: 0 }}>No scores yet today.</p>
                     : [...mineDailyLeaderboard].sort((a, b) => { if (a.won !== b.won) return a.won ? -1 : 1; return a.lives_lost - b.lives_lost }).map((e, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', marginBottom: 4, background: 'rgba(255,255,255,0.03)', border: '1px solid #1e2d4a', borderRadius: 6 }}>
-                        <span style={{ fontSize: 12, color: '#4a5568', width: 18 }}>{i + 1}.</span>
+                        <span style={{ fontSize: 12, color: 'var(--color-muted)', width: 18 }}>{i + 1}.</span>
                         <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: e.won ? 'white' : '#8899bb' }}>{e.player_name}</span>
                         <span style={{ fontSize: 11, color: e.won ? '#22c55e' : '#ef4444' }}>{e.won ? '✓' : '✗'}</span>
                         <span style={{ fontSize: 12, fontWeight: 700, color: e.lives_lost === 0 ? '#4ade80' : e.lives_lost <= 2 ? '#22c55e' : '#ef4444' }}>
@@ -1470,7 +1371,7 @@ export default function AroundTheWorld() {
                   onClick={cntAlreadyPlayed ? viewContinentDailyLeaderboard : startContinentDailyGame}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: `2px solid ${cntAlreadyPlayed ? '#1e5c2e' : '#dc2626'}`,
+                    border: `2px solid ${cntAlreadyPlayed ? '#1e5c2e' : 'var(--color-accent-2)'}`,
                     background: cntAlreadyPlayed ? 'rgba(34,197,94,0.07)' : 'rgba(220,38,38,0.10)',
                     color: 'white', cursor: (cntDailyLoading || !players) ? 'default' : 'pointer',
                     fontSize: 12, fontWeight: 800,
@@ -1479,7 +1380,7 @@ export default function AroundTheWorld() {
                   onClick={() => { setChallengeType('continent'); setGameMode('freeplay'); setPhase('setup') }}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: '2px solid #2a3d5e', background: 'transparent',
+                    border: '2px solid rgb(255 255 255 / .12)', background: 'transparent',
                     color: '#c0cde0', cursor: 'pointer',
                     fontSize: 12, fontWeight: 800,
                   }}>🎲 Free Play</button>
@@ -1489,7 +1390,7 @@ export default function AroundTheWorld() {
                 <div style={{ marginTop: 12 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
                   {sortedCntLb.length === 0
-                    ? <p style={{ color: '#4a5568', fontSize: 13, margin: 0 }}>No scores yet today.</p>
+                    ? <p style={{ color: 'var(--color-muted)', fontSize: 13, margin: 0 }}>No scores yet today.</p>
                     : sortedCntLb.map(lbRow)
                   }
                 </div>
@@ -1508,7 +1409,7 @@ export default function AroundTheWorld() {
                   onClick={alreadyPlayed ? viewDailyLeaderboard : startDailyGame}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: `2px solid ${alreadyPlayed ? '#1e5c2e' : '#dc2626'}`,
+                    border: `2px solid ${alreadyPlayed ? '#1e5c2e' : 'var(--color-accent-2)'}`,
                     background: alreadyPlayed ? 'rgba(34,197,94,0.07)' : 'rgba(220,38,38,0.10)',
                     color: 'white', cursor: (dailyLoading || !players) ? 'default' : 'pointer',
                     fontSize: 12, fontWeight: 800,
@@ -1517,7 +1418,7 @@ export default function AroundTheWorld() {
                   onClick={() => { setChallengeType('chain'); setGameMode('freeplay'); setPhase('setup') }}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: '2px solid #2a3d5e', background: 'transparent',
+                    border: '2px solid rgb(255 255 255 / .12)', background: 'transparent',
                     color: '#c0cde0', cursor: 'pointer',
                     fontSize: 12, fontWeight: 800,
                   }}>🎲 Free Play</button>
@@ -1527,7 +1428,7 @@ export default function AroundTheWorld() {
                 <div style={{ marginTop: 12 }}>
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
                   {sortedLb.length === 0
-                    ? <p style={{ color: '#4a5568', fontSize: 13, margin: 0 }}>No scores yet today.</p>
+                    ? <p style={{ color: 'var(--color-muted)', fontSize: 13, margin: 0 }}>No scores yet today.</p>
                     : sortedLb.map(lbRow)
                   }
                 </div>
@@ -1546,7 +1447,7 @@ export default function AroundTheWorld() {
                   onClick={rankAlreadyPlayed ? viewRankLobbyLeaderboard : startRankingDailyGame}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: `2px solid ${rankAlreadyPlayed ? '#1e5c2e' : '#dc2626'}`,
+                    border: `2px solid ${rankAlreadyPlayed ? '#1e5c2e' : 'var(--color-accent-2)'}`,
                     background: rankAlreadyPlayed ? 'rgba(34,197,94,0.07)' : 'rgba(220,38,38,0.10)',
                     color: 'white', cursor: (rankDailyLoading || !players) ? 'default' : 'pointer',
                     fontSize: 12, fontWeight: 800,
@@ -1555,7 +1456,7 @@ export default function AroundTheWorld() {
                   onClick={() => { setChallengeType('ranking'); setGameMode('freeplay'); setPhase('setup') }}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: '2px solid #2a3d5e', background: 'transparent',
+                    border: '2px solid rgb(255 255 255 / .12)', background: 'transparent',
                     color: '#c0cde0', cursor: 'pointer',
                     fontSize: 12, fontWeight: 800,
                   }}>🎲 Free Play</button>
@@ -1566,7 +1467,7 @@ export default function AroundTheWorld() {
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
                   {rankDailyLb.sort((a,b)=>b.score-a.score).map((e,i)=>(
                     <div key={i} style={{display:'flex',gap:8,padding:'6px 10px',marginBottom:4,background:'rgba(255,255,255,0.03)',border:'1px solid #1e2d4a',borderRadius:6}}>
-                      <span style={{fontSize:12,color:'#4a5568',width:18}}>{i+1}.</span>
+                      <span style={{fontSize:12,color:'var(--color-muted)',width:18}}>{i+1}.</span>
                       <span style={{flex:1,fontSize:13,fontWeight:700,color:'white'}}>{e.player_name}</span>
                       <span style={{fontSize:12,fontWeight:700,color:'#f59e0b'}}>{e.score}/{e.max_score}</span>
                     </div>
@@ -1587,7 +1488,7 @@ export default function AroundTheWorld() {
                   onClick={hlAlreadyPlayed ? viewHlLobbyLeaderboard : startHlDailyGame}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: `2px solid ${hlAlreadyPlayed ? '#1e5c2e' : '#dc2626'}`,
+                    border: `2px solid ${hlAlreadyPlayed ? '#1e5c2e' : 'var(--color-accent-2)'}`,
                     background: hlAlreadyPlayed ? 'rgba(34,197,94,0.07)' : 'rgba(220,38,38,0.10)',
                     color: 'white', cursor: (hlDailyLoading || !players) ? 'default' : 'pointer',
                     fontSize: 12, fontWeight: 800,
@@ -1596,7 +1497,7 @@ export default function AroundTheWorld() {
                   onClick={() => { setChallengeType('higherLower'); setGameMode('freeplay'); setPhase('setup') }}
                   style={{
                     flex: 1, padding: '9px 8px', borderRadius: 8,
-                    border: '2px solid #2a3d5e', background: 'transparent',
+                    border: '2px solid rgb(255 255 255 / .12)', background: 'transparent',
                     color: '#c0cde0', cursor: 'pointer',
                     fontSize: 12, fontWeight: 800,
                   }}>🎲 Free Play</button>
@@ -1607,7 +1508,7 @@ export default function AroundTheWorld() {
                   <div style={{ fontSize: 12, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>Today&apos;s Leaderboard</div>
                   {hlDailyLb.sort((a,b)=>b.streak-a.streak).map((e,i)=>(
                     <div key={i} style={{display:'flex',gap:8,padding:'6px 10px',marginBottom:4,background:'rgba(255,255,255,0.03)',border:'1px solid #1e2d4a',borderRadius:6}}>
-                      <span style={{fontSize:12,color:'#4a5568',width:18}}>{i+1}.</span>
+                      <span style={{fontSize:12,color:'var(--color-muted)',width:18}}>{i+1}.</span>
                       <span style={{flex:1,fontSize:13,fontWeight:700,color:'white'}}>{e.player_name}</span>
                       <span style={{fontSize:12,fontWeight:700,color:'#22c55e'}}>🔥 {e.streak}</span>
                     </div>
@@ -1639,7 +1540,7 @@ export default function AroundTheWorld() {
                 <p style={{ color: '#8899bb', marginBottom: 8, lineHeight: 1.6 }}>
                   A continent, stat, and threshold are revealed. Find every country on the map where a player has hit that stat. 3 wrong picks and the game is over.
                 </p>
-                <p style={{ color: '#4a5568', fontSize: 12, marginBottom: 28 }}>
+                <p style={{ color: 'var(--color-muted)', fontSize: 12, marginBottom: 28 }}>
                   Easy: country name shown on hover · Hard: no name — click blind
                 </p>
               </>
@@ -1648,7 +1549,7 @@ export default function AroundTheWorld() {
                 <p style={{ color: '#8899bb', marginBottom: 8, lineHeight: 1.6 }}>
                   A continent, stat, and target are chosen at random. Click any countries from that continent, name a PL player from each, and fill the required number to win.
                 </p>
-                <p style={{ color: '#4a5568', fontSize: 12, marginBottom: 28 }}>
+                <p style={{ color: 'var(--color-muted)', fontSize: 12, marginBottom: 28 }}>
                   Wrong nationality = game over · Player must have at least 1 for the stat
                 </p>
               </>
@@ -1657,7 +1558,7 @@ export default function AroundTheWorld() {
                 <p style={{ color: '#8899bb', marginBottom: 8, lineHeight: 1.6 }}>
                   A continent and stat are chosen at random. Rank the top countries by their total PL stat — click them in order from highest to lowest. 10 points for correct position, 5 for correct country.
                 </p>
-                <p style={{ color: '#4a5568', fontSize: 12, marginBottom: 28 }}>
+                <p style={{ color: 'var(--color-muted)', fontSize: 12, marginBottom: 28 }}>
                   Easy: Country names shown on map · Hard: No country names — geography knowledge required
                 </p>
               </>
@@ -1666,7 +1567,7 @@ export default function AroundTheWorld() {
                 <p style={{ color: '#8899bb', marginBottom: 8, lineHeight: 1.6 }}>
                   A stat and continent are chosen. You&apos;ll see one country&apos;s total — guess whether the next country&apos;s total is Higher or Lower. How long can you streak?
                 </p>
-                <p style={{ color: '#4a5568', fontSize: 12, marginBottom: 28 }}>
+                <p style={{ color: 'var(--color-muted)', fontSize: 12, marginBottom: 28 }}>
                   Easy: Country names shown on map · Hard: No country names — geography knowledge required
                 </p>
               </>
@@ -1675,7 +1576,7 @@ export default function AroundTheWorld() {
                 <p style={{ color: '#8899bb', marginBottom: 8, lineHeight: 1.6 }}>
                   A chain of neighbouring countries is revealed on the map. Name a PL player from each one to advance. Hit the target score to win.
                 </p>
-                <p style={{ color: '#4a5568', fontSize: 12, marginBottom: 28 }}>
+                <p style={{ color: 'var(--color-muted)', fontSize: 12, marginBottom: 28 }}>
                   Wrong nationality = game over · 0 is valid if a player has 0 of that stat
                 </p>
               </>
@@ -1691,19 +1592,19 @@ export default function AroundTheWorld() {
               ]).map(({ m, label, sub }) => (
                 <button key={m} onClick={() => setMode(m)} style={{
                   padding: '10px 22px', borderRadius: 8, width: 320,
-                  border: `2px solid ${mode === m ? '#dc2626' : '#2a3d5e'}`,
-                  background: mode === m ? 'rgba(220,38,38,0.12)' : 'transparent',
+                  border: `2px solid ${mode === m ? 'var(--color-accent-2)' : 'rgb(255 255 255 / .12)'}`,
+                  background: mode === m ? 'oklch(88% .195 115 / .08)' : 'transparent',
                   color: mode === m ? 'white' : '#6b7fa3',
                   fontWeight: 700, cursor: 'pointer', fontSize: 13,
                   display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2,
                 }}>
                   <span>{label}</span>
-                  <span style={{ fontSize: 11, fontWeight: 400, color: mode === m ? '#8899bb' : '#4a5568' }}>{sub}</span>
+                  <span style={{ fontSize: 11, fontWeight: 400, color: mode === m ? '#8899bb' : 'var(--color-muted)' }}>{sub}</span>
                 </button>
               ))}
             </div>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'center' }}>
-              <button onClick={() => setGameMode('lobby')} style={{ padding: '14px 20px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>← Lobby</button>
+              <button onClick={() => setGameMode('lobby')} style={{ padding: '14px 20px', background: 'transparent', color: '#8899bb', border: '1px solid var(--color-rule)', borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>← Lobby</button>
               <button
                 onClick={
                   challengeType === 'continent' ? startContinent :
@@ -1714,8 +1615,8 @@ export default function AroundTheWorld() {
                 }
                 disabled={!players}
                 style={{
-                  padding: '14px 44px', background: players ? '#dc2626' : '#2a3d5e',
-                  color: 'white', border: 'none', borderRadius: 10,
+                  padding: '14px 44px', background: players ? 'var(--color-accent-2)' : 'rgb(255 255 255 / .08)',
+                  color: players ? 'var(--color-accent-ink)' : 'rgb(255 255 255 / .35)', border: 'none', borderRadius: 999,
                   fontSize: 16, fontWeight: 800, cursor: players ? 'pointer' : 'default',
                 }}>
                 {loadErr ? 'Failed to load — refresh' : !players ? 'Loading data…' : 'Start Game'}
@@ -1727,242 +1628,198 @@ export default function AroundTheWorld() {
     )
   }
 
-  // ── MINEFIELD WON ─────────────────────────────────────────────────
-  if (phase === 'won' && challengeType === 'minefield') {
-    const rating = mineLivesLost === 0 ? { emoji: '💎', label: 'Perfect — no mistakes!' }
-      : mineLivesLost === 1 ? { emoji: '⭐', label: 'Great — 1 mistake' }
-      : { emoji: '👍', label: 'Good — 2 mistakes' }
-    return (
-      <div style={page}>
-        <NavBar />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 56px)', padding: 24 }}>
-          <div style={{ ...WRAP, textAlign: 'center' as const, maxWidth: 560 }}>
-            <div style={{ fontSize: 48, marginBottom: 8 }}>{rating.emoji}</div>
-            <h2 style={{ fontSize: 24, fontWeight: 900, color: 'white', margin: '0 0 4px' }}>{rating.label}</h2>
-            <p style={{ color: '#8899bb', marginBottom: 24 }}>
-              Found all <strong style={{ color: 'white' }}>{mineTargets.size}</strong> countries in {CONTINENT_NAMES[mineContinent]} {mineCategory ? mineSummaryText(mineCategory) : ''}
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 28 }}>
-              {Object.entries(minePicked).map(([code, { player, val, count }], i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)', borderRadius: 8, padding: '8px 14px' }}>
-                  {flagImg(code, 18)}
-                  <span style={{ fontSize: 11, color: '#8899bb', width: 80, textAlign: 'left' as const }}>{COUNTRY_NAMES[code] ?? code}</span>
-                  <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'white', textAlign: 'left' as const }}>{player}{val !== null ? ` (${val})` : ''}</span>
-                  {count > 1 && <span style={{ fontSize: 11, color: '#4a5568' }}>+{count - 1} more</span>}
-                </div>
-              ))}
-            </div>
-            {gameMode === 'daily' ? (
-              <MineDailyEndPanel
-                won={true} livesLost={mineLivesLost}
-                playerName={mineDailyPlayerName} setPlayerName={setMineDailyPlayerName}
-                scoreSubmitted={mineDailyScoreSubmitted}
-                onSubmit={() => submitMinefieldDailyScore(true, mineLivesLost)}
-                leaderboard={mineDailyLeaderboard}
-                onPlayMore={() => { setGameMode('lobby'); setPhase('setup') }}
-              />
-            ) : (
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <button onClick={startMinefield} style={{ padding: '12px 32px', background: '#dc2626', color: 'white', border: 'none', borderRadius: 8, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>Play Again</button>
-                <button onClick={() => setPhase('setup')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Change Mode</button>
-                <button onClick={() => setGameMode('lobby')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Lobby</button>
-              </div>
-            )}
-          </div>
+  // ── Shared end-screen and play helpers (ui-reviewer 017) ─────────
+  const toLobby  = () => { setGameMode('lobby'); setPhase('setup') }
+  const isDaily  = gameMode === 'daily'
+  const playTag  = isDaily ? 'Daily' : 'Free play'
+  const zoomIn   = () => setZoom(z => Math.min(z * 1.4, 8))
+  const zoomOut  = () => setZoom(z => Math.max(z / 1.4, 0.2))
+  const flagRow  = (code: string) => flagImg(code, 20)
+  const cname    = (code: string) => COUNTRY_NAMES[code] ?? code
+  const statLow  = STAT_LABELS[stat].toLowerCase()
+  const chainLbRows: AtwLbRow[] = [...leaderboard]
+    .sort((a, b) => (a.won !== b.won ? (a.won ? -1 : 1) : Math.abs(a.pct - 100) - Math.abs(b.pct - 100)))
+    .map(e => ({ name: e.player_name, value: `${e.won ? '' : 'Out · '}${Math.abs(e.pct - 100)}% off` }))
+  const cntLbRows: AtwLbRow[] = [...cntDailyLeaderboard]
+    .sort((a, b) => (a.won !== b.won ? (a.won ? -1 : 1) : Math.abs(a.pct - 100) - Math.abs(b.pct - 100)))
+    .map(e => ({ name: e.player_name, value: `${e.won ? '' : 'Out · '}${Math.abs(e.pct - 100)}% off` }))
+  const mineLbRows: AtwLbRow[] = [...mineDailyLeaderboard]
+    .sort((a, b) => (a.won !== b.won ? (a.won ? -1 : 1) : a.lives_lost - b.lives_lost))
+    .map(e => ({ name: e.player_name, value: !e.won ? 'Out' : e.lives_lost === 0 ? 'Perfect' : `${e.lives_lost} mistake${e.lives_lost !== 1 ? 's' : ''}` }))
+
+  const sugBox = (items: string[], onPick: (n: string) => void) => items.length > 0 && (
+    <div style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, background: 'var(--color-paper-3)', border: '1px solid var(--color-rule)', borderRadius: 12, marginBottom: 6, zIndex: 50, overflow: 'hidden', boxShadow: '0 24px 50px -16px rgb(0 0 0 / .6)' }}>
+      {items.map((name, i) => (
+        <div key={name} className="atw-sug" onMouseDown={() => onPick(name)}
+          style={{ minHeight: 44, display: 'flex', alignItems: 'center', padding: '0 14px', cursor: 'pointer', fontSize: 15, fontWeight: 600,
+            color: i === suggActive ? 'var(--color-ink)' : 'var(--color-ink-2)', background: i === suggActive ? 'rgb(255 255 255 / .06)' : 'transparent',
+            borderLeft: `2px solid ${i === suggActive ? `oklch(70% .14 ${ATW_HUE})` : 'transparent'}`,
+            borderTop: i > 0 ? '1px solid var(--color-rule)' : 'none' }}>
+          {name}
+        </div>
+      ))}
+    </div>
+  )
+  const inputStyle = (enabled = true): React.CSSProperties => ({
+    width: '100%', boxSizing: 'border-box', height: 48, borderRadius: 12, padding: '0 16px',
+    background: 'var(--color-paper-3)', border: '1px solid rgb(255 255 255 / .12)',
+    color: enabled ? 'var(--color-ink)' : 'var(--color-muted)', fontSize: 16, outline: 'none', fontFamily: 'inherit',
+    cursor: enabled ? 'text' : 'default', opacity: enabled ? 1 : 0.6,
+  })
+  const promptLine: React.CSSProperties = { fontSize: 14, fontWeight: 600, color: 'var(--color-ink-2)', marginBottom: 8 }
+  const chip = (key: string, code: string, text: string, tone: 'ok' | 'bad') => (
+    <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+      background: 'var(--color-paper-2)', color: 'var(--color-ink-2)', border: `1px solid ${tone === 'ok' ? 'oklch(76% .13 150 / .35)' : 'oklch(72% .15 27 / .35)'}` }}>
+      {flagImg(code, 14)}<span>{text}</span>
+    </div>
+  )
+  const confirmBox = (code: string, label: string, question: string, onCancel: () => void, onConfirm: () => void) => (
+    <div style={{ background: 'var(--color-paper-2)', border: '1px solid oklch(88% .195 115 / .35)', borderRadius: 16, padding: 14, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 160px', minWidth: 0 }}>
+        {flagImg(code, 24)}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--color-ink)' }}>{label}</div>
+          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--color-muted)' }}>{question}</div>
         </div>
       </div>
-    )
-  }
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button onClick={onCancel} style={atwSecondary}>Cancel</button>
+        <button onClick={onConfirm} style={atwPrimary()} data-testid="atw-confirm">Confirm</button>
+      </div>
+    </div>
+  )
+  const mapGeos = (render: (geo: any) => React.ReactNode) => (
+    <Geographies geography={GEO_URL}>
+      {({ geographies }: { geographies: any[] }) => geographies.filter((geo: any) => !SKIP_GEOS.has(Number(geo.id))).map(render)}
+    </Geographies>
+  )
 
-  // ── MINEFIELD FAILED ──────────────────────────────────────────────
-  if (phase === 'failed' && challengeType === 'minefield') {
+  // ── MINEFIELD END ─────────────────────────────────────────────────
+  if ((phase === 'won' || phase === 'failed') && challengeType === 'minefield') {
+    const won       = phase === 'won'
+    const found     = Object.keys(minePicked).length
+    const total     = mineTargets.size
     const remaining = [...mineTargets].filter(c => !minePicked[c] && !mineWrong.includes(c))
+    const lostLives = won ? mineLivesLost : 3
+    const strip     = '🟩'.repeat(found) + '🟥'.repeat(mineWrong.length) + '⬛'.repeat(Math.max(0, total - found))
+    const where     = `${CONTINENT_NAMES[mineContinent]} ${mineCategory ? mineSummaryText(mineCategory) : ''}`.trim()
+    const bestFor = (c: string) => {
+      const cat = mineCategory
+      const ps  = (playersByNat[c] ?? []).filter(p => cat ? mineCategoryMatches(p, cat) : false)
+      if (!ps.length) return null
+      const best = ps.reduce((a, b) => {
+        if (cat?.kind === 'scoredFor') return (b.teamGoals[cat.team] ?? 0) > (a.teamGoals[cat.team] ?? 0) ? b : a
+        if (cat?.kind === 'statThreshold') return statVal(b, cat.stat) > statVal(a, cat.stat) ? b : a
+        return a
+      })
+      const v = cat?.kind === 'statThreshold' ? statVal(best, cat.stat) : cat?.kind === 'scoredFor' ? (best.teamGoals[cat.team] ?? 0) : null
+      return `${best.name}${v !== null ? ` (${v})` : ''}`
+    }
+    const wrongBest = (c: string) => {
+      const ps = playersByNat[c] ?? []
+      if (mineCategory?.kind !== 'statThreshold' || !ps.length) return 'No match'
+      const best = ps.reduce((a, b) => statVal(b, mineCategory.stat) > statVal(a, mineCategory.stat) ? b : a)
+      return `Best: ${best.name} (${statVal(best, mineCategory.stat)})`
+    }
     return (
-      <div style={page}>
+      <div style={atwPage}>
         <NavBar />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 56px)', padding: 24 }}>
-          <div style={{ ...WRAP, textAlign: 'center' as const, maxWidth: 520 }}>
-            <div style={{ fontSize: 48, marginBottom: 8 }}>💣</div>
-            <h2 style={{ fontSize: 22, fontWeight: 900, color: 'white', margin: '0 0 8px' }}>Game Over</h2>
-            <p style={{ color: '#ef4444', marginBottom: 16, fontSize: 14 }}>3 wrong picks — you hit a mine</p>
-            <p style={{ color: '#8899bb', fontSize: 13, marginBottom: 20 }}>
-              Found <strong style={{ color: 'white' }}>{Object.keys(minePicked).length}</strong> of <strong style={{ color: 'white' }}>{mineTargets.size}</strong> countries in {CONTINENT_NAMES[mineContinent]} {mineCategory ? mineSummaryText(mineCategory) : ''}
-            </p>
-            {mineWrong.length > 0 && (
-              <div style={{ marginBottom: 16, textAlign: 'left' as const }}>
-                <div style={{ fontSize: 11, color: '#4a5568', marginBottom: 6 }}>Wrong picks:</div>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' as const }}>
-                  {mineWrong.map((c, i) => {
-                    const ps = playersByNat[c] ?? []
-                    const best = mineCategory?.kind === 'statThreshold' && ps.length
-                      ? ps.reduce((a, b) => statVal(b, mineCategory.stat) > statVal(a, mineCategory.stat) ? b : a)
-                      : null
-                    return (
-                      <div key={i} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 6, padding: '4px 10px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        {flagImg(c, 14)}
-                        <span style={{ color: '#ef4444', fontWeight: 700 }}>{COUNTRY_NAMES[c] ?? c}</span>
-                        {best && mineCategory?.kind === 'statThreshold' && <span style={{ color: '#4a5568' }}>· best: {best.name} ({statVal(best, mineCategory.stat)})</span>}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            {remaining.length > 0 && (
-              <div style={{ marginBottom: 24, textAlign: 'left' as const }}>
-                <div style={{ fontSize: 11, color: '#4a5568', marginBottom: 6 }}>Countries you missed:</div>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' as const }}>
-                  {remaining.map((c, i) => {
-                    const cat = mineCategory
-                    const ps  = (playersByNat[c] ?? []).filter(p => cat ? mineCategoryMatches(p, cat) : false)
-                    const best = ps.length ? ps.reduce((a, b) => {
-                      if (cat?.kind === 'scoredFor') return (b.teamGoals[cat.team] ?? 0) > (a.teamGoals[cat.team] ?? 0) ? b : a
-                      if (cat?.kind === 'statThreshold') return statVal(b, cat.stat) > statVal(a, cat.stat) ? b : a
-                      return a
-                    }) : null
-                    const bestVal = best && cat?.kind === 'statThreshold' ? statVal(best, cat.stat)
-                      : best && cat?.kind === 'scoredFor' ? (best.teamGoals[cat.team] ?? 0) : null
-                    return (
-                      <div key={i} style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: 6, padding: '4px 10px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        {flagImg(c, 14)}
-                        <span style={{ color: '#5b8fd4', fontWeight: 700 }}>{COUNTRY_NAMES[c] ?? c}</span>
-                        {best && <span style={{ color: '#4a5568' }}>· {best.name}{bestVal !== null ? ` (${bestVal})` : ''}</span>}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            {gameMode === 'daily' ? (
-              <MineDailyEndPanel
-                won={false} livesLost={3}
-                playerName={mineDailyPlayerName} setPlayerName={setMineDailyPlayerName}
-                scoreSubmitted={mineDailyScoreSubmitted}
-                onSubmit={() => submitMinefieldDailyScore(false, 3)}
-                leaderboard={mineDailyLeaderboard}
-                onPlayMore={() => { setGameMode('lobby'); setPhase('setup') }}
-              />
-            ) : (
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <button onClick={startMinefield} style={{ padding: '12px 32px', background: '#dc2626', color: 'white', border: 'none', borderRadius: 8, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>Play Again</button>
-                <button onClick={() => setGameMode('lobby')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Lobby</button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // ── WON ────────────────────────────────────────────────────────────
-  if (phase === 'won') {
-    const isChain  = challengeType === 'chain'
-    const total    = isChain ? runningTotal : cntRunning
-    const pctFinal = isChain ? pct : cntPct
-    const pctColor = (d: number) => d <= 10 ? '#4ade80' : d <= 20 ? '#22c55e' : d <= 30 ? '#eab308' : d <= 40 ? '#f97316' : '#ef4444'
-    const cntEntries = Object.entries(cntFilled).map(([code, e]) => ({ code, ...e }))
-    return (
-      <div style={page}>
-        <NavBar />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 56px)', padding: 24 }}>
-          <div style={{ ...WRAP, textAlign: 'center' as const, maxWidth: 560 }}>
-            <div style={{ fontSize: 48, marginBottom: 8 }}>{scoreLabel().split(' ')[0]}</div>
-            <h2 style={{ fontSize: 24, fontWeight: 900, color: 'white', margin: '0 0 4px' }}>{scoreLabel().slice(2)}</h2>
-            <p style={{ color: '#8899bb', marginBottom: 24 }}>
-              Total: <strong style={{ color: 'white' }}>{total}</strong> {STAT_LABELS[stat].toLowerCase()}&nbsp;·&nbsp;
-              Target: <strong style={{ color: '#f59e0b' }}>{target}</strong>&nbsp;·&nbsp;
-              <span style={{ color: pctColor(Math.abs(pctFinal - 100)) }}>{Math.abs(pctFinal - 100)}% away</span>
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 28 }}>
-              {(isChain ? completed : cntEntries).map((c, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)', borderRadius: 8, padding: '8px 14px' }}>
-                  {flagImg(c.code, 18)}
-                  <span style={{ fontSize: 11, color: '#8899bb', width: 80, textAlign: 'left' as const }}>{COUNTRY_NAMES[c.code] ?? c.code}</span>
-                  <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'white', textAlign: 'left' as const }}>{c.player}</span>
-                  <span style={{ fontSize: 14, fontWeight: 800, color: '#22c55e' }}>{c.val}</span>
-                </div>
+        <AtwResult
+          eyebrow={`Minefield · ${playTag}`}
+          score={`${found}/${total}`}
+          full={won}
+          sub={won
+            ? <>Found every country in {where}. {lostLives === 0 ? 'No mistakes.' : `${lostLives} mistake${lostLives !== 1 ? 's' : ''}.`}</>
+            : <>Three wrong picks. You found {found} of {total} countries in {where}.</>}
+          shareTitle={`Around the World · Minefield${isDaily ? ' · Daily' : ''}`}
+          strip={strip}
+          stripLabel={`${found}/${total}`}
+          card={
+            <AtwCard title="Your picks">
+              {Object.entries(minePicked).map(([code, { player, val, count }]) => (
+                <AtwRow key={`ok-${code}`} tone="ok" flag={flagRow(code)} name={cname(code)}
+                  detail={`${player}${count > 1 ? ` +${count - 1} more` : ''}`} value={val !== null ? val : undefined} />
               ))}
-            </div>
-            {gameMode === 'daily' ? (
-              <DailyEndPanel
-                phase="won" pct={pctFinal} runningTotal={total} target={target} mode={mode}
-                playerName={isChain ? playerName : cntDailyPlayerName}
-                setPlayerName={isChain ? setPlayerName : setCntDailyPlayerName}
-                scoreSubmitted={isChain ? scoreSubmitted : cntDailyScoreSubmitted}
-                onSubmit={isChain
-                  ? () => submitDailyScore(true, total, target, pctFinal, mode)
-                  : () => submitContinentDailyScore(true, total, target, pctFinal)
-                }
-                leaderboard={isChain ? leaderboard : cntDailyLeaderboard}
-                onPlayMore={() => { setGameMode('lobby'); setPhase('setup') }}
-              />
-            ) : (
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <button onClick={isChain ? startGame : startContinent} style={{ padding: '12px 32px', background: '#dc2626', color: 'white', border: 'none', borderRadius: 8, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>Play Again</button>
-                <button onClick={() => setPhase('setup')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Change Mode</button>
-                <button onClick={() => setGameMode('lobby')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Lobby</button>
-              </div>
-            )}
-          </div>
-        </div>
+              {mineWrong.map(code => (
+                <AtwRow key={`bad-${code}`} tone="bad" flag={flagRow(code)} name={cname(code)} detail={wrongBest(code)} />
+              ))}
+              {remaining.map(code => (
+                <AtwRow key={`miss-${code}`} tone="muted" flag={flagRow(code)} name={cname(code)} detail={bestFor(code) ?? undefined} />
+              ))}
+            </AtwCard>
+          }
+          onPlayAgain={isDaily ? undefined : startMinefield}
+          onChangeMode={toLobby}
+          changeLabel={isDaily ? 'More modes' : 'Change mode'}
+          daily={isDaily ? (
+            <AtwDailyBoard name={mineDailyPlayerName} setName={setMineDailyPlayerName} submitted={mineDailyScoreSubmitted}
+              onSubmit={() => submitMinefieldDailyScore(won, lostLives)} rows={mineLbRows} />
+          ) : undefined}
+        />
       </div>
     )
   }
 
-  // ── FAILED ─────────────────────────────────────────────────────────
-  if (phase === 'failed') {
+  // ── CHAIN / CONTINENT END ─────────────────────────────────────────
+  if (phase === 'won' || phase === 'failed') {
+    const won        = phase === 'won'
     const isChain    = challengeType === 'chain'
+    const total      = isChain ? runningTotal : cntRunning
+    const pctFinal   = isChain ? pct : cntPct
+    const off        = Math.abs(pctFinal - 100)
     const reason     = isChain ? failReason : cntFail
     const cntEntries = Object.entries(cntFilled).map(([code, e]) => ({ code, ...e }))
-    const progress   = isChain ? completed : cntEntries
+    let strip = ''
+    let score = ''
+    let stripLabel = ''
+    let rows: React.ReactNode = null
+    if (isChain && route) {
+      const n = route.countries.length
+      strip = route.countries.map((_, i) => i < completed.length ? '🟩' : (i === completed.length && !won) ? '🟥' : '⬛').join('')
+      score = `${completed.length}/${n}`
+      stripLabel = `${completed.length}/${n}`
+      rows = route.countries.map((code, i) => {
+        const done = completed[i]
+        if (done) return <AtwRow key={code + i} tone="ok" flag={flagRow(code)} name={cname(code)} detail={done.player} value={done.val} />
+        if (i === completed.length && !won) return <AtwRow key={code + i} tone="bad" flag={flagRow(code)} name={cname(code)} detail="Missed here" />
+        return <AtwRow key={code + i} tone="muted" flag={flagRow(code)} name={cname(code)} detail="Not reached" />
+      })
+    } else {
+      strip = Array.from({ length: cntNeeded }, (_, i) => i < cntEntries.length ? '🟩' : (i === cntEntries.length && !won) ? '🟥' : '⬛').join('')
+      score = `${cntRunning}/${target}`
+      stripLabel = `${cntEntries.length}/${cntNeeded} · ${cntRunning}/${target}`
+      rows = cntEntries.map(c => <AtwRow key={c.code} tone="ok" flag={flagRow(c.code)} name={cname(c.code)} detail={c.player} value={c.val} />)
+    }
+    const modeName = isChain ? 'Complete the Chain' : 'Continent Challenge'
     return (
-      <div style={page}>
+      <div style={atwPage}>
         <NavBar />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 56px)', padding: 24 }}>
-          <div style={{ ...WRAP, textAlign: 'center' as const, maxWidth: 520 }}>
-            <div style={{ fontSize: 48, marginBottom: 8 }}>❌</div>
-            <h2 style={{ fontSize: 22, fontWeight: 900, color: 'white', margin: '0 0 8px' }}>Game Over</h2>
-            <p style={{ color: '#ef4444', marginBottom: 24, fontSize: 14 }}>{reason}</p>
-            {progress.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 24, textAlign: 'left' as const }}>
-                <div style={{ fontSize: 11, color: '#4a5568', marginBottom: 4 }}>Progress before fail:</div>
-                {progress.map((c, i) => (
-                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 6, padding: '6px 12px' }}>
-                    {flagImg(c.code, 16)}
-                    <span style={{ fontSize: 11, color: '#8899bb', width: 72 }}>{COUNTRY_NAMES[c.code] ?? c.code}</span>
-                    <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: 'white' }}>{c.player}</span>
-                    <span style={{ fontSize: 13, fontWeight: 800, color: '#22c55e' }}>{c.val}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            {isChain && route && (
-              <p style={{ color: '#4a5568', fontSize: 12, marginBottom: 24 }}>
-                Full route: {route.countries.map(c => COUNTRY_NAMES[c] ?? c).join(' → ')}
-              </p>
-            )}
-            {gameMode === 'daily' ? (
-              <DailyEndPanel
-                phase="failed" pct={isChain ? pct : cntPct} runningTotal={isChain ? runningTotal : cntRunning} target={target} mode={mode}
-                playerName={isChain ? playerName : cntDailyPlayerName}
-                setPlayerName={isChain ? setPlayerName : setCntDailyPlayerName}
-                scoreSubmitted={isChain ? scoreSubmitted : cntDailyScoreSubmitted}
-                onSubmit={isChain
-                  ? () => submitDailyScore(false, runningTotal, target, pct, mode)
-                  : () => submitContinentDailyScore(false, cntRunning, target, cntPct)
-                }
-                leaderboard={isChain ? leaderboard : cntDailyLeaderboard}
-                onPlayMore={() => { setGameMode('lobby'); setPhase('setup') }}
-              />
-            ) : (
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-                <button onClick={isChain ? startGame : startContinent} style={{ padding: '12px 32px', background: '#dc2626', color: 'white', border: 'none', borderRadius: 8, fontWeight: 800, fontSize: 14, cursor: 'pointer' }}>Try Again</button>
-                <button onClick={() => setPhase('setup')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Change Mode</button>
-                <button onClick={() => setGameMode('lobby')} style={{ padding: '12px 32px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Lobby</button>
-              </div>
-            )}
-          </div>
-        </div>
+        <AtwResult
+          eyebrow={`${modeName} · ${playTag}`}
+          score={score}
+          full={won}
+          sub={won
+            ? <>{total} {statLow} against a target of {target}. {off === 0 ? 'Bang on.' : `${off}% off.`}</>
+            : <>{reason || 'Out.'}</>}
+          shareTitle={`Around the World · ${modeName}${isDaily ? ' · Daily' : ''}`}
+          strip={strip}
+          stripLabel={stripLabel}
+          card={rows && (Array.isArray(rows) ? rows.length > 0 : true) ? <AtwCard title={isChain ? 'Your route' : 'Your picks'}>{rows}</AtwCard> : undefined}
+          onPlayAgain={isDaily ? undefined : (isChain ? startGame : startContinent)}
+          onChangeMode={toLobby}
+          changeLabel={isDaily ? 'More modes' : 'Change mode'}
+          daily={isDaily ? (
+            <AtwDailyBoard
+              name={isChain ? playerName : cntDailyPlayerName}
+              setName={isChain ? setPlayerName : setCntDailyPlayerName}
+              submitted={isChain ? scoreSubmitted : cntDailyScoreSubmitted}
+              onSubmit={isChain
+                ? () => submitDailyScore(won, total, target, pctFinal, mode)
+                : () => submitContinentDailyScore(won, total, target, pctFinal)}
+              rows={isChain ? chainLbRows : cntLbRows}
+            />
+          ) : undefined}
+        />
       </div>
     )
   }
@@ -1972,137 +1829,56 @@ export default function AroundTheWorld() {
     const foundCount   = Object.keys(minePicked).length
     const totalTargets = mineTargets.size
     const showMineName = mode === 'easy'
-    const hearts       = [0, 1, 2].map(i => i < (3 - mineLivesLost) ? '#ef4444' : '#374151')
 
     return (
-      <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
-        <style>{`
-        `}</style>
+      <div style={atwPage}>
         <NavBar />
-        <div style={WRAP}>
-
-          {/* ── Top actions ── */}
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 0 4px' }}>
-            {gameMode !== 'daily' && <button onClick={() => setPhase('setup')} style={{ padding: '5px 14px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Change Mode</button>}
-            <button onClick={startMinefield} style={{ padding: '5px 14px', background: 'transparent', color: '#dc2626', border: '1px solid #7f1d1d', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Restart</button>
-          </div>
-
-          {/* ── Challenge summary ── */}
-          <div style={{ padding: '14px 0 10px' }}>
-            <div style={{ fontSize: 20, fontWeight: 900, color: 'white', lineHeight: 1.3 }}>
-              Find all <span style={{ color: '#f59e0b' }}>{totalTargets}</span> <span style={{ color: '#3b82f6' }}>{CONTINENT_NAMES[mineContinent]}</span> countries {mineCategory ? mineSummaryText(mineCategory) : ''}
-            </div>
-          </div>
-
-          {/* ── Banner ── */}
-          <div style={{ padding: '4px 0 10px', borderBottom: '1px solid #1e2d4a' }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
-              <div style={{ flex: 1, background: 'rgba(255,255,255,0.04)', border: '1px solid #1e2d4a', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Found</div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: '#8899bb', lineHeight: 1 }}>{foundCount}<span style={{ fontSize: 13, fontWeight: 500, color: '#4a5568' }}>/{totalTargets}</span></div>
-              </div>
-              <div style={{ flex: 2, background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.22)', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#6d5ca0', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Category</div>
-                <div style={{ fontSize: 13, fontWeight: 900, color: 'white', lineHeight: 1.2 }}>{mineCategory ? mineCategoryBannerLabel(mineCategory) : ''}</div>
-              </div>
-              <div style={{ flex: 1, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.22)', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#7f1d1d', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Lives</div>
-                <div style={{ fontSize: 18, lineHeight: 1 }}>
-                  {hearts.map((c, i) => <span key={i} style={{ color: c, marginRight: 2 }}>♥</span>)}
+        <AtwPlayLayout
+          hud={
+            <AtwHud
+              onModes={toLobby}
+              onRestart={isDaily ? undefined : startMinefield}
+              objective={<>Find all {totalTargets} {CONTINENT_NAMES[mineContinent]} countries {mineCategory ? mineSummaryText(mineCategory) : ''}</>}
+              cells={[
+                { label: 'Found', value: `${foundCount}/${totalTargets}` },
+                { label: 'Category', value: mineCategory ? mineCategoryBannerLabel(mineCategory) : '' },
+                { label: 'Lives', value: <AtwLives left={3 - mineLivesLost} /> },
+              ]}
+            />
+          }
+          map={
+            <AtwMap onZoomIn={zoomIn} onZoomOut={zoomOut}>
+              {vb => mounted && (
+                <ComposableMap width={vb.width} height={vb.height} projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}>
+                  {mapGeos((geo: any) => (
+                    <Geography key={geo.rsmKey} geography={geo}
+                      fill={mineGeoFill(geo.id)} stroke={mineGeoStroke(geo.id)} strokeWidth={mineGeoStrokeW(geo.id)}
+                      onClick={() => handleMineClick(geo.id)}
+                      style={{
+                        default: { outline: 'none', cursor: mineGeoCursor(geo.id) },
+                        hover:   { outline: 'none', cursor: mineGeoCursor(geo.id), opacity: 0.85 },
+                        pressed: { outline: 'none' },
+                      }} />
+                  ))}
+                </ComposableMap>
+              )}
+            </AtwMap>
+          }
+          side={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {minePending
+                ? confirmBox(minePending, showMineName ? cname(minePending) : 'This country', 'Lock in this pick?', () => setMinePending(null), confirmMinePick)
+                : <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-muted)' }}>Tap a country on the map, then confirm your pick.</div>}
+              {(foundCount > 0 || mineWrong.length > 0) && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {Object.entries(minePicked).map(([code, { player, val }]) =>
+                    chip(`ok-${code}`, code, `${cname(code)} · ${player}${val !== null ? ` (${val})` : ''}`, 'ok'))}
+                  {mineWrong.map(code => chip(`bad-${code}`, code, cname(code), 'bad'))}
                 </div>
-              </div>
+              )}
             </div>
-          </div>
-
-          {/* ── Map ── */}
-          <div style={{ background: '#04101f', borderRadius: 10, overflow: 'hidden', margin: '12px 0 12px', border: '1px solid #1e2d4a', position: 'relative' }}>
-            <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {[{ label: '+', fn: () => setZoom(z => Math.min(z * 1.4, 8)) }, { label: '−', fn: () => setZoom(z => Math.max(z / 1.4, 0.2)) }].map(({ label, fn }) => (
-                <button key={label} onClick={fn} style={{ width: 28, height: 28, background: 'rgba(255,255,255,0.08)', border: '1px solid #2a3d5e', borderRadius: 6, color: 'white', fontSize: 16, fontWeight: 700, cursor: 'pointer', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{label}</button>
-              ))}
-            </div>
-            {mounted && (
-              <ComposableMap
-                projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}
-                style={{ width: '100%', height: 'auto', display: 'block' }}
-              >
-                <Geographies geography={GEO_URL}>
-                  {({ geographies }: { geographies: any[] }) =>
-                    geographies
-                      .filter((geo: any) => !SKIP_GEOS.has(Number(geo.id)))
-                      .map((geo: any) => (
-                        <Geography
-                          key={geo.rsmKey}
-                          geography={geo}
-                          fill={mineGeoFill(geo.id)}
-                          stroke={mineGeoStroke(geo.id)}
-                          strokeWidth={mineGeoStrokeW(geo.id)}
-                          onClick={() => handleMineClick(geo.id)}
-                          style={{
-                            default: { outline: 'none', cursor: mineGeoCursor(geo.id) },
-                            hover:   { outline: 'none', cursor: mineGeoCursor(geo.id), opacity: 0.85 },
-                            pressed: { outline: 'none' },
-                          }}
-                        />
-                      ))
-                  }
-                </Geographies>
-              </ComposableMap>
-            )}
-          </div>
-
-          {/* ── Pending / instructions ── */}
-          <div style={{ paddingBottom: 24, minHeight: 80 }}>
-            {minePending ? (
-              <div style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.30)', borderRadius: 10, padding: '14px 16px' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#8899bb', marginBottom: 10 }}>Confirm your pick:</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {flagImg(minePending, 24)}
-                    <span style={{ fontSize: 17, fontWeight: 900, color: 'white' }}>
-                      {showMineName ? (COUNTRY_NAMES[minePending] ?? minePending) : '???'}
-                    </span>
-                  </div>
-                  <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-                    <button onClick={() => setMinePending(null)} style={{ padding: '8px 16px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 7, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>Cancel</button>
-                    <button onClick={confirmMinePick} style={{ padding: '8px 20px', background: '#dc2626', color: 'white', border: 'none', borderRadius: 7, fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>Confirm Pick</button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div style={{ fontSize: 13, color: '#4a5568', padding: '12px 0' }}>
-                Click a country on the map — confirm to lock in your pick
-              </div>
-            )}
-            {(Object.keys(minePicked).length > 0 || mineWrong.length > 0) && (
-              <div style={{ display: 'flex', gap: 5, marginTop: 10, flexWrap: 'wrap' as const }}>
-                {Object.entries(minePicked).map(([code, { player, val, count }], i) => (
-                  <div key={`ok-${i}`} style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: 6, padding: '4px 8px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 5 }}>
-                    {flagImg(code, 14)}
-                    <span style={{ color: '#22c55e', fontWeight: 700 }}>{COUNTRY_NAMES[code] ?? code}</span>
-                    <span style={{ color: '#4a5568' }}>·</span>
-                    <span style={{ color: '#c0cde0' }}>{player}{val !== null ? ` (${val})` : ''}</span>
-                    {count > 1 && <span style={{ color: '#4a5568', fontSize: 10 }}>+{count - 1}</span>}
-                  </div>
-                ))}
-                {mineWrong.map((code, i) => {
-                  const ps = playersByNat[code] ?? []
-                  const best = mineCategory?.kind === 'statThreshold' && ps.length
-                    ? ps.reduce((a, b) => statVal(b, mineCategory.stat) > statVal(a, mineCategory.stat) ? b : a)
-                    : null
-                  return (
-                    <div key={`wrong-${i}`} style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 6, padding: '4px 8px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 5 }}>
-                      {flagImg(code, 14)}
-                      <span style={{ color: '#ef4444', fontWeight: 700 }}>{COUNTRY_NAMES[code] ?? code}</span>
-                      {best && mineCategory?.kind === 'statThreshold' && <span style={{ color: '#4a5568' }}>· best: {best.name} ({statVal(best, mineCategory.stat)})</span>}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-        </div>
+          }
+        />
       </div>
     )
   }
@@ -2113,158 +1889,71 @@ export default function AroundTheWorld() {
     const cntEntries  = Object.entries(cntFilled).map(([code, e]) => ({ code, ...e }))
     const showCntName = mode === 'easy'
     const cntLabel    = cntSelected
-      ? (showCntName ? (COUNTRY_NAMES[cntSelected] ?? cntSelected) : 'the highlighted country')
+      ? (showCntName ? cname(cntSelected) : 'the highlighted country')
       : null
 
     return (
-      <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
-        <style>{`
-          .atw-sug:hover { background: rgba(255,255,255,0.07) !important; }
-        `}</style>
+      <div style={atwPage}>
         <NavBar />
-        <div style={WRAP}>
-
-          {/* ── Top actions ── */}
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 0 4px' }}>
-            <button onClick={() => setPhase('setup')} style={{ padding: '5px 14px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Change Mode</button>
-            <button onClick={startContinent} style={{ padding: '5px 14px', background: 'transparent', color: '#dc2626', border: '1px solid #7f1d1d', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Restart</button>
-          </div>
-
-          {/* ── Challenge summary ── */}
-          <div style={{ padding: '14px 0 10px' }}>
-            <div style={{ fontSize: 20, fontWeight: 900, color: 'white', lineHeight: 1.25 }}>
-              Pick players from <span style={{ color: '#3b82f6' }}>{cntNeeded} different {CONTINENT_NAMES[cntContinent]} countries</span> with a combined <span style={{ color: '#f59e0b' }}>{target} {STAT_LABELS[stat].toLowerCase()}</span>
-            </div>
-          </div>
-
-          {/* ── Banner ── */}
-          <div style={{ padding: '4px 0 10px', borderBottom: '1px solid #1e2d4a' }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
-              {/* Countries counter — first */}
-              <div style={{ flex: 1, background: 'rgba(255,255,255,0.04)', border: '1px solid #1e2d4a', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Use {cntNeeded} countries</div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: '#8899bb', lineHeight: 1 }}>{filledCount}<span style={{ fontSize: 13, fontWeight: 500, color: '#4a5568' }}>/{cntNeeded} used</span></div>
-              </div>
-              {/* Stat */}
-              <div style={{ flex: 1, background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Stat</div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: 'white', lineHeight: 1 }}>{STAT_LABELS[stat]}</div>
-              </div>
-              {/* Target */}
-              <div style={{ flex: 1, background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.30)', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#a07830', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Target</div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: '#f59e0b', lineHeight: 1 }}>{target}</div>
-              </div>
-              {/* Running total — hidden in hard mode */}
-              {mode !== 'hard' && (
-                <div style={{ flex: 1, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.22)', borderRadius: 10, padding: '10px 14px' }}>
-                  <div style={{ fontSize: 9, fontWeight: 700, color: '#2a6645', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Score</div>
-                  <div style={{ fontSize: 17, fontWeight: 900, color: '#22c55e', lineHeight: 1 }}>{cntRunning}</div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ── Continent label ── */}
-          <div style={{ padding: '8px 0 4px' }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase' as const, letterSpacing: '0.1em' }}>
-              {CONTINENT_NAMES[cntContinent] ?? cntContinent}
-            </span>
-          </div>
-
-          {/* ── Map ── */}
-          <div style={{ background: '#04101f', borderRadius: 10, overflow: 'hidden', margin: '8px 0 12px', border: '1px solid #1e2d4a', position: 'relative' }}>
-            <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {[{ label: '+', fn: () => setZoom(z => Math.min(z * 1.4, 8)) }, { label: '−', fn: () => setZoom(z => Math.max(z / 1.4, 0.2)) }].map(({ label, fn }) => (
-                <button key={label} onClick={fn} style={{ width: 28, height: 28, background: 'rgba(255,255,255,0.08)', border: '1px solid #2a3d5e', borderRadius: 6, color: 'white', fontSize: 16, fontWeight: 700, cursor: 'pointer', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{label}</button>
-              ))}
-            </div>
-            {mounted && (
-              <ComposableMap
-                projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}
-                style={{ width: '100%', height: 'auto', display: 'block' }}
-              >
-                <Geographies geography={GEO_URL}>
-                  {({ geographies }: { geographies: any[] }) =>
-                    geographies
-                      .filter((geo: any) => !SKIP_GEOS.has(Number(geo.id)))
-                      .map((geo: any) => (
-                        <Geography
-                          key={geo.rsmKey}
-                          geography={geo}
-                          fill={cntGeoFill(geo.id)}
-                          stroke={cntGeoStroke(geo.id)}
-                          strokeWidth={cntGeoStrokeW(geo.id)}
-                          onClick={() => handleCntClick(geo.id)}
-                          style={{
-                            default: { outline: 'none', cursor: cntGeoCursor(geo.id) },
-                            hover:   { outline: 'none', cursor: cntGeoCursor(geo.id), opacity: 0.85 },
-                            pressed: { outline: 'none' },
-                          }}
-                        />
-                      ))
-                  }
-                </Geographies>
-              </ComposableMap>
-            )}
-          </div>
-
-          {/* ── Input ── */}
-          <div style={{ paddingBottom: 24 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#8899bb', marginBottom: 8 }}>
-              {cntLabel
-                ? <>Name a PL player from <span style={{ color: '#f59e0b', fontWeight: 900 }}>{cntLabel}</span></>
-                : <span style={{ color: '#4a5568' }}>Click a country on the map to pick it</span>
-              }
-            </div>
-            <div style={{ position: 'relative' }}>
-              <input
-                ref={inputRef}
-                value={input}
-                onChange={e => handleInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onBlur={() => setTimeout(() => setSuggestions([]), 150)}
-                placeholder={cntLabel ? 'Type a player name…' : 'Select a country first…'}
-                disabled={!cntSelected}
-                style={{
-                  width: '100%', boxSizing: 'border-box' as const,
-                  background: cntSelected ? '#111827' : '#0a0f1e',
-                  border: `1px solid ${cntSelected ? '#2a3d5e' : '#151f30'}`,
-                  borderRadius: 8, padding: '10px 14px',
-                  color: cntSelected ? 'white' : '#2a3d5e',
-                  fontSize: 16, outline: 'none', fontFamily: 'inherit',
-                  cursor: cntSelected ? 'text' : 'default',
-                }}
-              />
-              {suggestions.length > 0 && cntSelected && (
-                <div style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, background: '#111827', border: '1px solid #2a3d5e', borderRadius: 8, marginBottom: 4, zIndex: 50, overflow: 'hidden' }}>
-                  {suggestions.map((name, i) => (
-                    <div key={name} className="atw-sug"
-                      onMouseDown={() => { submitContinent(name) }}
-                      style={{ padding: '9px 14px', cursor: 'pointer', fontSize: 13, color: i === suggActive ? 'white' : '#c0cde0', background: i === suggActive ? 'rgba(255,255,255,0.08)' : 'transparent', borderBottom: i < suggestions.length - 1 ? '1px solid #1e2d4a' : 'none' }}>
-                      {name}
-                    </div>
+        <AtwPlayLayout
+          hud={
+            <AtwHud
+              onModes={toLobby}
+              onRestart={isDaily ? undefined : startContinent}
+              objective={<>Pick players from {cntNeeded} {CONTINENT_NAMES[cntContinent]} countries with a combined {target} {statLow}</>}
+              cells={[
+                { label: 'Used', value: `${filledCount}/${cntNeeded}` },
+                mode !== 'hard'
+                  ? { label: 'Score', value: `${cntRunning}/${target}` }
+                  : { label: 'Target', value: String(target) },
+                { label: 'Stat', value: STAT_LABELS[stat] },
+              ]}
+            />
+          }
+          map={
+            <AtwMap onZoomIn={zoomIn} onZoomOut={zoomOut}>
+              {vb => mounted && (
+                <ComposableMap width={vb.width} height={vb.height} projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}>
+                  {mapGeos((geo: any) => (
+                    <Geography key={geo.rsmKey} geography={geo}
+                      fill={cntGeoFill(geo.id)} stroke={cntGeoStroke(geo.id)} strokeWidth={cntGeoStrokeW(geo.id)}
+                      onClick={() => handleCntClick(geo.id)}
+                      style={{
+                        default: { outline: 'none', cursor: cntGeoCursor(geo.id) },
+                        hover:   { outline: 'none', cursor: cntGeoCursor(geo.id), opacity: 0.85 },
+                        pressed: { outline: 'none' },
+                      }} />
                   ))}
+                </ComposableMap>
+              )}
+            </AtwMap>
+          }
+          side={
+            <div>
+              <div style={promptLine}>
+                {cntLabel ? <>Name a PL player from <span style={{ color: 'var(--color-ink)', fontWeight: 800 }}>{cntLabel}</span></> : <span style={{ color: 'var(--color-muted)', fontWeight: 500 }}>Tap a country on the map to pick it</span>}
+              </div>
+              <div style={{ position: 'relative' }}>
+                <input
+                  ref={inputRef}
+                  value={input}
+                  onChange={e => handleInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+                  placeholder={cntLabel ? 'Type a player name…' : 'Pick a country first…'}
+                  disabled={!cntSelected}
+                  style={inputStyle(!!cntSelected)}
+                />
+                {cntSelected && sugBox(suggestions, submitContinent)}
+              </div>
+              {cntEntries.length > 0 && (
+                <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                  {cntEntries.map(c => chip(c.code, c.code, `${cname(c.code)} · ${c.player}${mode !== 'hard' ? ` ${c.val}` : ''}`, 'ok'))}
                 </div>
               )}
             </div>
-
-            {cntEntries.length > 0 && (
-              <div style={{ display: 'flex', gap: 5, marginTop: 10, flexWrap: 'wrap' as const }}>
-                {cntEntries.map((c, i) => (
-                  <div key={i} style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: 6, padding: '3px 8px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 5 }}>
-                    {flagImg(c.code, 14)}
-                    <span style={{ color: '#22c55e', fontWeight: 700 }}>{COUNTRY_NAMES[c.code] ?? c.code}</span>
-                    <span style={{ color: '#4a5568' }}>·</span>
-                    <span style={{ color: '#c0cde0' }}>{c.player}</span>
-                    {mode !== 'hard' && <span style={{ color: '#22c55e', fontWeight: 800, marginLeft: 4 }}>{c.val}</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-        </div>
+          }
+        />
       </div>
     )
   }
@@ -2274,108 +1963,74 @@ export default function AroundTheWorld() {
     const mapCountries = rankAllCountries
 
     return (
-      <div style={page}>
+      <div style={atwPage}>
         <NavBar />
-        <div style={WRAP}>
-          {/* Top bar */}
-          <div style={{display:'flex',gap:8,justifyContent:'flex-end',padding:'10px 0 4px'}}>
-            <button onClick={()=>{setGameMode('lobby');setPhase('setup')}} style={{padding:'5px 14px',background:'transparent',color:'#8899bb',border:'1px solid #2a3d5e',borderRadius:6,fontWeight:600,fontSize:12,cursor:'pointer'}}>← Lobby</button>
-            {gameMode!=='daily'&&<button onClick={startRanking} style={{padding:'5px 14px',background:'transparent',color:'#dc2626',border:'1px solid #7f1d1d',borderRadius:6,fontWeight:600,fontSize:12,cursor:'pointer'}}>Restart</button>}
-          </div>
-          {/* Banner */}
-          <div style={{padding:'12px 0 10px',borderBottom:'1px solid #1e2d4a',marginBottom:12}}>
-            <div style={{display:'flex',gap:10}}>
-              <div style={{flex:1,background:'rgba(59,130,246,0.10)',border:'1px solid rgba(59,130,246,0.25)',borderRadius:10,padding:'10px 14px'}}>
-                <div style={{fontSize:9,fontWeight:700,color:'#4a6fa0',textTransform:'uppercase' as const,letterSpacing:'0.1em',marginBottom:4}}>Stat</div>
-                <div style={{fontSize:15,fontWeight:900,color:'white'}}>{rankStatLabel}</div>
-              </div>
-              <div style={{flex:1,background:'rgba(245,158,11,0.10)',border:'1px solid rgba(245,158,11,0.30)',borderRadius:10,padding:'10px 14px'}}>
-                <div style={{fontSize:9,fontWeight:700,color:'#a07830',textTransform:'uppercase' as const,letterSpacing:'0.1em',marginBottom:4}}>Pick</div>
-                <div style={{fontSize:15,fontWeight:900,color:'#f59e0b'}}>{rankPicks.length}/{rankTargets.length}</div>
-              </div>
-              <div style={{background:'rgba(255,255,255,0.04)',border:'1px solid #1e2d4a',borderRadius:10,padding:'10px 14px',minWidth:70}}>
-                <div style={{fontSize:9,fontWeight:700,color:'#4a5568',textTransform:'uppercase' as const,letterSpacing:'0.1em',marginBottom:4}}>Continent</div>
-                <div style={{fontSize:12,fontWeight:800,color:'#8899bb'}}>{CONTINENT_NAMES[rankContinent]}</div>
-              </div>
-            </div>
-          </div>
-          {/* Instruction */}
-          <p style={{color:'#8899bb',fontSize:13,margin:'0 0 10px'}}>
-            Click countries in order from <strong style={{color:'white'}}>highest to lowest</strong> {rankStatLabel}. Rank {rankTargets.length} countries.
-          </p>
-          {/* Picks so far */}
-          {rankPicks.length > 0 && (
-            <div style={{display:'flex',gap:5,flexWrap:'wrap' as const,marginBottom:10}}>
-              {rankPicks.map((code, i) => (
-                <div key={code} style={{display:'flex',alignItems:'center',gap:5,background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.3)',borderRadius:6,padding:'3px 8px',fontSize:11}}>
-                  <span style={{color:'#f59e0b',fontWeight:800}}>#{i+1}</span>
-                  {flagImg(code, 14)}
-                  {rankMode==='easy' && <span style={{color:'white',fontWeight:700}}>{COUNTRY_NAMES[code]??code}</span>}
-                </div>
-              ))}
-            </div>
-          )}
-          {/* Pending confirmation (easy mode) */}
-          {rankPending && (
-            <div style={{background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.4)',borderRadius:10,padding:'14px 16px',marginBottom:12,display:'flex',alignItems:'center',gap:12}}>
-              {flagImg(rankPending, 24)}
-              <div style={{flex:1}}>
-                <div style={{fontSize:15,fontWeight:800,color:'white'}}>{COUNTRY_NAMES[rankPending]??rankPending}</div>
-                <div style={{fontSize:12,color:'#8899bb'}}>Pick as #{rankPicks.length+1}?</div>
-              </div>
-              <button onClick={()=>confirmRankPick(rankPending)} style={{padding:'8px 18px',background:'#f59e0b',color:'#0a0f1e',border:'none',borderRadius:8,fontWeight:800,fontSize:13,cursor:'pointer'}}>Confirm</button>
-              <button onClick={()=>setRankPending(null)} style={{padding:'8px 14px',background:'transparent',color:'#8899bb',border:'1px solid #2a3d5e',borderRadius:8,fontWeight:600,fontSize:13,cursor:'pointer'}}>Cancel</button>
-            </div>
-          )}
-          {/* Map */}
-          <div style={{background:'#04101f',borderRadius:10,overflow:'hidden',margin:'8px 0',border:'1px solid #1e2d4a',position:'relative'}}>
-            <div style={{position:'absolute',top:8,right:8,zIndex:10,display:'flex',flexDirection:'column',gap:4}}>
-              {[{label:'+',fn:()=>setZoom(z=>Math.min(z*1.4,8))},{label:'−',fn:()=>setZoom(z=>Math.max(z/1.4,0.2))}].map(({label,fn})=>(
-                <button key={label} onClick={fn} style={{width:28,height:28,background:'rgba(255,255,255,0.08)',border:'1px solid #2a3d5e',borderRadius:6,color:'white',fontSize:16,fontWeight:700,cursor:'pointer',lineHeight:1,display:'flex',alignItems:'center',justifyContent:'center'}}>{label}</button>
-              ))}
-            </div>
-            {mounted && (
-              <ComposableMap projectionConfig={{scale:proj.scale*zoom,center:proj.center}} style={{width:'100%',height:'auto',display:'block'}}>
-                <Geographies geography={GEO_URL}>
-                  {({geographies}: any) => geographies.filter((g: any)=>!SKIP_GEOS.has(Number(g.id))).map((geo: any) => {
+        <AtwPlayLayout
+          hud={
+            <AtwHud
+              onModes={toLobby}
+              onRestart={isDaily ? undefined : startRanking}
+              objective={<>Tap {rankTargets.length} countries from highest to lowest {rankStatLabel}</>}
+              cells={[
+                { label: 'Picked', value: `${rankPicks.length}/${rankTargets.length}` },
+                { label: 'Stat', value: rankStatLabel },
+                { label: 'Continent', value: CONTINENT_NAMES[rankContinent] ?? rankContinent },
+              ]}
+            />
+          }
+          map={
+            <AtwMap onZoomIn={zoomIn} onZoomOut={zoomOut}>
+              {vb => mounted && (
+                <ComposableMap width={vb.width} height={vb.height} projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}>
+                  {mapGeos((geo: any) => {
                     const geoN = String(geo.id)
-                    let fifa: string|null = null
-                    if (geoN==='826') fifa = ['ENG','SCO','WAL','NIR'].find(c=>mapCountries.includes(c)) ?? null
+                    let fifa: string | null = null
+                    if (geoN === '826') fifa = ['ENG', 'SCO', 'WAL', 'NIR'].find(c => mapCountries.includes(c)) ?? null
                     else fifa = ISO_TO_FIFA[geoN] ?? null
                     const inContinent = fifa ? mapCountries.includes(fifa) : false
                     const isPicked = fifa ? rankPicks.includes(fifa) : false
                     const isPending = fifa === rankPending
                     const clickable = inContinent && !isPicked && !isPending && rankPicks.length < rankTargets.length
-                    const fill = !inContinent ? '#1a2d45'
-                      : isPicked ? 'rgba(34,197,94,0.30)'
-                      : isPending ? 'rgba(245,158,11,0.40)'
-                      : 'rgba(59,130,246,0.22)'
-                    const stroke = !inContinent ? '#2e4a6a'
-                      : isPicked ? '#22c55e'
-                      : isPending ? '#f59e0b'
-                      : '#5b8fd4'
+                    const fill = !inContinent ? '#1a2d45' : isPicked ? OK_FILL : isPending ? SEL_FILL : 'rgba(59,130,246,0.22)'
+                    const stroke = !inContinent ? '#2e4a6a' : isPicked ? OK_STROKE : isPending ? SEL_STROKE : '#5b8fd4'
                     return (
                       <Geography key={geo.rsmKey} geography={geo}
-                        onClick={()=>{ if(fifa && clickable) pickRankCountry(fifa) }}
-                        style={{default:{fill,stroke,strokeWidth:inContinent?1.1:0.5,outline:'none'},hover:{fill:clickable?'rgba(245,158,11,0.30)':fill,outline:'none',cursor:clickable?'pointer':'default'},pressed:{outline:'none'}}}
-                      />
+                        onClick={() => { if (fifa && clickable) pickRankCountry(fifa) }}
+                        style={{ default: { fill, stroke, strokeWidth: inContinent ? 1.1 : 0.5, outline: 'none' }, hover: { fill: clickable ? SEL_FILL : fill, outline: 'none', cursor: clickable ? 'pointer' : 'default' }, pressed: { outline: 'none' } }} />
                     )
                   })}
-                </Geographies>
-                {/* Rank number labels on picked countries */}
-                {rankPicks.map((code,i)=>{
-                  const c = CENTROIDS[code]; if(!c) return null
-                  return (
-                    <Marker key={code} coordinates={c}>
-                      <circle r={10} fill="#22c55e" opacity={0.9}/>
-                      <text textAnchor="middle" dy="0.35em" fontSize={9} fontWeight={800} fill="white">#{i+1}</text>
-                    </Marker>
-                  )
-                })}
-              </ComposableMap>
-            )}
-          </div>
-        </div>
+                  {rankPicks.map((code, i) => {
+                    const c = CENTROIDS[code]; if (!c) return null
+                    return (
+                      <Marker key={code} coordinates={c}>
+                        <circle r={10} fill={OK_STROKE} opacity={0.95} />
+                        <text textAnchor="middle" dy="0.35em" fontSize={9} fontWeight={800} fill="#0a0f1e">#{i + 1}</text>
+                      </Marker>
+                    )
+                  })}
+                </ComposableMap>
+              )}
+            </AtwMap>
+          }
+          side={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {rankPending
+                ? confirmBox(rankPending, cname(rankPending), `Pick as #${rankPicks.length + 1}?`, () => setRankPending(null), () => confirmRankPick(rankPending))
+                : <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--color-muted)' }}>Tap the country you think ranks #{rankPicks.length + 1}.</div>}
+              {rankPicks.length > 0 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {rankPicks.map((code, i) => (
+                    <div key={code} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, background: 'var(--color-paper-2)', color: 'var(--color-ink-2)', border: '1px solid var(--color-rule)' }}>
+                      <span style={{ fontWeight: 800, color: 'var(--color-ink)' }}>#{i + 1}</span>
+                      {flagImg(code, 14)}
+                      {rankMode === 'easy' && <span>{cname(code)}</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          }
+        />
       </div>
     )
   }
@@ -2385,92 +2040,49 @@ export default function AroundTheWorld() {
     const n = rankTargets.length
     const maxScore = n * 10
     const scores: number[] = rankPicks.map((code, i) => {
-      const tIdx = rankTargets.findIndex(t=>t.code===code)
-      if (tIdx===-1) return 0
-      if (tIdx===i) return 10
+      const tIdx = rankTargets.findIndex(t => t.code === code)
+      if (tIdx === -1) return 0
+      if (tIdx === i) return 10
       return 5
     })
-    const totalScore = scores.reduce((a,b)=>a+b,0)
-    const pct = Math.round((totalScore/maxScore)*100)
+    const totalScore = scores.reduce((a, b) => a + b, 0)
+    const strip = rankTargets.map((_, i) => scores[i] === 10 ? '🟩' : scores[i] === 5 ? '🟨' : '🟥').join('')
 
     return (
-      <div style={page}>
+      <div style={atwPage}>
         <NavBar />
-        <div style={{display:'flex',alignItems:'center',justifyContent:'center',minHeight:'calc(100vh - 56px)',padding:24}}>
-          <div style={{...WRAP,maxWidth:560}}>
-            <div style={{textAlign:'center',marginBottom:20}}>
-              <div style={{fontSize:40,marginBottom:8}}>{pct>=80?'👑':pct>=60?'🏅':pct>=40?'🌍':'📍'}</div>
-              <h2 style={{fontSize:24,fontWeight:900,color:'white',margin:'0 0 4px'}}>{totalScore}/{maxScore} points</h2>
-              <p style={{color:'#8899bb',margin:'0 0 20px'}}>{rankStatLabel} · {CONTINENT_NAMES[rankContinent]}</p>
-            </div>
-            {/* Side-by-side: Your list vs Correct list */}
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6,marginBottom:4}}>
-              <div style={{fontSize:10,fontWeight:800,color:'#8899bb',textTransform:'uppercase' as const,letterSpacing:'0.08em',textAlign:'center' as const,paddingBottom:4}}>Your Order</div>
-              <div style={{fontSize:10,fontWeight:800,color:'#8899bb',textTransform:'uppercase' as const,letterSpacing:'0.08em',textAlign:'center' as const,paddingBottom:4}}>Correct Order</div>
-            </div>
-            <div style={{display:'flex',flexDirection:'column',gap:5,marginBottom:20}}>
+        <AtwResult
+          eyebrow={`Kings of the Continent · ${playTag}`}
+          score={`${totalScore}/${maxScore}`}
+          full={totalScore === maxScore}
+          sub={<>{rankStatLabel} · {CONTINENT_NAMES[rankContinent]}. 10 points for the right spot, 5 for a right country in the wrong spot.</>}
+          shareTitle={`Around the World · Kings of the Continent${isDaily ? ' · Daily' : ''}`}
+          strip={strip}
+          stripLabel={`${totalScore}/${maxScore}`}
+          card={
+            <AtwCard title="Your order vs the answer">
               {rankTargets.map((t, i) => {
                 const userCode = rankPicks[i] ?? null
-                const inTargets = userCode ? rankTargets.some(r=>r.code===userCode) : false
-                const isCorrect = userCode === t.code
-                const userColor = isCorrect ? '#22c55e' : inTargets ? '#eab308' : '#ef4444'
-                const userBg    = isCorrect ? 'rgba(34,197,94,0.12)' : inTargets ? 'rgba(234,179,8,0.10)' : 'rgba(239,68,68,0.08)'
-                const userBorder= isCorrect ? 'rgba(34,197,94,0.4)'  : inTargets ? 'rgba(234,179,8,0.35)'  : 'rgba(239,68,68,0.3)'
+                const pts = scores[i] ?? 0
                 return (
-                  <div key={i} style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6,alignItems:'stretch'}}>
-                    {/* User pick */}
-                    <div style={{display:'flex',alignItems:'center',gap:6,background:userBg,border:`1px solid ${userBorder}`,borderRadius:8,padding:'7px 10px'}}>
-                      <span style={{fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.3)',width:18,flexShrink:0}}>#{i+1}</span>
-                      {userCode ? <>{flagImg(userCode,15)}<span style={{fontSize:12,fontWeight:700,color:userColor,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' as const}}>{COUNTRY_NAMES[userCode]??userCode}</span></> : <span style={{fontSize:12,color:'#4a5568'}}>—</span>}
-                    </div>
-                    {/* Correct answer */}
-                    <div style={{display:'flex',alignItems:'center',gap:6,background:'rgba(255,255,255,0.03)',border:'1px solid rgba(255,255,255,0.08)',borderRadius:8,padding:'7px 10px'}}>
-                      <span style={{fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.3)',width:18,flexShrink:0}}>#{i+1}</span>
-                      {flagImg(t.code,15)}
-                      <span style={{fontSize:12,fontWeight:700,color:'white',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' as const}}>{COUNTRY_NAMES[t.code]??t.code}</span>
-                      <span style={{fontSize:10,color:'#4a5568',marginLeft:'auto',flexShrink:0}}>{t.total.toLocaleString()}</span>
-                    </div>
-                  </div>
+                  <AtwRow key={i} tone={pts === 10 ? 'ok' : pts === 5 ? 'near' : 'bad'}
+                    flag={userCode ? flagRow(userCode) : undefined}
+                    name={`#${i + 1} ${userCode ? cname(userCode) : '—'}`}
+                    detail={pts === 10 ? `Right spot · ${t.total.toLocaleString()}` : `Answer: ${cname(t.code)} (${t.total.toLocaleString()})`}
+                    value={`+${pts}`} />
                 )
               })}
-            </div>
-            {/* Legend */}
-            <div style={{display:'flex',gap:12,justifyContent:'center',marginBottom:16,flexWrap:'wrap' as const}}>
-              <span style={{fontSize:11,color:'#22c55e'}}>● Correct position</span>
-              <span style={{fontSize:11,color:'#eab308'}}>● Right country, wrong position</span>
-              <span style={{fontSize:11,color:'#ef4444'}}>● Wrong country</span>
-            </div>
-            {/* Leaderboard submission */}
-            {gameMode==='daily' && (
-              <div style={{background:'rgba(59,130,246,0.07)',border:'1px solid #2a3d5e',borderRadius:10,padding:'16px 20px',marginBottom:16}}>
-                {!rankDailySubmitted ? (
-                  <>
-                    <div style={{fontSize:13,fontWeight:700,color:'#8899bb',marginBottom:10}}>Submit your score</div>
-                    <div style={{display:'flex',gap:8}}>
-                      <input value={rankDailyName} onChange={e=>setRankDailyName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&rankDailyName.trim())submitRankingDailyScore(totalScore,maxScore)}} placeholder="Your name…" style={{flex:1,background:'#111827',border:'1px solid #2a3d5e',borderRadius:6,padding:'8px 12px',color:'white',fontSize:16,outline:'none',fontFamily:'inherit'}}/>
-                      <button onClick={()=>submitRankingDailyScore(totalScore,maxScore)} disabled={!rankDailyName.trim()} style={{padding:'8px 18px',background:rankDailyName.trim()?'#dc2626':'#2a3d5e',color:'white',border:'none',borderRadius:6,fontWeight:800,fontSize:13,cursor:rankDailyName.trim()?'pointer':'default'}}>Submit</button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={{fontSize:12,fontWeight:700,color:'#4a6fa0',textTransform:'uppercase' as const,letterSpacing:'0.08em',marginBottom:8}}>Today&apos;s Leaderboard</div>
-                    {[...rankDailyLb].sort((a,b)=>b.score-a.score).map((e,i)=>(
-                      <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'6px 10px',marginBottom:4,background:e.player_name===rankDailyName?'rgba(220,38,38,0.08)':'rgba(255,255,255,0.02)',border:`1px solid ${e.player_name===rankDailyName?'#7f1d1d':'#1e2d4a'}`,borderRadius:6}}>
-                        <span style={{fontSize:11,color:'#4a5568',width:20}}>{i+1}.</span>
-                        <span style={{flex:1,fontSize:13,fontWeight:700,color:'white'}}>{e.player_name}</span>
-                        <span style={{fontSize:12,fontWeight:700,color:'#f59e0b'}}>{e.score}/{e.max_score}</span>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-            <div style={{display:'flex',gap:10,justifyContent:'center'}}>
-              {gameMode!=='daily'&&<button onClick={startRanking} style={{padding:'12px 32px',background:'#dc2626',color:'white',border:'none',borderRadius:8,fontWeight:800,fontSize:14,cursor:'pointer'}}>Play Again</button>}
-              <button onClick={()=>{setGameMode('lobby');setPhase('setup')}} style={{padding:'12px 32px',background:'transparent',color:'#8899bb',border:'1px solid #2a3d5e',borderRadius:8,fontWeight:700,fontSize:14,cursor:'pointer'}}>Lobby</button>
-            </div>
-          </div>
-        </div>
+            </AtwCard>
+          }
+          onPlayAgain={isDaily ? undefined : startRanking}
+          onChangeMode={toLobby}
+          changeLabel={isDaily ? 'More modes' : 'Change mode'}
+          daily={isDaily ? (
+            <AtwDailyBoard name={rankDailyName} setName={setRankDailyName} submitted={rankDailySubmitted}
+              onSubmit={() => submitRankingDailyScore(totalScore, maxScore)}
+              rows={[...rankDailyLb].sort((a, b) => b.score - a.score).map(e => ({ name: e.player_name, value: `${e.score}/${e.max_score}` }))} />
+          ) : undefined}
+        />
       </div>
     )
   }
@@ -2482,305 +2094,192 @@ export default function AroundTheWorld() {
     const isDone = hlPhase === 'done'
 
     if (isDone) {
+      const lost  = hlLastCorrect === false
+      const strip = '🟩'.repeat(Math.min(hlStreak, 20)) + (hlStreak > 20 ? '+' : '') + (lost ? '🟥' : '')
       return (
-        <div style={page}>
+        <div style={atwPage}>
           <NavBar />
-          <div style={{display:'flex',alignItems:'center',justifyContent:'center',minHeight:'calc(100vh - 56px)',padding:24}}>
-            <div style={{...WRAP,maxWidth:500,textAlign:'center' as const}}>
-              <div style={{fontSize:40,marginBottom:8}}>{hlStreak>=10?'🔥':hlStreak>=5?'⚡':hlStreak>=2?'👍':'💀'}</div>
-              <h2 style={{fontSize:28,fontWeight:900,color:'white',margin:'0 0 4px'}}>Streak: {hlStreak}</h2>
-              <p style={{color:'#8899bb',margin:'0 0 4px'}}>{hlStatLabel} · {CONTINENT_NAMES[hlContinent]}</p>
-              {current && next && hlLastCorrect===false && (
-                <div style={{background:'rgba(239,68,68,0.08)',border:'1px solid rgba(239,68,68,0.25)',borderRadius:10,padding:'16px',margin:'16px 0'}}>
-                  <div style={{fontSize:13,color:'#8899bb',marginBottom:8}}>You guessed wrong on:</div>
-                  <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:16}}>
-                    <div style={{textAlign:'center' as const}}>
-                      {flagImg(current.code,28)}
-                      <div style={{fontSize:12,color:'#8899bb',marginTop:4}}>{COUNTRY_NAMES[current.code]??current.code}</div>
-                      <div style={{fontSize:18,fontWeight:900,color:'white'}}>{current.total.toLocaleString()}</div>
-                    </div>
-                    <div style={{fontSize:20,color:'#ef4444'}}>vs</div>
-                    <div style={{textAlign:'center' as const}}>
-                      {flagImg(next.code,28)}
-                      <div style={{fontSize:12,color:'#8899bb',marginTop:4}}>{COUNTRY_NAMES[next.code]??next.code}</div>
-                      <div style={{fontSize:18,fontWeight:900,color:'#ef4444'}}>{next.total.toLocaleString()}</div>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {/* Leaderboard submission */}
-              {gameMode==='daily' && (
-                <div style={{background:'rgba(59,130,246,0.07)',border:'1px solid #2a3d5e',borderRadius:10,padding:'16px 20px',marginBottom:16,textAlign:'left' as const}}>
-                  {!hlDailySubmitted ? (
-                    <>
-                      <div style={{fontSize:13,fontWeight:700,color:'#8899bb',marginBottom:10}}>Submit your streak</div>
-                      <div style={{display:'flex',gap:8}}>
-                        <input value={hlDailyName} onChange={e=>setHlDailyName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&hlDailyName.trim())submitHlDailyScore(hlStreak)}} placeholder="Your name…" style={{flex:1,background:'#111827',border:'1px solid #2a3d5e',borderRadius:6,padding:'8px 12px',color:'white',fontSize:16,outline:'none',fontFamily:'inherit'}}/>
-                        <button onClick={()=>submitHlDailyScore(hlStreak)} disabled={!hlDailyName.trim()} style={{padding:'8px 18px',background:hlDailyName.trim()?'#dc2626':'#2a3d5e',color:'white',border:'none',borderRadius:6,fontWeight:800,fontSize:13,cursor:hlDailyName.trim()?'pointer':'default'}}>Submit</button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div style={{fontSize:12,fontWeight:700,color:'#4a6fa0',textTransform:'uppercase' as const,letterSpacing:'0.08em',marginBottom:8}}>Today&apos;s Leaderboard</div>
-                      {[...hlDailyLb].sort((a,b)=>b.streak-a.streak).map((e,i)=>(
-                        <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'6px 10px',marginBottom:4,background:e.player_name===hlDailyName?'rgba(220,38,38,0.08)':'rgba(255,255,255,0.02)',border:`1px solid ${e.player_name===hlDailyName?'#7f1d1d':'#1e2d4a'}`,borderRadius:6}}>
-                          <span style={{fontSize:11,color:'#4a5568',width:20}}>{i+1}.</span>
-                          <span style={{flex:1,fontSize:13,fontWeight:700,color:'white'}}>{e.player_name}</span>
-                          <span style={{fontSize:12,fontWeight:700,color:'#22c55e'}}>🔥 {e.streak}</span>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
-              )}
-              <div style={{display:'flex',gap:10,justifyContent:'center'}}>
-                {gameMode!=='daily'&&<button onClick={startHigherLower} style={{padding:'12px 32px',background:'#dc2626',color:'white',border:'none',borderRadius:8,fontWeight:800,fontSize:14,cursor:'pointer'}}>Play Again</button>}
-                <button onClick={()=>{setGameMode('lobby');setPhase('setup')}} style={{padding:'12px 32px',background:'transparent',color:'#8899bb',border:'1px solid #2a3d5e',borderRadius:8,fontWeight:700,fontSize:14,cursor:'pointer'}}>Lobby</button>
-              </div>
-            </div>
-          </div>
+          <AtwResult
+            eyebrow={`Higher or Lower · ${playTag}`}
+            score={`Streak ${hlStreak}`}
+            full={!lost}
+            sub={lost && current && next
+              ? <>{cname(next.code)} has {next.total.toLocaleString()} {hlStatLabel}. {cname(current.code)} has {current.total.toLocaleString()}.</>
+              : <>You got through every country in {CONTINENT_NAMES[hlContinent]}.</>}
+            shareTitle={`Around the World · Higher or Lower${isDaily ? ' · Daily' : ''}`}
+            strip={strip}
+            stripLabel={`Streak ${hlStreak}`}
+            card={current && next && lost ? (
+              <AtwCard title={`Last pair · ${hlStatLabel}`}>
+                <AtwRow flag={flagRow(current.code)} name={cname(current.code)} value={current.total.toLocaleString()} />
+                <AtwRow tone="bad" flag={flagRow(next.code)} name={cname(next.code)} value={next.total.toLocaleString()} />
+              </AtwCard>
+            ) : undefined}
+            onPlayAgain={isDaily ? undefined : startHigherLower}
+            onChangeMode={toLobby}
+            changeLabel={isDaily ? 'More modes' : 'Change mode'}
+            daily={isDaily ? (
+              <AtwDailyBoard name={hlDailyName} setName={setHlDailyName} submitted={hlDailySubmitted}
+                onSubmit={() => submitHlDailyScore(hlStreak)}
+                rows={[...hlDailyLb].sort((a, b) => b.streak - a.streak).map(e => ({ name: e.player_name, value: `Streak ${e.streak}` }))} />
+            ) : undefined}
+          />
         </div>
       )
     }
 
     // Playing state
     const showNames = hlMode === 'easy'
+    const tapHL = (dir: 'higher' | 'lower') => {
+      if (!current || !next || hlFlash) return
+      const ok = (dir === 'higher') === (next.total >= current.total)
+      setHlFlash({ dir, ok })
+      setTimeout(() => { setHlFlash(null); guessHL(dir) }, 600)
+    }
+    const hlCard = (code: string, value: React.ReactNode, known: boolean) => (
+      <div style={{ flex: 1, minWidth: 0, background: 'var(--color-paper-2)', border: '1px solid var(--color-rule)', borderRadius: 16, padding: 14, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+        {flagImg(code, 32)}
+        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-ink)', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{showNames ? cname(code) : '???'}</div>
+        <div style={{ fontSize: 32, lineHeight: 1, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: known ? 'var(--color-ink)' : 'var(--color-muted)' }}>{value}</div>
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-muted)' }}>{hlStatLabel}</div>
+      </div>
+    )
+    const hlBtn = (dir: 'higher' | 'lower') => {
+      const f = hlFlash?.dir === dir ? (hlFlash.ok ? 'var(--color-success)' : 'var(--color-error)') : null
+      return (
+        <button onClick={() => tapHL(dir)} data-testid={`atw-hl-${dir}`}
+          style={{ ...atwSecondary, flex: 1, height: 52, fontSize: 16, fontWeight: 800, border: `${f ? 2 : 1}px solid ${f ?? 'var(--color-rule)'}` }}>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" style={{ transform: dir === 'lower' ? 'rotate(180deg)' : undefined }}>
+            <path d="M7 2.5v9M3 6.5l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {dir === 'higher' ? 'Higher' : 'Lower'}
+        </button>
+      )
+    }
     return (
-      <div style={page}>
+      <div style={atwPage}>
         <NavBar />
-        <div style={WRAP}>
-          <div style={{display:'flex',gap:8,justifyContent:'flex-end',padding:'10px 0 4px'}}>
-            <button onClick={()=>{setGameMode('lobby');setPhase('setup')}} style={{padding:'5px 14px',background:'transparent',color:'#8899bb',border:'1px solid #2a3d5e',borderRadius:6,fontWeight:600,fontSize:12,cursor:'pointer'}}>← Lobby</button>
-            {gameMode!=='daily'&&<button onClick={startHigherLower} style={{padding:'5px 14px',background:'transparent',color:'#dc2626',border:'1px solid #7f1d1d',borderRadius:6,fontWeight:600,fontSize:12,cursor:'pointer'}}>Restart</button>}
-          </div>
-          {/* Banner */}
-          <div style={{padding:'12px 0 10px',borderBottom:'1px solid #1e2d4a',marginBottom:12}}>
-            <div style={{display:'flex',gap:10}}>
-              <div style={{flex:1,background:'rgba(59,130,246,0.10)',border:'1px solid rgba(59,130,246,0.25)',borderRadius:10,padding:'10px 14px'}}>
-                <div style={{fontSize:9,fontWeight:700,color:'#4a6fa0',textTransform:'uppercase' as const,letterSpacing:'0.1em',marginBottom:4}}>Stat</div>
-                <div style={{fontSize:15,fontWeight:900,color:'white'}}>{hlStatLabel}</div>
+        <AtwPlayLayout
+          sideFirst
+          hud={
+            <AtwHud
+              onModes={toLobby}
+              onRestart={isDaily ? undefined : startHigherLower}
+              objective={<>Is the next country higher or lower for {hlStatLabel}?</>}
+              cells={[
+                { label: 'Streak', value: String(hlStreak) },
+                { label: 'Stat', value: hlStatLabel },
+                { label: 'Continent', value: CONTINENT_NAMES[hlContinent] ?? hlContinent },
+              ]}
+            />
+          }
+          side={current && next ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 10 }}>
+                {hlCard(current.code, current.total.toLocaleString(), true)}
+                {hlCard(next.code, hlFlash ? next.total.toLocaleString() : '?', !!hlFlash)}
               </div>
-              <div style={{flex:1,background:'rgba(34,197,94,0.08)',border:'1px solid rgba(34,197,94,0.22)',borderRadius:10,padding:'10px 14px'}}>
-                <div style={{fontSize:9,fontWeight:700,color:'#2a6645',textTransform:'uppercase' as const,letterSpacing:'0.1em',marginBottom:4}}>Streak</div>
-                <div style={{fontSize:17,fontWeight:900,color:'#22c55e'}}>🔥 {hlStreak}</div>
-              </div>
-              <div style={{background:'rgba(255,255,255,0.04)',border:'1px solid #1e2d4a',borderRadius:10,padding:'10px 14px',minWidth:70}}>
-                <div style={{fontSize:9,fontWeight:700,color:'#4a5568',textTransform:'uppercase' as const,letterSpacing:'0.1em',marginBottom:4}}>Continent</div>
-                <div style={{fontSize:11,fontWeight:800,color:'#8899bb'}}>{CONTINENT_NAMES[hlContinent]}</div>
-              </div>
-            </div>
-          </div>
-          {/* Current country comparison */}
-          {current && next && (
-            <div style={{display:'flex',alignItems:'stretch',gap:12,marginBottom:12}}>
-              {/* Current (revealed) */}
-              <div style={{flex:1,background:'rgba(34,197,94,0.08)',border:'1px solid rgba(34,197,94,0.3)',borderRadius:12,padding:'16px',textAlign:'center' as const}}>
-                {flagImg(current.code, 32)}
-                <div style={{fontSize:13,color:'#8899bb',margin:'8px 0 4px'}}>{showNames?(COUNTRY_NAMES[current.code]??current.code):'???'}</div>
-                <div style={{fontSize:26,fontWeight:900,color:'#22c55e'}}>{current.total.toLocaleString()}</div>
-                <div style={{fontSize:10,color:'#4a5568',marginTop:4}}>{hlStatLabel}</div>
-              </div>
-              {/* Next (hidden) */}
-              <div style={{flex:1,background:'rgba(245,158,11,0.08)',border:'1px solid rgba(245,158,11,0.3)',borderRadius:12,padding:'16px',textAlign:'center' as const,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
-                {flagImg(next.code, 32)}
-                <div style={{fontSize:13,color:'#8899bb',margin:'8px 0 4px'}}>{showNames?(COUNTRY_NAMES[next.code]??next.code):'???'}</div>
-                <div style={{fontSize:26,fontWeight:900,color:'#f59e0b'}}>?</div>
-                <div style={{fontSize:10,color:'#4a5568',marginTop:4}}>{hlStatLabel}</div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                {hlBtn('higher')}
+                {hlBtn('lower')}
               </div>
             </div>
-          )}
-          {/* Higher / Lower buttons */}
-          <div style={{display:'flex',gap:12,marginBottom:12}}>
-            <button onClick={()=>guessHL('higher')} style={{flex:1,padding:'16px',background:'rgba(34,197,94,0.12)',border:'2px solid rgba(34,197,94,0.4)',borderRadius:12,color:'#22c55e',fontSize:16,fontWeight:800,cursor:'pointer'}}>▲ Higher</button>
-            <button onClick={()=>guessHL('lower')} style={{flex:1,padding:'16px',background:'rgba(239,68,68,0.12)',border:'2px solid rgba(239,68,68,0.4)',borderRadius:12,color:'#ef4444',fontSize:16,fontWeight:800,cursor:'pointer'}}>▼ Lower</button>
-          </div>
-          {/* Map showing the next country */}
-          <div style={{background:'#04101f',borderRadius:10,overflow:'hidden',margin:'8px 0',border:'1px solid #1e2d4a',position:'relative'}}>
-            <div style={{position:'absolute',top:8,right:8,zIndex:10,display:'flex',flexDirection:'column',gap:4}}>
-              {[{label:'+',fn:()=>setZoom(z=>Math.min(z*1.4,8))},{label:'−',fn:()=>setZoom(z=>Math.max(z/1.4,0.2))}].map(({label,fn})=>(
-                <button key={label} onClick={fn} style={{width:28,height:28,background:'rgba(255,255,255,0.08)',border:'1px solid #2a3d5e',borderRadius:6,color:'white',fontSize:16,fontWeight:700,cursor:'pointer',lineHeight:1,display:'flex',alignItems:'center',justifyContent:'center'}}>{label}</button>
-              ))}
-            </div>
-            {mounted && (
-              <ComposableMap projectionConfig={{scale:proj.scale*zoom,center:proj.center}} style={{width:'100%',height:'auto',display:'block'}}>
-                <Geographies geography={GEO_URL}>
-                  {({geographies}: any) => geographies.filter((g: any)=>!SKIP_GEOS.has(Number(g.id))).map((geo: any) => {
+          ) : null}
+          map={
+            <AtwMap onZoomIn={zoomIn} onZoomOut={zoomOut}>
+              {vb => mounted && (
+                <ComposableMap width={vb.width} height={vb.height} projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}>
+                  {mapGeos((geo: any) => {
                     const geoN2 = String(geo.id)
-                    let fifa: string|null = null
-                    if (geoN2==='826') fifa = ['ENG','SCO','WAL','NIR'].find(c=>hlContinent&&(CONTINENT_POOL[hlContinent]??[]).includes(c)) ?? null
+                    let fifa: string | null = null
+                    if (geoN2 === '826') fifa = ['ENG', 'SCO', 'WAL', 'NIR'].find(c => hlContinent && (CONTINENT_POOL[hlContinent] ?? []).includes(c)) ?? null
                     else fifa = ISO_TO_FIFA[geoN2] ?? null
-                    const inContinent = fifa ? (hlContinent ? (CONTINENT_POOL[hlContinent]??[]).includes(fifa) : false) : false
+                    const inContinent = fifa ? (hlContinent ? (CONTINENT_POOL[hlContinent] ?? []).includes(fifa) : false) : false
                     const isCurrent = fifa === current?.code
                     const isNext = fifa === next?.code
-                    const fill = !inContinent ? '#1a2d45'
-                      : isCurrent ? 'rgba(34,197,94,0.35)'
-                      : isNext ? 'rgba(245,158,11,0.40)'
-                      : 'rgba(59,130,246,0.10)'
-                    const stroke = !inContinent ? '#2e4a6a'
-                      : isCurrent ? '#22c55e'
-                      : isNext ? '#f59e0b'
-                      : '#3d5f82'
+                    const fill = !inContinent ? '#1a2d45' : isCurrent ? 'rgb(255 255 255 / .28)' : isNext ? SEL_FILL : 'rgba(59,130,246,0.10)'
+                    const stroke = !inContinent ? '#2e4a6a' : isCurrent ? 'var(--color-ink)' : isNext ? SEL_STROKE : '#3d5f82'
                     return (
                       <Geography key={geo.rsmKey} geography={geo}
-                        style={{default:{fill,stroke,strokeWidth:isCurrent||isNext?1.6:0.5,outline:'none'},hover:{fill,outline:'none'},pressed:{outline:'none'}}}
-                      />
+                        style={{ default: { fill, stroke, strokeWidth: isCurrent || isNext ? 1.6 : 0.5, outline: 'none' }, hover: { fill, outline: 'none' }, pressed: { outline: 'none' } }} />
                     )
                   })}
-                </Geographies>
-              </ComposableMap>
-            )}
-          </div>
-        </div>
+                </ComposableMap>
+              )}
+            </AtwMap>
+          }
+        />
       </div>
     )
   }
 
-  // ── PLAYING ────────────────────────────────────────────────────────
+  // ── CHAIN PLAYING ──────────────────────────────────────────────────
   const showCountryName = mode === 'easy' || revealed
   const countryLabel = currentCode
-    ? (showCountryName ? (COUNTRY_NAMES[currentCode] ?? currentCode) : '???')
+    ? (showCountryName ? cname(currentCode) : '???')
     : ''
 
   return (
-    <div style={{ ...page, display: 'flex', flexDirection: 'column' }}>
-      <style>{`
-        .atw-sug:hover { background: rgba(255,255,255,0.07) !important; }
-      `}</style>
+    <div style={atwPage}>
       <NavBar />
-
-      <div style={WRAP}>
-
-        {/* ── Top actions ── */}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 0 4px' }}>
-          {gameMode === 'daily' ? (
-            <button onClick={() => { setGameMode('lobby'); setPhase('setup') }} style={{ padding: '5px 14px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>← Lobby</button>
-          ) : (
-            <>
-              <button onClick={() => setPhase('setup')} style={{ padding: '5px 14px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Change Mode</button>
-              <button onClick={startGame} style={{ padding: '5px 14px', background: 'transparent', color: '#dc2626', border: '1px solid #7f1d1d', borderRadius: 6, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Restart</button>
-            </>
-          )}
-        </div>
-
-        {/* ── Banner ── */}
-        <div style={{ padding: '12px 0 10px', borderBottom: '1px solid #1e2d4a' }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
-            {/* Stat category */}
-            <div style={{ flex: 1, background: 'rgba(59,130,246,0.10)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: 10, padding: '10px 14px' }}>
-              <div style={{ fontSize: 9, fontWeight: 700, color: '#4a6fa0', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Stat</div>
-              <div style={{ fontSize: 17, fontWeight: 900, color: 'white', lineHeight: 1 }}>{STAT_LABELS[stat]}</div>
-            </div>
-            {/* Target */}
-            <div style={{ flex: 1, background: 'rgba(245,158,11,0.10)', border: '1px solid rgba(245,158,11,0.30)', borderRadius: 10, padding: '10px 14px' }}>
-              <div style={{ fontSize: 9, fontWeight: 700, color: '#a07830', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Target</div>
-              <div style={{ fontSize: 17, fontWeight: 900, color: '#f59e0b', lineHeight: 1 }}>{target}</div>
-            </div>
-            {/* Running total — hidden in hard mode */}
-            {mode !== 'hard' && (
-              <div style={{ flex: 1, background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.22)', borderRadius: 10, padding: '10px 14px' }}>
-                <div style={{ fontSize: 9, fontWeight: 700, color: '#2a6645', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Score</div>
-                <div style={{ fontSize: 17, fontWeight: 900, color: '#22c55e', lineHeight: 1 }}>{runningTotal}</div>
-              </div>
-            )}
-            {/* Step counter */}
-            <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid #1e2d4a', borderRadius: 10, padding: '10px 14px', minWidth: 56, textAlign: 'center' as const }}>
-              <div style={{ fontSize: 9, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase' as const, letterSpacing: '0.1em', marginBottom: 4 }}>Step</div>
-              <div style={{ fontSize: 17, fontWeight: 900, color: '#8899bb', lineHeight: 1 }}>{step + 1}<span style={{ fontSize: 11, fontWeight: 500, color: '#4a5568' }}>/{route!.countries.length}</span></div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Map ── */}
-        <div style={{ background: '#04101f', borderRadius: 10, overflow: 'hidden', margin: '12px 0', border: '1px solid #1e2d4a', position: 'relative' }}>
-          <div style={{ position: 'absolute', top: 8, right: 8, zIndex: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {[{ label: '+', fn: () => setZoom(z => Math.min(z * 1.4, 8)) }, { label: '−', fn: () => setZoom(z => Math.max(z / 1.4, 0.2)) }].map(({ label, fn }) => (
-              <button key={label} onClick={fn} style={{ width: 28, height: 28, background: 'rgba(255,255,255,0.08)', border: '1px solid #2a3d5e', borderRadius: 6, color: 'white', fontSize: 16, fontWeight: 700, cursor: 'pointer', lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{label}</button>
-            ))}
-          </div>
-          {mounted && (
-            <ComposableMap
-              projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}
-              style={{ width: '100%', height: 'auto', display: 'block' }}
-            >
-              <Geographies geography={GEO_URL}>
-                {({ geographies }: { geographies: any[] }) =>
-                  geographies
-                    .filter((geo: any) => !SKIP_GEOS.has(Number(geo.id)))
-                    .map((geo: any) => (
-                      <Geography
-                        key={geo.rsmKey}
-                        geography={geo}
-                        fill={geoFill(geo.id)}
-                        stroke={geoStroke(geo.id)}
-                        strokeWidth={geoStrokeW(geo.id)}
-                        style={{ default: { outline: 'none' }, hover: { outline: 'none' }, pressed: { outline: 'none' } }}
-                      />
-                    ))
-                }
-              </Geographies>
-            </ComposableMap>
-          )}
-        </div>
-
-        {/* ── Input ── */}
-        <div style={{ paddingBottom: 24 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#8899bb' }}>
-              {mode === 'easy' || revealed
-                ? <>Name a PL player from <span style={{ color: '#f59e0b', fontWeight: 900 }}>{countryLabel}</span></>
-                : <>Name a PL player from the <span style={{ color: '#f59e0b', fontWeight: 900 }}>highlighted country</span></>
-              }
-            </div>
-            {mode !== 'easy' && !revealed && (
-              <button onClick={() => setRevealed(true)} style={{ flexShrink: 0, padding: '4px 12px', background: 'transparent', color: '#8899bb', border: '1px solid #2a3d5e', borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                Reveal countries
-              </button>
-            )}
-          </div>
-          <div style={{ position: 'relative' }}>
-            <input
-              ref={inputRef}
-              value={input}
-              onChange={e => handleInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onBlur={() => setTimeout(() => setSuggestions([]), 150)}
-              placeholder="Type a player name…"
-              style={{
-                width: '100%', boxSizing: 'border-box' as const,
-                background: '#111827', border: '1px solid #2a3d5e',
-                borderRadius: 8, padding: '10px 14px',
-                color: 'white', fontSize: 16, outline: 'none', fontFamily: 'inherit',
-              }}
-            />
-            {suggestions.length > 0 && (
-              <div style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, background: '#111827', border: '1px solid #2a3d5e', borderRadius: 8, marginBottom: 4, zIndex: 50, overflow: 'hidden' }}>
-                {suggestions.map((name, i) => (
-                  <div key={name} className="atw-sug"
-                    onMouseDown={() => submit(name)}
-                    style={{ padding: '9px 14px', cursor: 'pointer', fontSize: 13, color: i === suggActive ? 'white' : '#c0cde0', background: i === suggActive ? 'rgba(255,255,255,0.08)' : 'transparent', borderBottom: i < suggestions.length - 1 ? '1px solid #1e2d4a' : 'none' }}>
-                    {name}
-                  </div>
+      <AtwPlayLayout
+        hud={
+          <AtwHud
+            onModes={toLobby}
+            onRestart={isDaily ? undefined : startGame}
+            objective={<>Name a player from each country on the route. Get as close to {target} {statLow} as you can.</>}
+            cells={[
+              { label: 'Step', value: `${step + 1}/${route!.countries.length}` },
+              { label: 'Target', value: String(target) },
+              mode !== 'hard'
+                ? { label: 'Score', value: String(runningTotal) }
+                : { label: 'Stat', value: STAT_LABELS[stat] },
+            ]}
+          />
+        }
+        map={
+          <AtwMap onZoomIn={zoomIn} onZoomOut={zoomOut}>
+            {vb => mounted && (
+              <ComposableMap width={vb.width} height={vb.height} projectionConfig={{ scale: proj.scale * zoom, center: proj.center }}>
+                {mapGeos((geo: any) => (
+                  <Geography key={geo.rsmKey} geography={geo}
+                    fill={geoFill(geo.id)} stroke={geoStroke(geo.id)} strokeWidth={geoStrokeW(geo.id)}
+                    style={{ default: { outline: 'none' }, hover: { outline: 'none' }, pressed: { outline: 'none' } }} />
                 ))}
+              </ComposableMap>
+            )}
+          </AtwMap>
+        }
+        side={
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={promptLine}>
+                Name a PL player from <span style={{ color: 'var(--color-ink)', fontWeight: 800 }}>{mode === 'easy' || revealed ? countryLabel : 'the highlighted country'}</span>
+              </div>
+              {mode !== 'easy' && !revealed && (
+                <button onClick={() => setRevealed(true)} style={{ ...atwSecondary, minHeight: 36, fontSize: 13, flexShrink: 0, marginBottom: 8 }}>Reveal countries</button>
+              )}
+            </div>
+            <div style={{ position: 'relative' }}>
+              <input
+                ref={inputRef}
+                value={input}
+                onChange={e => handleInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+                placeholder="Type a player name…"
+                style={inputStyle()}
+              />
+              {sugBox(suggestions, submit)}
+            </div>
+            {completed.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                {completed.map((c, i) => chip(`${c.code}-${i}`, c.code, `${cname(c.code)} · ${c.player}${mode !== 'hard' ? ` ${c.val}` : ''}`, 'ok'))}
               </div>
             )}
           </div>
-
-          {completed.length > 0 && (
-            <div style={{ display: 'flex', gap: 5, marginTop: 10, flexWrap: 'wrap' as const }}>
-              {completed.map((c, i) => (
-                <div key={i} style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: 6, padding: '3px 8px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 5 }}>
-                  {flagImg(c.code, 14)}
-                  <span style={{ color: '#22c55e', fontWeight: 700 }}>{COUNTRY_NAMES[c.code] ?? c.code}</span>
-                  <span style={{ color: '#4a5568' }}>·</span>
-                  <span style={{ color: '#c0cde0' }}>{c.player}</span>
-                  {mode !== 'hard' && <span style={{ color: '#22c55e', fontWeight: 800, marginLeft: 4 }}>{c.val}</span>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-      </div>
+        }
+      />
     </div>
   )
 }
