@@ -4077,9 +4077,9 @@ export default function FootballGolf(){
           <div style={{flex:13,padding:'12px 8px 20px',display:'flex',flexDirection:'column',gap:10,minWidth:0,position:'relative',zIndex:1}}>
             <Scorecard holes={holes} scores={scores} currentIdx={holeIdx} course={courseMode === 'real' ? selectedCourse : 'random'} h2hHoleResults={h2hStep==='playing'?h2hHoleResults:undefined} h2hHoleStrokes={h2hStep==='playing'?h2hHoleStrokes:undefined} oppLabel={initials(h2hOppName)} />
             {/* Hole info */}
-            <div style={{display:'flex',flexDirection:'column',gap:4,padding:'2px 0 4px',borderBottom:'1px solid rgba(255,255,255,0.07)',paddingBottom:10}}>
+            <div style={{display:'flex',flexDirection:'column',gap:4,padding:'2px 0 4px',borderBottom:'1px solid var(--color-rule)',paddingBottom:10}}>
               <div style={{display:'flex',alignItems:'center'}}>
-                <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.25)',textTransform:'uppercase',letterSpacing:'.08em'}}>
+                <div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}}>
                   Hole {currentHole.number} · Par {currentHole.par}
                 </div>
               </div>
@@ -4097,17 +4097,17 @@ export default function FootballGolf(){
                 if(h2hStep==='playing'&&h2hWaiting&&!h2hIsMyTurn&&!shotResult&&!isAnimating&&!bunkerQ&&!bunkerLieResult) return (
                   <div style={{display:'flex',flexDirection:'column',gap:2}}>
                     <span style={{fontSize:12,fontWeight:800,color:'#fbbf24',textTransform:'uppercase',letterSpacing:'0.04em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||oppWord}</span>
-                    <span style={{fontSize:22,fontWeight:900,color:'white',lineHeight:1}}>Shot {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}</span>
+                    <span style={{fontSize:22,fontWeight:800,letterSpacing:'-0.03em',fontVariantNumeric:'tabular-nums',color:'var(--color-ink)',lineHeight:1}}>Shot {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}</span>
                   </div>
                 )
                 return (
                   <>
                     <div style={{display:'flex',alignItems:'baseline',gap:6,flexWrap:'wrap'}}>
-                      <span style={{fontSize:22,fontWeight:900,color:'white',lineHeight:1}}>Shot {strokes+1} · {remaining} yds</span>
-                      {inBunker && <span style={{fontSize:13,fontWeight:700,color:'#f59e0b'}}>🏖️ In bunker</span>}
+                      <span style={{fontSize:22,fontWeight:800,letterSpacing:'-0.03em',fontVariantNumeric:'tabular-nums',color:'var(--color-ink)',lineHeight:1}}>Shot {strokes+1} · {remaining} yds</span>
+                      {inBunker && <span style={{fontSize:13,fontWeight:700,color:'var(--color-warning)'}}>🏖️ In bunker</span>}
                     </div>
                     {club==='driver' && (
-                      <div style={{fontSize:12,fontWeight:700,color:'#f59e0b'}}>Max {clubMax} yds</div>
+                      <div style={{fontSize:12,fontWeight:700,color:'var(--color-warning)'}}>Max {clubMax} yds</div>
                     )}
                   </>
                 )
@@ -4120,15 +4120,15 @@ export default function FootballGolf(){
               const waitingOnOpp = h2hWaiting && !shotResult && !isAnimating && !bunkerQ && !bunkerLieResult
               const shownQ = waitingOnOpp ? h2hOppQ : question
               if(!shownQ) return (
-                <div style={{padding:'4px 0 8px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,fontSize:17,lineHeight:1.3,fontWeight:600,color:'rgba(255,255,255,0.45)'}}>
+                <div style={{padding:'4px 0 8px',borderBottom:'1px solid var(--color-rule)',flexShrink:0,fontSize:17,lineHeight:1.3,fontWeight:600,color:'rgba(255,255,255,0.45)'}}>
                   {h2hIsMyTurn?'Your shot is locked in.':`Waiting for ${h2hOppName||`your ${oppWord.toLowerCase()}`}'s category…`}
                 </div>
               )
               const filterText = makeFilterLabel(shownQ)
               const showBy = !filterText.startsWith('in ') && !filterText.startsWith('All ')
               return (
-                <div style={{padding:'4px 0 8px',borderBottom:'1px solid rgba(255,255,255,0.07)',flexShrink:0,fontSize:17,lineHeight:1.3}}>
-                  {waitingOnOpp&&<div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:2}}>{h2hOppName||oppWord}'s shot</div>}
+                <div style={{padding:'4px 0 8px',borderBottom:'1px solid var(--color-rule)',flexShrink:0,fontSize:17,lineHeight:1.3}}>
+                  {waitingOnOpp&&<div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>{h2hOppName||oppWord}'s shot</div>}
                   <span style={{fontWeight:800,color:'white'}}>{shownQ.statLabel}</span>
                   {showBy && <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}> by </span>}
                   <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}>{showBy ? filterText : ` ${filterText}`}</span>
@@ -4202,10 +4202,10 @@ export default function FootballGolf(){
                       <span style={{fontSize:10,fontWeight:800,color:'#0a0f1e',background:'rgba(255,255,255,0.55)',borderRadius:4,padding:'1px 5px',textTransform:'uppercase',letterSpacing:'0.04em',flexShrink:0}}>Practice · doesn&apos;t count</span>
                       <span style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em'}}>What would you score?</span>
                     </div>
-                    {namesLoading&&<div style={{fontSize:12,color:'rgba(255,255,255,0.35)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
+                    {namesLoading&&<div style={{fontSize:12,color:'var(--color-muted)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
                     {[0,1,2].map((idx,i)=>(
                       <div key={idx}>
-                        {i>0&&<div style={{height:'1px',background:'rgba(255,255,255,0.05)',margin:'0 0 6px'}}/>}
+                        {i>0&&<div style={{height:'1px',background:'var(--color-rule)',margin:'0 0 6px'}}/>}
                         <PlayerInputRow
                           idx={idx} value={playAlongInputs[idx]}
                           confirmed={!!playAlongConfirmed[idx]} suggestions={playAlongSuggestions[idx]}
@@ -4278,11 +4278,11 @@ export default function FootballGolf(){
               </div>
             ) : (
               <div style={{display:'flex',flexDirection:'column',gap:6}}>
-                <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.25)',textTransform:'uppercase',letterSpacing:'.08em',paddingBottom:6,borderBottom:'1px solid rgba(255,255,255,0.07)'}}>Pick up to 3 players</div>
-                {namesLoading&&<div style={{fontSize:12,color:'rgba(255,255,255,0.35)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
+                <div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em',paddingBottom:6,borderBottom:'1px solid var(--color-rule)'}}>Pick up to 3 players</div>
+                {namesLoading&&<div style={{fontSize:12,color:'var(--color-muted)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
                 {[0,1,2].map((idx,i)=>(
                   <div key={idx}>
-                    {i>0&&<div style={{height:'1px',background:'rgba(255,255,255,0.05)',margin:'0 0 6px'}}/>}
+                    {i>0&&<div style={{height:'1px',background:'var(--color-rule)',margin:'0 0 6px'}}/>}
                     <PlayerInputRow
                       idx={idx} value={playerInputs[idx]}
                       confirmed={!!confirmedPlayers[idx]} suggestions={suggestions[idx]}
@@ -4325,20 +4325,22 @@ export default function FootballGolf(){
             {/* Header: overall score + rules button — same height as scorecard */}
             <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',flexShrink:0,height:72,paddingTop:6}}>
               <div style={{display:'flex',flexDirection:'column',alignItems:'center'}}>
-                <div style={{fontSize:10,fontWeight:700,color:tournamentMode?'#c9a84c':'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:2}}>
+                <div style={{fontSize:10,fontWeight:700,color:tournamentMode?'#c9a84c':'var(--color-muted)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>
                   {tournamentMode?(TOURNAMENTS.find(t=>t.id===tournamentId)?.name??'Tournament'):'Overall'}
                 </div>
                 {tournamentMode ? (()=>{
                   const ts=tournamentStartScore+vsPar
                   const tsStr=ts===0?'E':ts>0?`+${ts}`:String(ts)
-                  return <div style={{fontSize:28,fontWeight:900,lineHeight:1,color:ts<0?'#22c55e':ts>0?'#ef4444':'#94a3b8'}}>{tsStr}</div>
+                  return <div data-testid="golf-overall-score" style={{fontSize:28,fontWeight:800,letterSpacing:'-0.03em',fontVariantNumeric:'tabular-nums',lineHeight:1,color:ts<0?'var(--color-success)':ts>0?'var(--color-error)':'var(--color-ink)'}}>{tsStr}</div>
                 })() : (
-                  <div style={{fontSize:28,fontWeight:900,lineHeight:1,color:h2hStep==='playing'&&multiMode!=='team-scramble'&&multiMode!=='team-alt'?'white':vsPar<0?'#22c55e':vsPar>0?'#ef4444':'white'}}>
+                  <div data-testid="golf-overall-score" style={{fontSize:28,fontWeight:800,letterSpacing:'-0.03em',fontVariantNumeric:'tabular-nums',lineHeight:1,color:h2hStep==='playing'&&multiMode!=='team-scramble'&&multiMode!=='team-alt'?'var(--color-ink)':vsPar<0?'var(--color-success)':vsPar>0?'var(--color-error)':'var(--color-ink)'}}>
                     {h2hStep==='playing'&&multiMode!=='team-scramble'&&multiMode!=='team-alt' ? (matchScore===0?'AS':matchScore>0?`${matchScore} UP`:`${Math.abs(matchScore)} DN`) : (vsParStr??'E')}
                   </div>
                 )}
               </div>
-              <button onClick={()=>setShowRules(true)} style={{background:'transparent',border:'1px solid rgba(255,255,255,0.12)',color:'rgba(255,255,255,0.3)',fontSize:11,fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'inherit',width:22,height:22,borderRadius:'50%',flexShrink:0}}>?</button>
+              <button data-testid="golf-rules-btn" aria-label="How to play" onClick={()=>setShowRules(true)} style={{background:'transparent',border:'none',padding:0,margin:-11,width:44,height:44,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'inherit',flexShrink:0}}>
+                <span aria-hidden="true" style={{border:'1px solid rgb(255 255 255 / .16)',color:'var(--color-muted)',fontSize:11,fontWeight:600,display:'flex',alignItems:'center',justifyContent:'center',width:22,height:22,borderRadius:'50%',boxSizing:'border-box'}}>?</span>
+              </button>
             </div>
             {/* Hole view */}
             {currentHole && (()=>{
@@ -4787,7 +4789,7 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
 function ScoreCell({score,par}:{score:number;par:number}){
   const diff=score-par
   const outer={display:'flex',alignItems:'center',justifyContent:'center',width:18,height:18}
-  const num={display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:900}
+  const num={display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:800,fontVariantNumeric:'tabular-nums'}
   if(diff<=-2) return(
     <div style={{...outer,borderRadius:'50%',border:'2px solid #22c55e'}}>
       <div style={{...num,width:11,height:11,borderRadius:'50%',border:'1.5px solid #22c55e',color:'white'}}>{score}</div>
@@ -4851,7 +4853,7 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults,h2hHoleStrokes
   const ROW_H = h2hRows ? 15 : 20
   const COL_W = 28
   const LABEL_W = 46
-  const rowBorder = '1px solid rgba(255,255,255,0.07)'
+  const rowBorder = '1px solid var(--color-rule)'
   const logoSrc = course ? COURSE_LOGOS[course] : undefined
   const GRID_H = 60
 
@@ -4882,15 +4884,15 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults,h2hHoleStrokes
       <div ref={containerRef} style={{flex:1,display:'flex',minWidth:0}}>
         {/* Label column */}
         <div style={{width:LABEL_W,flexShrink:0}}>
-          <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)',borderBottom:rowBorder}}>HOLE</div>
-          <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)',borderBottom:rowBorder}}>PAR</div>
+          <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'var(--color-muted)',letterSpacing:'0.08em',borderBottom:rowBorder}}>HOLE</div>
+          <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'var(--color-muted)',letterSpacing:'0.08em',borderBottom:rowBorder}}>PAR</div>
           {h2hRows ? (
             <>
               <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:800,color:'#22c55e',borderBottom:rowBorder}}>YOU</div>
               <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:800,color:'#fbbf24',overflow:'hidden',whiteSpace:'nowrap'}}>{oppLabel||'OPP'}</div>
             </>
           ) : (
-            <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.4)'}}>SCORE</div>
+            <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'flex-end',paddingRight:6,fontSize:10,fontWeight:700,color:'var(--color-muted)',letterSpacing:'0.08em'}}>SCORE</div>
           )}
         </div>
 
@@ -4899,11 +4901,11 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults,h2hHoleStrokes
           {holes.map((h,i)=>{
             const isCurrent = i === currentIdx
             return(
-              <div key={i} style={{width:COL_W,flexShrink:0,borderLeft:'1px solid rgba(255,255,255,0.07)'}}>
-                <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:isCurrent?900:600,color:isCurrent?'white':'rgba(255,255,255,0.55)',borderBottom:rowBorder,borderTop:isCurrent?'2px solid rgba(255,255,255,0.5)':'2px solid transparent'}}>
+              <div key={i} data-current={isCurrent?'1':undefined} style={{width:COL_W,flexShrink:0,borderLeft:rowBorder,fontVariantNumeric:'tabular-nums'}}>
+                <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:isCurrent?800:600,color:isCurrent?'var(--color-ink)':'var(--color-ink-2)',background:isCurrent?'rgb(255 255 255 / .08)':undefined,borderRadius:isCurrent?4:undefined,borderBottom:rowBorder,borderTop:isCurrent?'2px solid var(--color-accent-2)':'2px solid transparent'}}>
                   {h.number}
                 </div>
-                <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:500,color:'rgba(255,255,255,0.45)',borderBottom:rowBorder}}>
+                <div style={{height:ROW_H,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:600,color:'var(--color-muted)',borderBottom:rowBorder}}>
                   {h.par}
                 </div>
                 {h2hRows ? (()=>{
