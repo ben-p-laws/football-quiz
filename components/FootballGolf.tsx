@@ -1128,6 +1128,9 @@ export default function FootballGolf(){
   const [h2hResultCopied, setH2HResultCopied] = useState(false)
   const [h2hSdBanner, setH2HSdBanner] = useState(false)
   const [h2hError, setH2HError] = useState('')
+  // Which SetupScreen step to open on next mount (ux-tester 008: full/started room → own game)
+  const [setupStartStep, setSetupStartStep] = useState<'home'|'solo'|'vs-friend'>('home')
+  useEffect(()=>{ if(setupStartStep!=='home'&&phase==='setup'&&h2hStep==='off') setSetupStartStep('home') },[setupStartStep,phase,h2hStep])
   const [h2hLinkCopied, setH2HLinkCopied] = useState(false)
   const [h2hFinishHoleReady, setH2HFinishHoleReady] = useState(false)
   const [h2hIsMyTurn, setH2HIsMyTurn] = useState(true)
@@ -3206,6 +3209,20 @@ export default function FootballGolf(){
     determineTurn(rem,oppRem??rem,hi)
   }
 
+  // Full or started room: leave the join screen for the vs Friend setup or solo, name kept (ux-tester 008)
+  function leaveDeadJoin(step:'solo'|'vs-friend'){
+    const url=new URL(window.location.href)
+    if(url.searchParams.has('room')){ url.searchParams.delete('room'); window.history.replaceState(null,'',url.toString()) }
+    setH2HError('')
+    setH2HCodeFromUrl(false)
+    setH2HJoinInput('')
+    setH2HRoomCfg(null)
+    if(step==='vs-friend') setMultiMode('h2h-1v1')
+    setSetupStartStep(step)
+    setH2HStep('off')
+    setPhase('setup')
+  }
+
   function leaveH2HMatch(){
     stopH2HPoll()
     localStorage.removeItem(H2H_ACTIVE_KEY)
@@ -3380,6 +3397,7 @@ export default function FootballGolf(){
 
   if(h2hStep==='join'){
     const codeFromUrl = h2hCodeFromUrl
+    const joinDeadEnd = h2hError==='Room is full'||h2hError==='Game already started'
     return(<><NavBar />
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center'}}>
@@ -3394,10 +3412,18 @@ export default function FootballGolf(){
           <input style={{...h2hInputStyle,textTransform:'uppercase',letterSpacing:'0.15em',fontSize:18,fontWeight:900,textAlign:'center'}} placeholder="ROOM CODE" value={h2hJoinInput} onChange={e=>{setH2HJoinInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));setH2HError('')}} onKeyDown={e=>e.key==='Enter'&&joinH2HRoom()} maxLength={6} autoCapitalize="characters" autoComplete="off" spellCheck={false}/>
         )}
         {h2hError&&<div style={{fontSize:12,color:'#ef4444',fontWeight:700}}>{h2hError}</div>}
+        {joinDeadEnd?(
+          <div data-testid="h2h-join-dead-end" style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10,width:'100%',maxWidth:300}}>
+            <div style={{fontSize:14,color:'rgba(255,255,255,0.7)',textAlign:'center'}}>This game is already going.</div>
+            <button data-testid="h2h-start-own" style={{...h2hBtnStyle,width:'100%',padding:'13px 0'}} onClick={()=>leaveDeadJoin('vs-friend')}>Start your own vs Friend game →</button>
+            <button data-testid="h2h-play-solo" style={{...h2hSecBtnStyle,width:'100%',padding:'13px 0'}} onClick={()=>leaveDeadJoin('solo')}>Play solo</button>
+          </div>
+        ):(
         <div style={{display:'flex',gap:10}}>
           <button style={h2hSecBtnStyle} onClick={()=>setH2HStep('off')}>← Back</button>
           <button style={h2hBtnStyle} onClick={joinH2HRoom}>Join →</button>
         </div>
+        )}
       </div>
     </>)
   }
@@ -3684,7 +3710,7 @@ export default function FootballGolf(){
 
   if(phase==='club-lobby'&&lobbyClub) return(<><NavBar /><ClubLobbyScreen club={lobbyClub} onBack={()=>setPhase('setup')} /></>)
   if(phase==='tournament-setup'&&pendingTournamentId) return(<><NavBar /><TournamentSetupScreen tournamentId={pendingTournamentId} onPlay={()=>startTournamentGame(pendingTournamentId!)} onBack={()=>setPhase('setup')} /></>)
-  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} /></>)
+  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} initialStep={setupStartStep} /></>)
   if(phase==='done')  return <><NavBar /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
   if(phase==='daily-setup') return <><NavBar /><DailySetupScreen onPlay={startDailyChallenge} onBack={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
@@ -5722,7 +5748,7 @@ function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
 // H2H turn banner row height. The hole box sits directly below this row.
 const TURN_BANNER_H = 29
 type MultiMode = 'h2h-1v1'|'h2h-scramble'|'h2h-alt'|'team-scramble'|'team-alt'
-function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
+function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
   numHoles:number; setNumHoles:(n:any)=>void
@@ -5736,6 +5762,7 @@ function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,
   onTournament:(id:string)=>void
   playerName:string; setPlayerName:(n:string)=>void
   dataMode:'pl'|'euro'; setDataMode:(m:'pl'|'euro')=>void
+  initialStep?:'home'|'solo'|'vs-friend'
 }){
   const [mode,setMode] = useState<'solo'|'multiplayer'>('solo')
   const [hcpExpanded, setHcpExpanded] = useState(false)
@@ -5756,7 +5783,7 @@ function SetupScreen({courseMode,setCourseMode,selectedCourse,setSelectedCourse,
       .catch(()=>{})
   },[])
 
-  const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'>('home')
+  const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'>(initialStep)
   const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
   const maxW:React.CSSProperties = {width:'100%',maxWidth:420}
 
