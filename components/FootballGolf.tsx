@@ -1398,6 +1398,8 @@ export default function FootballGolf(){
   // Simultaneous shot reveal: teammate (scramble) or opp captain (alt tee)
   useEffect(()=>{
     if(!h2hOppShotReady||!h2hPendingShot.current) return
+    // A late reply from the previous hole's poll must not land on this hole
+    if(typeof h2hOppShotReady.hole_idx==='number'&&h2hOppShotReady.hole_idx!==holeIdx){setH2HOppShotReady(null);return}
     const oRem=h2hOppShotReady.remaining_after
     const oPP=h2hOppShotReady.past_pin
     const oHoledOut=h2hOppShotReady.holed_out
@@ -1448,6 +1450,8 @@ export default function FootballGolf(){
   useEffect(()=>{
     if(!h2hOppTurnShot) return
     setH2HOppTurnShot(null)
+    // A late reply from the previous hole's poll must not land on this hole
+    if(typeof h2hOppTurnShot.hole_idx==='number'&&h2hOppTurnShot.hole_idx!==holeIdx) return
     setH2HWaiting(false)
     const oRem=h2hOppTurnShot.remaining_after
     const oPP=h2hOppTurnShot.past_pin
@@ -2617,6 +2621,20 @@ export default function FootballGolf(){
     if(h2hPollRef.current){clearInterval(h2hPollRef.current);h2hPollRef.current=null}
   }
 
+  // Start the one H2H poll. Like startLobbyPoll: skip a tick while a fetch is in flight, and the tick
+  // gets isCurrent() to check after each await, so a reply that lands after this poll was stopped or
+  // replaced (next hole, turn change) can't write into the new hole or stop the new poll.
+  function runH2HPoll(tick:(isCurrent:()=>boolean)=>Promise<void>,ms=1500){
+    stopH2HPoll()
+    let inFlight=false
+    const poll:ReturnType<typeof setInterval>=setInterval(async()=>{
+      if(inFlight) return
+      inFlight=true
+      try{await tick(()=>h2hPollRef.current===poll)}finally{inFlight=false}
+    },ms)
+    h2hPollRef.current=poll
+  }
+
   function mergeOppShot(s:any){
     if(!s?.player_names) return
     const shotNum=s.shot_idx+1
@@ -2629,10 +2647,9 @@ export default function FootballGolf(){
   }
 
   function startSimultaneousPoll(hi:number, shotIdx:number){
-    stopH2HPoll()
-    h2hPollRef.current=setInterval(async()=>{
+    runH2HPoll(async(isCurrent)=>{
       const d=await fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}&holeIdx=${hi}`).then(r=>r.json()).catch(()=>null)
-      if(!d) return
+      if(!isCurrent()||!d) return
       const shots:any[]=d.shots||[]
 
       if(h2hGameModeRef.current==='h2h-scramble'){
@@ -2665,11 +2682,10 @@ export default function FootballGolf(){
 
   // Waiting team polls for active opp team's shot(s) (2v2)
   function startOppTeamPoll(hi:number){
-    stopH2HPoll()
     const lastSeen=h2hOppShotIdxRef.current
-    h2hPollRef.current=setInterval(async()=>{
+    runH2HPoll(async(isCurrent)=>{
       const d=await fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}&holeIdx=${hi}`).then(r=>r.json()).catch(()=>null)
-      if(!d) return
+      if(!isCurrent()||!d) return
       const shots:any[]=d.shots||[]
       if(h2hGameModeRef.current==='h2h-scramble'){
         const nextIdx=lastSeen+1
@@ -2695,11 +2711,10 @@ export default function FootballGolf(){
 
   // Active team's inactive player polls for their partner's shot (2v2)
   function startPartnerPoll(hi:number){
-    stopH2HPoll()
     const lastSeen=h2hOppShotIdxRef.current
-    h2hPollRef.current=setInterval(async()=>{
+    runH2HPoll(async(isCurrent)=>{
       const d=await fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}&holeIdx=${hi}`).then(r=>r.json()).catch(()=>null)
-      if(!d) return
+      if(!isCurrent()||!d) return
       const shots:any[]=d.shots||[]
       const newShot=shots.find((s:any)=>s.player_id===h2hPartnerId.current&&s.shot_idx>lastSeen)
       if(newShot){stopH2HPoll();h2hOppShotIdxRef.current=newShot.shot_idx;setH2HOppTurnShot(newShot)}
@@ -2708,10 +2723,9 @@ export default function FootballGolf(){
 
   // Waiting team polls for opp team's hole completion (2v2)
   function startOppTeamHolePoll(hi:number){
-    stopH2HPoll()
-    h2hPollRef.current=setInterval(async()=>{
+    runH2HPoll(async(isCurrent)=>{
       const d=await fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}&holeIdx=${hi}`).then(r=>r.json()).catch(()=>null)
-      if(!d) return
+      if(!isCurrent()||!d) return
       const shots:any[]=d.shots||[]
       const oppFinished=shots.find((s:any)=>s.holed_out&&(s.player_id===h2hOppTeamIds.current[0]||s.player_id===h2hOppTeamIds.current[1]))
       if(oppFinished){
@@ -2725,13 +2739,13 @@ export default function FootballGolf(){
   }
 
   function startOppPoll(hi:number){
-    stopH2HPoll()
     const lastSeen=h2hOppShotIdxRef.current
-    h2hPollRef.current=setInterval(async()=>{
+    runH2HPoll(async(isCurrent)=>{
       const [d,roomD]=await Promise.all([
         fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}&holeIdx=${hi}`).then(r=>r.json()).catch(()=>null),
         fetch(`/api/golf-room?roomId=${h2hRoomIdRef.current}`).then(r=>r.json()).catch(()=>null),
       ])
+      if(!isCurrent()) return
       // Update opp's current question from room config even before they submit
       const previewQ=roomD?.room?.config?.[`currentQ_${h2hOppId.current}`]
       if(previewQ) setH2HOppLastQuestion(previewQ)
