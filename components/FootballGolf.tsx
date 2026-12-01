@@ -2481,14 +2481,15 @@ export default function FootballGolf(){
     const par=currentHole?.par??4
     const diff=finalStrokes-par
     const resultMap:{[k:number]:{label:string;color:string}}={
-      [-3]:{label:'Albatross',color:'#22c55e'},
-      [-2]:{label:'Eagle',color:'#22c55e'},
-      [-1]:{label:'Birdie',color:'#22c55e'},
-      [0]: {label:'Par',color:'#94a3b8'},
-      [1]: {label:'Bogey',color:'#ef4444'},
-      [2]: {label:'Double Bogey',color:'#ef4444'},
+      [-3]:{label:'Albatross',color:'var(--color-accent-2)'},
+      [-2]:{label:'Eagle',color:'var(--color-accent-2)'},
+      [-1]:{label:'Birdie',color:'var(--color-success)'},
+      [0]: {label:'Par',color:'var(--color-ink)'},
+      [1]: {label:'Bogey',color:'var(--color-warning)'},
+      [2]: {label:'Double Bogey',color:'var(--color-error)'},
+      [3]: {label:'Triple Bogey',color:'var(--color-error)'},
     }
-    const res=resultMap[diff]??{label:`+${diff}`,color:'#ef4444'}
+    const res=resultMap[diff]??(diff<0?{label:'Albatross',color:'var(--color-accent-2)'}:{label:`+${diff}`,color:'var(--color-error)'})
     setHoleResult({...res,diff})
 
     if(h2hStep==='playing'){
@@ -2794,9 +2795,9 @@ export default function FootballGolf(){
     // A hole can be reached from several paths (poll, opp-shot effect, my last shot); score it once.
     if(h2hResolvedHoleRef.current===holeIdx) return
     h2hResolvedHoleRef.current=holeIdx
-    let delta=0,label='Halved',color='#94a3b8'
-    if(myStrokes<oppStrokes){delta=1;label='Hole Won';color='#22c55e'}
-    else if(myStrokes>oppStrokes){delta=-1;label='Hole Lost';color='#ef4444'}
+    let delta=0,label='Halved',color='var(--color-ink)'
+    if(myStrokes<oppStrokes){delta=1;label='Hole Won';color='var(--color-success)'}
+    else if(myStrokes>oppStrokes){delta=-1;label='Hole Lost';color='var(--color-error)'}
     setMatchScore(prev=>prev+delta)
     setH2HHoleResults(prev=>[...prev, delta===1?'W':delta===-1?'L':'H'])
     setH2HHoleStrokes(prev=>{const n=[...prev];n[holeIdx]={me:myStrokes,opp:oppStrokes};return n})
@@ -3757,6 +3758,7 @@ export default function FootballGolf(){
         * { box-sizing:border-box; }
         input::placeholder { color:rgba(255,255,255,0.35); }
         ${PICK_CSS}
+        ${RESULT_CSS}
         input:focus::placeholder { color:transparent; }
         input:focus { outline:none; }
         @keyframes clubSwing {
@@ -3781,6 +3783,15 @@ export default function FootballGolf(){
           100% { opacity:0; transform:translate(-50%,-50%) scale(0.9); }
         }
         .hole-result-pop { animation: holeResultIn 3s ease-in-out forwards; }
+        @keyframes holeResultFade {
+          0%   { opacity:0; }
+          15%  { opacity:1; }
+          80%  { opacity:1; }
+          100% { opacity:0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .hole-result-pop { animation: holeResultFade 2s linear forwards; }
+        }
         @keyframes turnPulse {
           0%   { filter:brightness(1); }
           40%  { filter:brightness(1.8); }
@@ -3850,45 +3861,40 @@ export default function FootballGolf(){
 
       {holeResult && (
         <div style={{position:'fixed',inset:0,zIndex:999,pointerEvents:h2hFinishHoleReady?'auto':'none',background:h2hFinishHoleReady?'rgba(0,0,0,0.6)':'transparent',display:'flex',alignItems:'center',justifyContent:'center'}}>
-          <div className={h2hFinishHoleReady?undefined:'hole-result-pop'} style={{
+          <div data-testid="golf-hole-result" className={h2hFinishHoleReady?'fg-hole-pop':'fg-hole-pop hole-result-pop'} style={{
             position:h2hFinishHoleReady?'relative':'absolute',
             top:h2hFinishHoleReady?undefined:'50%',
             left:h2hFinishHoleReady?undefined:'50%',
             transform:h2hFinishHoleReady?undefined:'translate(-50%,-50%)',
-            textAlign:'center',
-            background:'rgba(10,15,30,0.95)',
-            border:`3px solid ${holeResult.color}`,
-            borderRadius:20,
-            padding:'28px 48px',
-            boxShadow:`0 0 60px ${holeResult.color}55`,
-          }}>
-            <div style={{fontSize:13,fontWeight:700,color:'rgba(255,255,255,0.5)',letterSpacing:'0.1em',textTransform:'uppercase',marginBottom:6}}>
-              Hole {currentHole?.number} · {currentHole?.par && `Par ${currentHole.par}`}
+            ['--hr' as string]:holeResult.color,
+          } as React.CSSProperties}>
+            <div className="fg-hole-eyebrow">
+              Hole {currentHole?.number}{currentHole?.par ? ` · Par ${currentHole.par}` : ''}
             </div>
-            <div style={{fontSize:42,fontWeight:900,color:holeResult.color,lineHeight:1}}>
+            <div className="fg-hole-label" data-testid="golf-hole-label">
               {holeResult.label}
             </div>
             {h2hFinishHoleReady ? (
               <>
                 {holeResult.note&&(
-                  <div data-testid="h2h-hole-note" style={{fontSize:14,fontWeight:700,color:'rgba(255,255,255,0.8)',marginTop:8,maxWidth:260,marginLeft:'auto',marginRight:'auto'}}>
+                  <div data-testid="h2h-hole-note" style={{fontSize:14,fontWeight:600,color:'var(--color-ink-2)',marginTop:8,maxWidth:260,marginLeft:'auto',marginRight:'auto'}}>
                     {holeResult.note}
                   </div>
                 )}
                 {h2hHoleStrokes[holeIdx]&&(
-                  <div data-testid="h2h-hole-totals" style={{fontSize:18,fontWeight:800,color:'white',marginTop:10}}>
+                  <div data-testid="h2h-hole-totals" style={{fontSize:15,fontWeight:700,color:'var(--color-ink-2)',marginTop:10,fontVariantNumeric:'tabular-nums'}}>
                     You {h2hHoleStrokes[holeIdx].me} · {h2hOppName||oppWord} {h2hHoleStrokes[holeIdx].opp}
                   </div>
                 )}
-                <div style={{fontSize:16,fontWeight:700,color:'rgba(255,255,255,0.6)',marginTop:10}}>
+                <div style={{fontSize:16,fontWeight:700,color:'var(--color-ink)',marginTop:10}}>
                   {matchScore===0?'All Square':matchScore>0?`${matchScore} UP`:`${Math.abs(matchScore)} DOWN`}
                 </div>
-                <button onClick={advanceH2HHole} style={{marginTop:20,background:holeResult.color,color:'white',border:'none',borderRadius:10,padding:'12px 32px',fontSize:14,fontWeight:900,cursor:'pointer',fontFamily:'inherit'}}>
+                <button className="fg-hole-btn" autoFocus onClick={advanceH2HHole}>
                   {holeIdx+1>=holes.length?'View Result':'Next Hole →'}
                 </button>
               </>
-            ) : (
-              <div style={{fontSize:20,fontWeight:700,color:'white',marginTop:8}}>
+            ) : holeResult.diff>=4 ? null : (
+              <div className="fg-hole-diff" data-testid="golf-hole-diff">
                 {holeResult.diff===0?'E':holeResult.diff>0?`+${holeResult.diff}`:holeResult.diff}
               </div>
             )}
@@ -4386,28 +4392,20 @@ export default function FootballGolf(){
 
 function BunkerPanel({bq,onAnswer}:{bq:BunkerQ;onAnswer:(idx:number)=>void}){
   return(
-    <div style={{flex:1,background:'#2a1f00',border:'1px solid #f59e0b',borderRadius:12,padding:'14px 16px',display:'flex',flexDirection:'column',gap:10}}>
-      <div>
-        <div style={{fontSize:10,fontWeight:800,color:'#f59e0b',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:4}}>🏖️ Sand Trap — Answer to play on</div>
-        <div style={{fontSize:13,fontWeight:800,color:'white',lineHeight:1.4}}>{bq.q}</div>
-        <div style={{fontSize:10,color:'rgba(255,255,255,0.4)',marginTop:3}}>Wrong answer = bad lie next shot</div>
-      </div>
-      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:7}}>
-        {bq.opts.map((opt,i)=>(
-          <button
-            key={i}
-            onClick={()=>onAnswer(i)}
-            style={{
-              background:'#1e2d4a',border:'1px solid #2a3d5e',borderRadius:8,
-              padding:'10px 8px',fontSize:12,fontWeight:700,color:'white',
-              cursor:'pointer',fontFamily:'inherit',textAlign:'left',lineHeight:1.3,
-            }}
-            onMouseEnter={e=>(e.currentTarget.style.background='rgba(245,158,11,0.15)')}
-            onMouseLeave={e=>(e.currentTarget.style.background='#1e2d4a')}
-          >
-            {opt}
-          </button>
-        ))}
+    <div className="fg-res-slot">
+      <div className="fg-res" data-tone="warning" data-testid="golf-bunker-q">
+        <div>
+          <div className="fg-res-label"><ResIcon name="sand"/>Sand trap · Answer to play on</div>
+          <div className="fg-res-q">{bq.q}</div>
+          <div className="fg-res-note">Wrong answer means a bad lie next shot</div>
+        </div>
+        <div className="fg-res-opts">
+          {bq.opts.map((opt,i)=>(
+            <button key={i} className="fg-res-opt" onClick={()=>onAnswer(i)}>
+              {opt}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -4418,21 +4416,18 @@ function BunkerPanel({bq,onAnswer}:{bq:BunkerQ;onAnswer:(idx:number)=>void}){
 function LieResultPanel({result,onContinue}:{result:'good'|'bad';onContinue:()=>void}){
   const good = result==='good'
   return(
-    <div style={{flex:1,background:good?'#0d2d1a':'#2a1400',border:`1px solid ${good?'#22c55e':'#f59e0b'}`,borderRadius:12,padding:'16px',display:'flex',flexDirection:'column',gap:10}}>
-      <div style={{fontSize:20,fontWeight:900,color:good?'#22c55e':'#f59e0b',textAlign:'center'}}>
-        {good?'✅ Good Lie!':'⚠️ Bad Lie!'}
+    <div className="fg-res-slot">
+      <div className="fg-res" data-tone={good?'success':'warning'} data-testid="golf-lie-result">
+        <div>
+          <div className="fg-res-head"><ResIcon name={good?'check':'alert'}/>{good?'Good lie':'Bad lie'}</div>
+          <div className="fg-res-sub">
+            {good
+              ? 'Correct answer. Your next shot plays normally from the sand.'
+              : 'Wrong answer. Bad lie: next category is harder.'}
+          </div>
+        </div>
+        <button className="fg-res-btn" autoFocus onClick={onContinue}>Play from the bunker</button>
       </div>
-      <div style={{fontSize:13,color:'rgba(255,255,255,0.65)',lineHeight:1.5}}>
-        {good
-          ? 'Correct answer — good lie in the bunker. Next shot plays normally from the sand.'
-          : 'Wrong answer — bad lie in the sand. Your next shot will be harder: the category will be restricted to a single season, so scores are likely to be lower.'}
-      </div>
-      <button
-        onClick={onContinue}
-        style={{background:good?'#16a34a':'#b45309',color:'white',border:'none',borderRadius:8,padding:'11px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}
-      >
-        Play from the bunker →
-      </button>
     </div>
   )
 }
@@ -4441,18 +4436,16 @@ function LieResultPanel({result,onContinue}:{result:'good'|'bad';onContinue:()=>
 
 function GimmePanel({remaining,onAccept}:{remaining:number;onAccept:()=>void}){
   return(
-    <div style={{background:'#0d2d1a',border:'1px solid #22c55e',borderRadius:12,padding:'16px',display:'flex',flexDirection:'column',gap:10,textAlign:'center'}}>
-      <div style={{fontSize:22,fontWeight:900,color:'#22c55e'}}>🤝 Gimme!</div>
-      <div style={{fontSize:13,color:'rgba(255,255,255,0.6)',lineHeight:1.4}}>
-        {remaining === 0 ? 'Ball is at the pin' : `${remaining} yds from the pin`} — close enough to concede
+    <div className="fg-res-slot">
+      <div className="fg-res" data-tone="success">
+        <div>
+          <div className="fg-res-head"><ResIcon name="hand"/>Gimme</div>
+          <div className="fg-res-sub">
+            {remaining === 0 ? 'Ball is at the pin' : `${remaining} yds from the pin`}, close enough to concede. Counts as +1 stroke.
+          </div>
+        </div>
+        <button className="fg-res-btn" autoFocus onClick={onAccept}>Pick it up</button>
       </div>
-      <div style={{fontSize:10,color:'rgba(255,255,255,0.3)'}}>Counts as +1 stroke</div>
-      <button
-        onClick={onAccept}
-        style={{background:'#16a34a',color:'white',border:'none',borderRadius:8,padding:'11px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}
-      >
-        Pick it up →
-      </button>
     </div>
   )
 }
@@ -4988,6 +4981,55 @@ const PICK_CSS = `
   .fg-pick-skel span { display:block; height:12px; border-radius:6px; background:rgb(255 255 255 / .06); }
 `
 
+// Shot, bunker, lie and gimme result card (ui-reviewer 010). The outer .fg-res-slot is the protected
+// flex:1 box of the left panel; the card inside it is height:auto so it never stretches.
+const RESULT_CSS = `
+  .fg-res-slot { flex:1; min-height:0; display:flex; flex-direction:column; }
+  .fg-res { --res:var(--color-rule); --res-ink:var(--color-ink); position:relative; overflow:hidden; background:var(--color-paper-2); border:1px solid var(--res); border-radius:16px; padding:16px 16px 16px 19px; display:flex; flex-direction:column; gap:10px; }
+  .fg-res::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--res); }
+  .fg-res[data-tone="normal"]::before { background:rgb(255 255 255 / .18); }
+  .fg-res[data-tone="success"] { --res:var(--color-success); --res-ink:var(--color-success); }
+  .fg-res[data-tone="warning"] { --res:var(--color-warning); --res-ink:var(--color-warning); }
+  .fg-res[data-tone="error"] { --res:var(--color-error); --res-ink:var(--color-error); }
+  .fg-res-head { display:flex; align-items:center; justify-content:center; gap:8px; font-size:22px; font-weight:800; line-height:1.15; color:var(--res-ink); font-variant-numeric:tabular-nums; letter-spacing:-0.01em; }
+  .fg-res-head svg { flex-shrink:0; }
+  .fg-res-sub { font-size:13px; font-weight:500; color:var(--color-muted); text-align:center; line-height:1.4; margin-top:3px; }
+  .fg-res-rows { display:flex; flex-direction:column; gap:5px; }
+  .fg-res-row { display:flex; justify-content:space-between; gap:8px; font-size:13px; }
+  .fg-res-row span:first-child { font-weight:600; color:var(--color-ink-2); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fg-res-row span:last-child { font-weight:800; color:var(--color-ink); font-variant-numeric:tabular-nums; }
+  .fg-res-row span.fg-res-zero { color:var(--color-muted); }
+  .fg-res-total { display:flex; justify-content:space-between; font-size:14px; font-weight:800; color:var(--color-ink); border-top:1px solid var(--color-rule); padding-top:7px; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .fg-res-btn { width:100%; background:var(--color-accent-2); color:var(--color-accent-ink); border:none; border-radius:999px; padding:12px 0; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; white-space:nowrap; }
+  .fg-res-btn:hover { filter:brightness(1.06); }
+  .fg-res-btn:focus-visible { outline:2px solid var(--color-focus); outline-offset:3px; }
+  .fg-res-label { font-size:10px; font-weight:700; color:var(--color-warning); text-transform:uppercase; letter-spacing:0.08em; display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .fg-res-q { font-size:14px; font-weight:700; color:var(--color-ink); line-height:1.4; }
+  .fg-res-note { font-size:12px; color:var(--color-muted); margin-top:4px; }
+  .fg-res-opts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .fg-res-opt { min-height:48px; background:rgb(255 255 255 / .06); border:1px solid var(--color-rule); border-radius:12px; padding:10px; font-size:14px; font-weight:600; color:var(--color-ink); cursor:pointer; font-family:inherit; text-align:left; line-height:1.3; transition:border-color .15s; }
+  .fg-res-opt:hover, .fg-res-opt:focus-visible { border-color:var(--color-warning); outline:none; }
+  .fg-hole-pop { text-align:center; background:color-mix(in oklab, var(--color-paper-2) 96%, transparent); border:2px solid var(--hr); border-radius:20px; padding:24px 40px; box-shadow:0 24px 50px -16px rgb(0 0 0 / .6), 0 0 60px color-mix(in oklab, var(--hr) 35%, transparent); }
+  .fg-hole-eyebrow { font-size:11px; font-weight:700; color:var(--color-muted); letter-spacing:0.1em; text-transform:uppercase; margin-bottom:6px; }
+  .fg-hole-label { font-size:40px; font-weight:800; letter-spacing:-0.03em; line-height:1; color:var(--hr); }
+  .fg-hole-diff { font-size:20px; font-weight:800; color:var(--color-ink-2); margin-top:8px; font-variant-numeric:tabular-nums; }
+  .fg-hole-btn { margin-top:20px; background:var(--color-accent-2); color:var(--color-accent-ink); border:none; border-radius:999px; padding:12px 32px; font-size:15px; font-weight:800; cursor:pointer; font-family:inherit; }
+  .fg-hole-btn:focus-visible { outline:2px solid var(--color-focus); outline-offset:3px; }
+`
+
+const RES_ICON_PATHS = {
+  flag: <><path d="M6 21V4"/><path d="M6 4h11l-2.5 3.5L17 11H6"/></>,
+  drop: <path d="M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z"/>,
+  noEntry: <><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></>,
+  sand: <><path d="M3 18c2.5-1.5 4.5-1.5 6 0s3.5 1.5 6 0 4.5-1.5 6 0"/><path d="M8 14V4l7 3-7 3"/></>,
+  hand: <><path d="m11 17 2 2a1.4 1.4 0 0 0 2-2"/><path d="m14 14 2.5 2.5a1.4 1.4 0 0 0 2-2l-3.9-3.9a2.8 2.8 0 0 0-4 0l-.9.9a1.4 1.4 0 0 1-2-2l2.8-2.8a4 4 0 0 1 4.9-.6l.5.3a2.8 2.8 0 0 0 2 .4L21 6"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1.4 1.4 0 0 0 2-2"/><path d="M3 4h8"/></>,
+  check: <><circle cx="12" cy="12" r="8.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></>,
+  alert: <><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></>,
+}
+function ResIcon({name}:{name:keyof typeof RES_ICON_PATHS}){
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{RES_ICON_PATHS[name]}</svg>
+}
+
 function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=false,onChange,onConfirm,onClear}:{
   idx:number;value:string;confirmed:boolean;suggestions:string[];active?:boolean;loading?:boolean
   onChange:(v:string)=>void;onConfirm:(n:string)=>void;onClear:()=>void
@@ -5081,45 +5123,48 @@ function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily}:{
   const overshoot=total-remaining
   const isWater = isOOB && waterDropRemaining !== undefined
 
-  const headline = isWater   ? '💧 Water Hazard!'
-    : isOOB                  ? '🚫 Out of Bounds'
-    : isBunker               ? '🏖️ In the Bunker!'
-    : isHoled                ? '⛳ In the Hole!'
-    : isGimme                ? '🤝 Gimme!'
-    : overshoot>0            ? `${total} yds — past flag`
+  const headline = isWater   ? 'Water hazard'
+    : isOOB                  ? 'Out of bounds'
+    : isBunker               ? 'In the bunker'
+    : isHoled                ? 'In the hole'
+    : isGimme                ? 'Gimme'
+    : overshoot>0            ? `${total} yds, past the flag`
     : `${total} yds`
 
-  const headlineColor = (isOOB&&!isWater)?'#ef4444':isWater?'#60a5fa':isBunker?'#f59e0b':(isHoled||isGimme)?'#22c55e':'white'
+  const icon:keyof typeof RES_ICON_PATHS|null = isWater?'drop':isOOB?'noEntry':isBunker?'sand':isHoled?'flag':isGimme?'hand':null
+  const tone = (isOOB&&!isWater)?'error':(isWater||isBunker)?'warning':(isHoled||isGimme)?'success':'normal'
 
   const subtext = isOOB    ? `${penaltyReason}`
-    : isBunker             ? `Ball in sand trap — answer a question to continue`
-    : isHoled              ? 'Perfect — holed out!'
-    : isGimme              ? `${Math.abs(overshoot) || remaining - total} yds away — tap in conceded`
-    : overshoot>0          ? `${overshoot} yds past the flag — playing from other side`
+    : isBunker             ? `Ball in the sand. Answer a question to play on.`
+    : isHoled              ? 'Holed out.'
+    : isGimme              ? `${Math.abs(overshoot) || remaining - total} yds away, tap-in conceded`
+    : overshoot>0          ? `${overshoot} yds past the flag, playing back from the other side`
     : `${remaining-total} yds remaining`
 
-  const btnLabel = isDaily?'Finish Challenge →':isWater?'Take Drop →':isOOB?'Retake Shot →':isBunker?'Face the Bunker Question →':(isHoled||isGimme)?'Finish Hole →':'Next Shot →'
+  const btnLabel = isDaily?'Finish Challenge':isWater?'Take Drop':isOOB?'Retake Shot':isBunker?'Answer the bunker question':(isHoled||isGimme)?'Finish Hole':'Next Shot'
 
   return(
-    <div style={{flex:1,background:'#1e2d4a',borderRadius:12,padding:'14px 16px',display:'flex',flexDirection:'column',gap:10}}>
-      <div style={{textAlign:'center'}}>
-        <div style={{fontSize:22,fontWeight:900,color:headlineColor}}>{headline}</div>
-        <div style={{fontSize:11,color:'rgba(255,255,255,0.45)',marginTop:3}}>{subtext}</div>
-      </div>
-      <div style={{display:'flex',flexDirection:'column',gap:5}}>
-        {breakdown.map(b=>(
-          <div key={b.name} style={{display:'flex',justifyContent:'space-between',fontSize:13}}>
-            <span style={{fontWeight:700,color:'rgba(255,255,255,0.65)'}}>{b.name}</span>
-            <span style={{fontWeight:800,color:'white'}}>{b.value}</span>
-          </div>
-        ))}
-        <div style={{display:'flex',justifyContent:'space-between',fontSize:14,fontWeight:900,color:'white',borderTop:'1px solid rgba(255,255,255,0.1)',paddingTop:7,marginTop:2}}>
-          <span>Total</span><span>{total} yds</span>
+    <div className="fg-res-slot">
+      <div className="fg-res" data-tone={tone} data-testid="golf-shot-result">
+        <div>
+          <div className="fg-res-head">{icon&&<ResIcon name={icon}/>}{headline}</div>
+          <div className="fg-res-sub">{subtext}</div>
         </div>
+        <div className="fg-res-rows">
+          {breakdown.map(b=>(
+            <div key={b.name} className="fg-res-row">
+              <span>{b.name}</span>
+              <span className={b.value===0?'fg-res-zero':undefined}>{b.value}</span>
+            </div>
+          ))}
+          <div className="fg-res-total">
+            <span>Total</span><span>{total} yds</span>
+          </div>
+        </div>
+        <button className="fg-res-btn" autoFocus onClick={onContinue} data-testid="golf-shot-continue">
+          {btnLabel}
+        </button>
       </div>
-      <button onClick={onContinue} style={{background:isOOB?'#7f1d1d':isBunker?'#92400e':'#dc2626',color:'white',border:'none',borderRadius:8,padding:'11px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
-        {btnLabel}
-      </button>
     </div>
   )
 }
