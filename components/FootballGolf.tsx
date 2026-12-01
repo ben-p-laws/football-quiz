@@ -3756,8 +3756,7 @@ export default function FootballGolf(){
       <style>{`
         * { box-sizing:border-box; }
         input::placeholder { color:rgba(255,255,255,0.35); }
-        .fg-input-active::placeholder { color:white; }
-        .fg-input-inactive::placeholder { color:rgba(255,255,255,0.35); }
+        ${PICK_CSS}
         input:focus::placeholder { color:transparent; }
         input:focus { outline:none; }
         @keyframes clubSwing {
@@ -4202,13 +4201,12 @@ export default function FootballGolf(){
                       <span style={{fontSize:10,fontWeight:800,color:'#0a0f1e',background:'rgba(255,255,255,0.55)',borderRadius:4,padding:'1px 5px',textTransform:'uppercase',letterSpacing:'0.04em',flexShrink:0}}>Practice · doesn&apos;t count</span>
                       <span style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.06em'}}>What would you score?</span>
                     </div>
-                    {namesLoading&&<div style={{fontSize:12,color:'var(--color-muted)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
                     {[0,1,2].map((idx,i)=>(
                       <div key={idx}>
                         {i>0&&<div style={{height:'1px',background:'var(--color-rule)',margin:'0 0 6px'}}/>}
                         <PlayerInputRow
                           idx={idx} value={playAlongInputs[idx]}
-                          confirmed={!!playAlongConfirmed[idx]} suggestions={playAlongSuggestions[idx]}
+                          confirmed={!!playAlongConfirmed[idx]} suggestions={playAlongSuggestions[idx]} loading={namesLoading}
                           active={idx===0||!!playAlongConfirmed[idx-1]}
                           onChange={val=>onPlayAlongInputChange(idx,val)}
                           onConfirm={name=>confirmPlayAlongSuggestion(idx,name)}
@@ -4220,7 +4218,7 @@ export default function FootballGolf(){
                         />
                       </div>
                     ))}
-                    {playAlongError&&<div style={{fontSize:12,color:'#dc2626',fontWeight:700,padding:'0 4px'}}>{playAlongError}</div>}
+                    {playAlongError&&<div role="alert" style={{fontSize:12,color:'var(--color-error)',fontWeight:600,padding:'0 4px'}}>{playAlongError}</div>}
                     <div style={{borderTop:'1px solid rgba(255,255,255,0.07)',paddingTop:6,marginTop:2}}>
                       <button
                         onClick={computePlayAlongShot}
@@ -4279,13 +4277,12 @@ export default function FootballGolf(){
             ) : (
               <div style={{display:'flex',flexDirection:'column',gap:6}}>
                 <div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em',paddingBottom:6,borderBottom:'1px solid var(--color-rule)'}}>Pick up to 3 players</div>
-                {namesLoading&&<div style={{fontSize:12,color:'var(--color-muted)',textAlign:'center',padding:'4px 0'}}>Loading players…</div>}
                 {[0,1,2].map((idx,i)=>(
                   <div key={idx}>
                     {i>0&&<div style={{height:'1px',background:'var(--color-rule)',margin:'0 0 6px'}}/>}
                     <PlayerInputRow
                       idx={idx} value={playerInputs[idx]}
-                      confirmed={!!confirmedPlayers[idx]} suggestions={suggestions[idx]}
+                      confirmed={!!confirmedPlayers[idx]} suggestions={suggestions[idx]} loading={namesLoading}
                       active={idx===0||!!confirmedPlayers[idx-1]}
                       onChange={val=>onInputChange(idx,val)} onConfirm={name=>confirmSuggestion(idx,name)}
                       onClear={()=>{
@@ -4296,22 +4293,22 @@ export default function FootballGolf(){
                     />
                   </div>
                 ))}
-                {inputError&&<div style={{fontSize:12,color:'#dc2626',fontWeight:700,padding:'0 4px'}}>{inputError}</div>}
+                {inputError&&<div role="alert" style={{fontSize:12,color:'var(--color-error)',fontWeight:600,padding:'0 4px'}}>{inputError}</div>}
                 <div style={{paddingTop:8}}>
                   <button
                     onClick={submitShot}
                     disabled={confirmedPlayers.every(p=>!p)||isAnimating}
                     style={{
                       width:'100%',
-                      background:confirmedPlayers.every(p=>!p)||isAnimating?'transparent':'#22c55e',
-                      color:confirmedPlayers.every(p=>!p)||isAnimating?'rgba(255,255,255,0.3)':'#0a0f1e',
-                      border:confirmedPlayers.every(p=>!p)||isAnimating?'1px solid rgba(255,255,255,0.1)':'none',
+                      background:confirmedPlayers.every(p=>!p)||isAnimating?'rgb(255 255 255 / .08)':'var(--color-accent-2)',
+                      color:confirmedPlayers.every(p=>!p)||isAnimating?'rgb(255 255 255 / .35)':'var(--color-accent-ink)',
+                      border:'none',
                       borderRadius:100,padding:'12px 0',
-                      fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit',
+                      fontSize:15,fontWeight:800,cursor:confirmedPlayers.every(p=>!p)||isAnimating?'default':'pointer',fontFamily:'inherit',
                       transition:'background 0.2s, color 0.2s',display:'block',
                     }}
                   >
-                    {isAnimating?'⛳ In flight…':'⛳ Take Shot'}
+                    {isAnimating?'In flight…':'Take Shot'}
                   </button>
                 </div>
               </div>
@@ -4952,34 +4949,123 @@ function Scorecard({holes,scores,currentIdx,course,h2hHoleResults,h2hHoleStrokes
 
 // ── Player input row ───────────────────────────────────────────────────────────
 
-function PlayerInputRow({idx,value,confirmed,suggestions,active=true,onChange,onConfirm,onClear}:{
-  idx:number;value:string;confirmed:boolean;suggestions:string[];active?:boolean
+const PICK_ROW_H = 44
+
+// Split a name into [before, match, after] for the typed query, using the same
+// normalisation as the search so accents and apostrophes still line up.
+function splitMatch(name:string,query:string):[string,string,string]{
+  const q=normSearch(query)
+  if(!q) return [name,'','']
+  let norm=''; const map:number[]=[]
+  for(let i=0;i<name.length;i++){
+    const n=normSearch(name[i])
+    for(let k=0;k<n.length;k++){ norm+=n[k]; map.push(i) }
+  }
+  const at=norm.indexOf(q)
+  if(at<0) return [name,'','']
+  const s=map[at], e=map[at+q.length-1]+1
+  return [name.slice(0,s),name.slice(s,e),name.slice(e)]
+}
+
+const PICK_CSS = `
+  .fg-pick { width:100%; min-width:0; border-radius:12px; padding:9px 12px; font-size:16px; font-weight:700; color:var(--color-ink); font-family:inherit; background:var(--color-paper-3); border:1px solid rgb(255 255 255 / .12); transition:border-color .15s, box-shadow .15s; }
+  .fg-pick::placeholder { color:var(--color-muted); font-weight:600; }
+  .fg-pick[aria-disabled="true"]:not(.fg-pick-done) { background:transparent; border-style:dashed; }
+  .fg-pick[aria-disabled="true"]::placeholder { color:rgb(255 255 255 / .35); }
+  .fg-pick:focus { border-color:var(--color-accent-2); box-shadow:0 0 0 3px oklch(88% .195 115 / .2); }
+  .fg-pick:focus::placeholder { color:transparent; }
+  .fg-pick-done { background:rgb(255 255 255 / .05); border-color:rgb(255 255 255 / .08); }
+  .fg-pick-clear { position:absolute; right:-6px; top:50%; transform:translateY(-50%); width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:none; border:none; padding:0; color:var(--color-muted); font-size:18px; line-height:1; cursor:pointer; font-family:inherit; }
+  .fg-pick-clear:hover { color:var(--color-ink); }
+  .fg-pick-list { position:absolute; top:100%; left:0; right:0; z-index:50; margin-top:4px; background:var(--color-paper-3); border:1px solid var(--color-rule); border-radius:12px; box-shadow:0 24px 50px -16px rgb(0 0 0 / .6); max-height:${PICK_ROW_H*5.5}px; overflow-y:auto; overscroll-behavior:contain; }
+  .fg-pick-opt { min-height:${PICK_ROW_H}px; display:flex; align-items:center; padding:0 14px; font-size:14px; font-weight:600; color:var(--color-ink-2); cursor:pointer; border-bottom:1px solid var(--color-rule); }
+  .fg-pick-opt:last-child { border-bottom:none; }
+  .fg-pick-opt b { color:var(--color-ink); font-weight:800; }
+  .fg-pick-opt[aria-selected="true"] { background:rgb(255 255 255 / .06); box-shadow:inset 2px 0 0 var(--color-accent-2); }
+  .fg-pick-empty { min-height:${PICK_ROW_H}px; display:flex; align-items:center; padding:0 14px; font-size:13px; font-weight:500; color:var(--color-muted); }
+  .fg-pick-skel { height:${PICK_ROW_H}px; display:flex; align-items:center; padding:0 14px; border-bottom:1px solid var(--color-rule); }
+  .fg-pick-skel:last-child { border-bottom:none; }
+  .fg-pick-skel span { display:block; height:12px; border-radius:6px; background:rgb(255 255 255 / .06); }
+`
+
+function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=false,onChange,onConfirm,onClear}:{
+  idx:number;value:string;confirmed:boolean;suggestions:string[];active?:boolean;loading?:boolean
   onChange:(v:string)=>void;onConfirm:(n:string)=>void;onClear:()=>void
 }){
+  const uid=React.useId()
+  const listId=`${uid}-list`
+  const [open,setOpen]=useState(false)
+  const [focused,setFocused]=useState(false)
+  const [hi,setHi]=useState(0)
+  const listRef=useRef<HTMLDivElement>(null)
+
+  useEffect(()=>{
+    const el=listRef.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)
+    el?.scrollIntoView({block:'nearest'})
+  },[hi])
+
+  const showList=open&&!confirmed&&suggestions.length>0
+  const showEmpty=open&&!confirmed&&!loading&&value.length>=2&&suggestions.length===0
+  const showSkel=focused&&!confirmed&&loading
+  const expanded=showList||showEmpty||showSkel
+  const hiIdx=Math.min(hi,suggestions.length-1)
+
+  function pick(name:string){ onConfirm(name); setOpen(false) }
+
+  function onKeyDown(e:React.KeyboardEvent<HTMLInputElement>){
+    if(e.key==='Escape'){ if(expanded){ e.preventDefault(); setOpen(false) } return }
+    if(!suggestions.length||confirmed) return
+    if(e.key==='ArrowDown'){ e.preventDefault(); if(!open){ setOpen(true); return } setHi(h=>Math.min(h+1,suggestions.length-1)) }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); setHi(h=>Math.max(h-1,0)) }
+    else if(e.key==='Enter'&&open){ e.preventDefault(); pick(suggestions[hiIdx]) }
+  }
+
   return(
     <div style={{position:'relative'}}>
-      <div style={{display:'flex',gap:6,alignItems:'center'}}>
+      <div style={{position:'relative'}}>
+        {confirmed&&(
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-success)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+            style={{position:'absolute',left:10,top:'50%',transform:'translateY(-50%)',pointerEvents:'none'}}>
+            <path d="M5 12.5l4.5 4.5L19 7.5"/>
+          </svg>
+        )}
         <input
           type="text"
+          role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={listId}
+          aria-activedescendant={showList?`${uid}-opt-${hiIdx}`:undefined}
+          aria-disabled={!active||undefined}
+          aria-label={`Player ${idx+1}`}
           placeholder={idx===0?'Player 1 (required)':`Player ${idx+1} (optional)`}
-          value={value} onChange={e=>onChange(e.target.value)} autoComplete="off"
-          className={active?'fg-input-active':'fg-input-inactive'}
-          style={{flex:1,minWidth:0,background:confirmed?'rgba(34,197,94,0.12)':'transparent',border:`1.5px solid ${confirmed?'rgba(34,197,94,0.4)':'rgba(255,255,255,0.12)'}`,borderRadius:8,padding:'9px 12px',fontSize:16,fontWeight:700,color:'white',fontFamily:'inherit'}}
+          value={value} autoComplete="off"
+          onChange={e=>{ onChange(e.target.value); setOpen(true); setHi(0) }}
+          onFocus={()=>{ setFocused(true); setOpen(true) }}
+          onBlur={()=>{ setFocused(false); setOpen(false) }}
+          onKeyDown={onKeyDown}
+          className={`fg-pick${confirmed?' fg-pick-done':''}`}
+          data-testid={`golf-pick-${idx}`}
+          style={{paddingLeft:confirmed?28:undefined,paddingRight:(value||confirmed)?28:undefined}}
         />
         {(value||confirmed)&&(
-          <button onClick={onClear} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:16,cursor:'pointer',padding:'4px 6px',lineHeight:1}}>×</button>
+          <button type="button" className="fg-pick-clear" aria-label={`Clear player ${idx+1}`} onClick={()=>{ onClear(); setOpen(false) }}>×</button>
         )}
       </div>
-      {suggestions.length>0&&(
-        <div style={{position:'absolute',top:'100%',left:0,right:0,zIndex:50,background:'#1e2d4a',borderRadius:8,marginTop:2,boxShadow:'0 4px 20px rgba(0,0,0,0.6)',overflow:'hidden'}}>
-          {suggestions.map(name=>(
-            <div key={name} onMouseDown={()=>onConfirm(name)}
-              style={{padding:'9px 12px',fontSize:13,fontWeight:700,color:'white',cursor:'pointer',borderBottom:'1px solid rgba(255,255,255,0.05)'}}
-              onMouseEnter={e=>(e.currentTarget.style.background='rgba(220,38,38,0.2)')}
-              onMouseLeave={e=>(e.currentTarget.style.background='transparent')}>
-              {name}
-            </div>
-          ))}
+      {expanded&&(
+        <div ref={listRef} id={listId} role="listbox" aria-label={`Player ${idx+1} suggestions`} className="fg-pick-list" data-testid="golf-pick-list">
+          {showSkel ? [70,55,62].map((w,i)=>(
+            <div key={i} className="fg-pick-skel" aria-hidden="true"><span style={{width:`${w}%`}}/></div>
+          )) : showEmpty ? (
+            <div className="fg-pick-empty" role="option" aria-disabled="true" aria-selected="false" data-testid="golf-pick-empty">No players match &ldquo;{value}&rdquo;</div>
+          ) : suggestions.map((name,i)=>{
+            const [a,m,b]=splitMatch(name,value)
+            return(
+              <div key={name} id={`${uid}-opt-${i}`} data-i={i} role="option" aria-selected={i===hiIdx}
+                className="fg-pick-opt" data-testid="golf-pick-opt"
+                onMouseDown={()=>pick(name)}
+                onPointerMove={e=>{ if(e.pointerType==='mouse'&&hi!==i) setHi(i) }}>
+                <span>{a}{m&&<b>{m}</b>}{b}</span>
+              </div>
+            )
+          })}
         </div>
       )}
     </div>
