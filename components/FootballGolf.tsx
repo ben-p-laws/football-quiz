@@ -1,6 +1,7 @@
 'use client'
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import NavBar from '@/components/NavBar'
+import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
 
@@ -3393,25 +3394,7 @@ export default function FootballGolf(){
 
   // Rules overlay, shared by the game screen and the H2H lobby screens
   const rulesOverlay = showRules && (
-        <div data-testid="golf-rules" onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{position:'fixed',inset:0,zIndex:1200,background:'rgba(0,0,0,0.75)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
-          <div onClick={e=>e.stopPropagation()} style={{background:'#111827',border:'1px solid rgba(255,255,255,0.1)',borderRadius:12,padding:'24px 24px 20px',maxWidth:340,width:'100%',fontFamily:'inherit'}}>
-            <div style={{fontSize:17,fontWeight:900,color:'white',marginBottom:16}}>How to play</div>
-            {([
-              ['👥','Pick up to 3 players per shot'],
-              ['⚽','Their combined stat = shot distance in yards'],
-              ['🏌️','Driver is capped at 300 yds — anything over is OOB'],
-              ['🎯','Land within 5 yards of the pin = auto gimme'],
-            ] as const).map(([icon,text],i)=>(
-              <div key={i} style={{display:'flex',alignItems:'flex-start',gap:12,marginBottom:12}}>
-                <div style={{fontSize:20,lineHeight:1.2,flexShrink:0}}>{icon}</div>
-                <div style={{fontSize:14,color:'rgba(255,255,255,0.75)',lineHeight:1.45}}>{text}</div>
-              </div>
-            ))}
-            <button onClick={()=>{setShowRules(false);localStorage.setItem('golf_rules_seen','1')}} style={{marginTop:4,width:'100%',background:'#22c55e',color:'#0a0f1e',border:'none',borderRadius:100,padding:'12px 0',fontSize:14,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>
-              Got it →
-            </button>
-          </div>
-        </div>
+    <GolfRulesDialog onClose={seen=>{setShowRules(false);if(seen)localStorage.setItem('golf_rules_seen','1')}} />
   )
 
   if(h2hResuming){
