@@ -5812,6 +5812,88 @@ function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
 // H2H turn banner row height. The hole box sits directly below this row.
 const TURN_BANNER_H = 29
 type MultiMode = 'h2h-1v1'|'h2h-scramble'|'h2h-alt'|'team-scramble'|'team-alt'
+// Shared setup-screen styles: solo, vs Friend, Pin Hunt, 3-Hole (ui-reviewer 009, design-system.md 1.5, 2.2, 5)
+const GS_CSS = `
+*{box-sizing:border-box;}
+.gs-page{width:100%;min-height:calc(100dvh - 56px);display:flex;flex-direction:column;align-items:center;padding:0 16px 32px;overflow-x:hidden;
+  background:radial-gradient(700px 360px at 50% -80px, rgba(34,197,94,.16), transparent 70%), var(--color-paper);}
+.gs-col{width:100%;max-width:420px;padding-top:28px;}
+.gs-back{display:block;background:none;border:none;color:var(--color-muted);font:600 13px/1 inherit;font-family:inherit;cursor:pointer;padding:0 16px 0 0;min-height:44px;margin:-14px 0 6px;}
+.gs-back:hover{color:var(--color-ink);}
+.gs-eyebrow{font-size:11px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;}
+.gs-title{font-size:28px;font-weight:800;color:var(--color-ink);letter-spacing:-.04em;line-height:.93;margin:0;}
+.gs-sub{font-size:13px;font-weight:500;color:var(--color-muted);margin-top:8px;}
+.gs-head{margin-bottom:24px;}
+.gs-sec{border-bottom:1px solid var(--color-rule);padding-bottom:14px;margin-bottom:14px;}
+.gs-lbl{font-size:10px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:9px;}
+.gs-seg{display:flex;background:rgb(255 255 255 / .06);border-radius:12px;padding:3px;gap:3px;}
+.gs-seg button{flex:1;min-height:44px;border:none;border-radius:8px;background:transparent;color:var(--color-muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;padding:0 6px;}
+.gs-seg button[aria-pressed="true"]{background:var(--color-paper-3);color:var(--color-ink);font-weight:700;box-shadow:inset 0 1px 0 rgb(255 255 255 / .08);}
+.gs-seg button:disabled,.gs-seg button[aria-disabled="true"]{opacity:.4;cursor:not-allowed;}
+.gs-seg button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;}
+.gs-note{font-size:12px;color:var(--color-muted);margin-top:8px;}
+.gs-field{display:block;width:100%;min-height:48px;background:var(--color-paper-3);color:var(--color-ink);border:1px solid rgb(255 255 255 / .12);border-radius:12px;padding:0 14px;font-size:16px;font-weight:500;font-family:inherit;outline:none;}
+.gs-field::placeholder{color:var(--color-muted);}
+.gs-field:focus{border-color:var(--color-focus);box-shadow:0 0 0 3px oklch(88% .195 115 / .25);}
+.gs-field.gs-warn{border-color:#f59e0b;}
+.gs-selwrap{position:relative;}
+.gs-selwrap select{appearance:none;-webkit-appearance:none;padding-right:40px;cursor:pointer;font-weight:600;}
+.gs-selwrap svg{position:absolute;right:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--color-muted);}
+.gs-step{display:flex;align-items:center;gap:6px;margin-top:10px;}
+.gs-step-lbl{font-size:10px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-right:2px;}
+.gs-step button{width:44px;height:44px;display:grid;place-items:center;background:none;border:none;padding:0;cursor:pointer;color:var(--color-ink-2);font-family:inherit;}
+.gs-step button span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgb(255 255 255 / .06);font-size:16px;line-height:1;}
+.gs-step button:focus-visible{outline:2px solid var(--color-focus);outline-offset:-4px;border-radius:50%;}
+.gs-step-num{font-size:15px;font-weight:800;color:var(--color-ink);min-width:24px;text-align:center;font-variant-numeric:tabular-nums;}
+.gs-card{position:relative;background:var(--color-paper-2);border:1px solid var(--color-rule);border-radius:14px;padding:16px;margin-bottom:20px;}
+.gs-card-eyebrow{font-size:10px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;padding-right:80px;}
+.gs-card-title{font-size:16px;font-weight:700;color:var(--color-ink);}
+.gs-card-desc{font-size:12px;color:var(--color-muted);margin-top:4px;line-height:1.4;}
+.gs-tag{position:absolute;top:14px;right:14px;font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border-radius:4px;padding:2px 6px;line-height:1.6;background:var(--color-accent-2);color:var(--color-accent-ink);}
+.gs-tag.gs-played{background:oklch(76% .13 150 / .14);color:var(--color-success);}
+.gs-modes{display:flex;flex-direction:column;gap:6px;}
+.gs-mode{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 14px;border-radius:12px;background:var(--color-paper-2);border:1px solid var(--color-rule);cursor:pointer;font-family:inherit;text-align:left;width:100%;}
+.gs-mode[aria-pressed="true"]{border-color:var(--color-accent-2);}
+.gs-mode:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;}
+.gs-mode-title{font-size:15px;font-weight:700;color:var(--color-ink);}
+.gs-mode-desc{font-size:12px;color:var(--color-muted);margin-top:2px;}
+.gs-dot{width:6px;height:6px;border-radius:50%;background:var(--color-accent-2);flex-shrink:0;}
+.gs-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px;border:none;border-radius:100px;background:var(--color-accent-2);color:var(--color-accent-ink);font-size:15px;font-weight:800;letter-spacing:-.01em;font-family:inherit;cursor:pointer;
+  box-shadow:0 8px 20px -8px oklch(88% .195 115 / .7);transition:transform var(--dur-micro,120ms) var(--ease-out),box-shadow var(--dur-micro,120ms);}
+.gs-cta:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 26px -8px oklch(88% .195 115 / .85);}
+.gs-cta:active:not(:disabled){transform:none;}
+.gs-cta:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px;}
+.gs-cta:disabled{background:rgb(255 255 255 / .08);color:rgb(255 255 255 / .35);box-shadow:none;cursor:default;}
+.gs-cta2{display:flex;align-items:center;justify-content:center;width:100%;padding:13px;border-radius:100px;background:rgb(255 255 255 / .06);border:1px solid var(--color-rule);color:var(--color-ink);font-size:14px;font-weight:700;font-family:inherit;cursor:pointer;}
+.gs-cta2:hover:not(:disabled){border-color:rgb(255 255 255 / .16);}
+.gs-cta2:disabled{color:rgb(255 255 255 / .35);cursor:default;}
+.gs-cta2:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px;}
+.gs-link{display:block;width:100%;min-height:44px;background:none;border:none;color:var(--color-ink-2);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:10px;}
+.gs-link:hover{color:var(--color-ink);}
+.gs-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgb(255 255 255 / .2);border-top-color:rgb(255 255 255 / .6);animation:gs-spin .8s linear infinite;}
+@keyframes gs-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.gs-cta{transition:none}.gs-spin{animation-duration:2s}}
+`
+
+function GsHeader({title,sub,onBack}:{title:string;sub?:string;onBack:()=>void}){
+  return(
+    <div className="gs-head">
+      <button className="gs-back" onClick={onBack}>← Back</button>
+      <div className="gs-eyebrow">Football Golf</div>
+      <h1 className="gs-title">{title}</h1>
+      {sub&&<div className="gs-sub">{sub}</div>}
+    </div>
+  )
+}
+
+function GsChevron(){
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+}
+
+function GsLoading(){
+  return <><span className="gs-spin" aria-hidden="true"/>Loading…</>
+}
+
 function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
@@ -5989,75 +6071,62 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   // ── Solo config screen ────────────────────────────────────────────────────────
   if(setupStep==='solo'){
     const maxH=courseHoleCount(selectedCourse)
-    const tog=(active:boolean,disabled=false):React.CSSProperties=>({
-      flex:1,background:active?'rgba(255,255,255,.12)':'transparent',
-      color:disabled?'rgba(255,255,255,.18)':(active?'white':'rgba(255,255,255,.4)'),
-      border:'none',borderRadius:3,padding:'9px 0',fontSize:13,
-      fontWeight:active?700:400,cursor:disabled?'not-allowed':'pointer',
-      fontFamily:'inherit',opacity:disabled?0.4:1,
-    })
-    const togWrap:React.CSSProperties={display:'flex',background:'rgba(255,255,255,.06)',borderRadius:5,padding:2,gap:2}
-    const sec:React.CSSProperties={borderBottom:'1px solid rgba(255,255,255,.07)',paddingBottom:14,marginBottom:14}
-    const lbl:React.CSSProperties={fontSize:10,fontWeight:700,color:'rgba(255,255,255,.25)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:9}
+    const wii=courseMode==='real'&&selectedCourse==='wii-golf'
     return(
-      <div style={screenStyle}>
-        <style>{`*{box-sizing:border-box;}`}</style>
-        <div style={{...maxW,paddingTop:20}}>
-          <button onClick={()=>setSetupStep('home')} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',padding:'0 0 20px',display:'block'}}>← Back</button>
-          <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,.3)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:10}}>Football Golf</div>
-          <div style={{fontSize:28,fontWeight:800,color:'white',letterSpacing:'-0.04em',lineHeight:.93,marginBottom:28}}>Solo round</div>
+      <div className="gs-page">
+        <style>{GS_CSS}</style>
+        <div className="gs-col">
+          <GsHeader title="Solo round" onBack={()=>setSetupStep('home')} />
 
-          <div style={sec}>
-            <div style={lbl}>Course type</div>
-            <div style={togWrap}>
-              <button onClick={()=>setCourseMode('real')} style={tog(courseMode==='real')}>Real course</button>
-              <button onClick={()=>setCourseMode('random')} style={tog(courseMode==='random')}>Random holes</button>
+          <div className="gs-sec">
+            <div className="gs-lbl">Course type</div>
+            <div className="gs-seg">
+              <button aria-pressed={courseMode==='real'} onClick={()=>setCourseMode('real')}>Real course</button>
+              <button aria-pressed={courseMode==='random'} onClick={()=>setCourseMode('random')}>Random holes</button>
             </div>
           </div>
 
           {courseMode==='real'&&(
-            <div style={sec}>
-              <div style={lbl}>Course</div>
-              <div style={{position:'relative'}}>
-                <select value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(3) }}
-                  style={{width:'100%',background:'rgba(255,255,255,.06)',color:'white',border:'1px solid rgba(255,255,255,.12)',borderRadius:4,padding:'10px 32px 10px 12px',fontSize:14,fontWeight:600,fontFamily:'inherit',cursor:'pointer',appearance:'none',WebkitAppearance:'none'}}>
+            <div className="gs-sec">
+              <div className="gs-lbl">Course</div>
+              <div className="gs-selwrap">
+                <select className="gs-field" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(3) }}>
                   {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
                   {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
                 </select>
-                <div style={{position:'absolute',right:12,top:'50%',transform:'translateY(-50%)',pointerEvents:'none',color:'rgba(255,255,255,.3)',fontSize:10}}>▼</div>
+                <GsChevron />
               </div>
-              <div style={{display:'flex',alignItems:'center',gap:10,marginTop:10}}>
-                <div style={{fontSize:11,fontWeight:600,color:'rgba(255,255,255,.3)'}}>Start hole</div>
-                <div style={{display:'flex',alignItems:'center',gap:4}}>
-                  <button onClick={()=>setStartHole(startHole===1?maxH:startHole-1)} style={{background:'transparent',color:'rgba(255,255,255,.4)',border:'none',width:24,height:24,fontSize:16,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center'}}>‹</button>
-                  <div style={{fontSize:13,fontWeight:700,color:'white',width:22,textAlign:'center',fontVariantNumeric:'tabular-nums'}}>{String(Math.min(startHole,maxH)).padStart(2,'0')}</div>
-                  <button onClick={()=>setStartHole(startHole===maxH?1:startHole+1)} style={{background:'transparent',color:'rgba(255,255,255,.4)',border:'none',width:24,height:24,fontSize:16,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center'}}>›</button>
-                </div>
+              <div className="gs-step">
+                <div className="gs-step-lbl">Start hole</div>
+                <button onClick={()=>setStartHole(startHole===1?maxH:startHole-1)}><span>‹</span></button>
+                <div className="gs-step-num">{String(Math.min(startHole,maxH)).padStart(2,'0')}</div>
+                <button onClick={()=>setStartHole(startHole===maxH?1:startHole+1)}><span>›</span></button>
               </div>
             </div>
           )}
 
-          <div style={sec}>
-            <div style={lbl}>Holes</div>
-            <div style={togWrap}>
+          <div className="gs-sec">
+            <div className="gs-lbl">Holes</div>
+            <div className="gs-seg">
               {([3,6,9,18] as number[]).map(n=>{
-                const disabled=courseMode==='real'&&selectedCourse==='wii-golf'&&n===18
-                return <button key={n} onClick={()=>{ if(!disabled) setNumHoles(n) }} style={tog(numHoles===n&&!disabled,disabled)}>{n}</button>
+                const disabled=wii&&n===18
+                return <button key={n} disabled={disabled} aria-disabled={disabled||undefined} aria-pressed={numHoles===n&&!disabled} onClick={()=>{ if(!disabled) setNumHoles(n) }}>{n}</button>
               })}
             </div>
+            {wii&&<div className="gs-note">Wii Sports has 9 holes</div>}
           </div>
 
-          <div style={{...sec,marginBottom:28}}>
-            <div style={lbl}>Dataset</div>
-            <div style={togWrap}>
-              <button onClick={()=>setDataMode('pl')} style={tog(dataMode==='pl')}>Premier League</button>
-              <button disabled style={{...tog(false),cursor:'default',opacity:.28}}>Top 5 + CL · soon</button>
+          <div className="gs-sec" style={{marginBottom:28}}>
+            <div className="gs-lbl">Dataset</div>
+            <div className="gs-seg">
+              <button aria-pressed={dataMode==='pl'} onClick={()=>setDataMode('pl')}>Premier League</button>
+              <button disabled aria-disabled="true" aria-pressed={false}>Top 5 + CL</button>
             </div>
+            <div className="gs-note">Top 5 + CL coming soon</div>
           </div>
 
-          <button onClick={onStart} disabled={!metaReady}
-            style={{display:'block',width:'100%',padding:'14px 0',background:metaReady?'#22c55e':'rgba(255,255,255,.08)',color:metaReady?'#0a0f1e':'rgba(255,255,255,.25)',border:'none',borderRadius:100,fontSize:15,fontWeight:800,cursor:metaReady?'pointer':'default',fontFamily:'inherit',letterSpacing:'-.01em'}}>
-            {metaReady?'Tee Off →':'Loading…'}
+          <button className="gs-cta" onClick={onStart} disabled={!metaReady}>
+            {metaReady?'Tee Off →':<GsLoading />}
           </button>
         </div>
       </div>
@@ -6065,113 +6134,89 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   }
 
   // ── vs Friend screen ──────────────────────────────────────────────────────────
-  const tog2=(active:boolean):React.CSSProperties=>({
-    flex:1,background:active?'rgba(255,255,255,.12)':'transparent',
-    color:active?'white':'rgba(255,255,255,.4)',
-    border:'none',borderRadius:3,padding:'0',minHeight:44,fontSize:14,
-    fontWeight:active?700:400,cursor:'pointer',fontFamily:'inherit',
-  })
   // 44px tall controls and 16px fields so iOS Safari doesn't zoom on focus (ux-tester 010)
-  const modeDesc:React.CSSProperties={fontSize:12,color:'rgba(255,255,255,.5)',marginTop:2}
   const createH2H=()=>{
     if(!playerName.trim()){ setNameMissing(true); nameInputRef.current?.focus(); return }
     onH2H()
   }
-  const sec2:React.CSSProperties={borderBottom:'1px solid rgba(255,255,255,.07)',paddingBottom:10,marginBottom:10}
-  const lbl2:React.CSSProperties={fontSize:10,fontWeight:700,color:'rgba(255,255,255,.25)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:9}
+  const modes:{id:MultiMode;title:string;desc:string}[]=[
+    {id:'h2h-1v1',title:'1v1',desc:'Same course, take turns · lowest score wins'},
+    {id:'team-scramble',title:'Team Scramble',desc:'Both play every shot · best ball counts'},
+    {id:'team-alt',title:'Team Alt Shot',desc:'Take turns hitting the same ball'},
+  ]
   return(
-    <div style={screenStyle}>
-      <style>{`*{box-sizing:border-box;}`}</style>
-      <div style={{...maxW,paddingTop:20}}>
-        <button onClick={()=>setSetupStep('home')} style={{background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:13,fontWeight:600,cursor:'pointer',fontFamily:'inherit',padding:'0 16px 0 0',minHeight:44,margin:'-12px 0 8px',display:'block'}}>← Back</button>
-        <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,.3)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:10}}>Football Golf</div>
-        <div style={{fontSize:28,fontWeight:800,color:'white',letterSpacing:'-0.04em',lineHeight:.93,marginBottom:20}}>vs Friend</div>
+    <div className="gs-page">
+      <style>{GS_CSS}</style>
+      <div className="gs-col">
+        <GsHeader title="vs Friend" onBack={()=>setSetupStep('home')} />
 
         {/* Mode selection */}
-        <div style={sec2}>
-          <div style={lbl2}>Mode</div>
-          <div style={{display:'flex',flexDirection:'column',gap:1,background:'rgba(255,255,255,.07)'}}>
-            <button onClick={()=>setMultiMode('h2h-1v1')}
-              style={{background:'#080d18',padding:'10px 14px',border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:10}}>
-              <div style={{flex:1}}>
-                <div style={{fontSize:15,fontWeight:multiMode==='h2h-1v1'?700:500,color:multiMode==='h2h-1v1'?'white':'rgba(255,255,255,.55)'}}>1v1</div>
-                <div style={modeDesc}>Same course, take turns · lowest score wins</div>
-              </div>
-              {multiMode==='h2h-1v1'&&<div style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',flexShrink:0}}/>}
-            </button>
-            <button onClick={()=>setMultiMode('team-scramble')}
-              style={{background:'#080d18',padding:'10px 14px',border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:10}}>
-              <div style={{flex:1}}>
-                <div style={{fontSize:15,fontWeight:multiMode==='team-scramble'?700:500,color:multiMode==='team-scramble'?'white':'rgba(255,255,255,.55)'}}>Team Scramble</div>
-                <div style={modeDesc}>Both play every shot · best ball counts</div>
-              </div>
-              {multiMode==='team-scramble'&&<div style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',flexShrink:0}}/>}
-            </button>
-            <button onClick={()=>setMultiMode('team-alt')}
-              style={{background:'#080d18',padding:'10px 14px',border:'none',cursor:'pointer',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:10}}>
-              <div style={{flex:1}}>
-                <div style={{fontSize:15,fontWeight:multiMode==='team-alt'?700:500,color:multiMode==='team-alt'?'white':'rgba(255,255,255,.55)'}}>Team Alt Shot</div>
-                <div style={modeDesc}>Take turns hitting the same ball</div>
-              </div>
-              {multiMode==='team-alt'&&<div style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',flexShrink:0}}/>}
-            </button>
+        <div className="gs-sec">
+          <div className="gs-lbl">Mode</div>
+          <div className="gs-modes">
+            {modes.map(m=>(
+              <button key={m.id} className="gs-mode" aria-pressed={multiMode===m.id} onClick={()=>setMultiMode(m.id)}>
+                <div style={{flex:1}}>
+                  <div className="gs-mode-title">{m.title}</div>
+                  <div className="gs-mode-desc">{m.desc}</div>
+                </div>
+                {multiMode===m.id&&<div className="gs-dot"/>}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Course */}
-        <div style={sec2}>
-          <div style={lbl2}>Course</div>
-          <div style={{position:'relative'}}>
-            <select data-testid="h2h-setup-course" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(9) }}
-              style={{width:'100%',minHeight:44,background:'rgba(255,255,255,.06)',color:'white',border:'1px solid rgba(255,255,255,.12)',borderRadius:4,padding:'0 32px 0 12px',fontSize:16,fontWeight:600,fontFamily:'inherit',cursor:'pointer',appearance:'none',WebkitAppearance:'none'}}>
+        <div className="gs-sec">
+          <div className="gs-lbl">Course</div>
+          <div className="gs-selwrap">
+            <select className="gs-field" data-testid="h2h-setup-course" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(9) }}>
               {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
               {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
             </select>
-            <div style={{position:'absolute',right:12,top:'50%',transform:'translateY(-50%)',pointerEvents:'none',color:'rgba(255,255,255,.3)',fontSize:10}}>▼</div>
+            <GsChevron />
           </div>
         </div>
 
         {/* Holes */}
-        <div style={sec2}>
-          <div style={lbl2}>Holes</div>
-          <div data-testid="h2h-setup-holes" style={{display:'flex',background:'rgba(255,255,255,.06)',borderRadius:5,padding:2,gap:2}}>
+        <div className="gs-sec">
+          <div className="gs-lbl">Holes</div>
+          <div data-testid="h2h-setup-holes" className="gs-seg">
             {([3,6,9,18] as number[]).map(n=>{
               const disabled=selectedCourse==='wii-golf'&&n===18
               return(
-                <button key={n} disabled={disabled} onClick={()=>setNumHoles(n)}
-                  style={{...tog2(numHoles===n&&!disabled),cursor:disabled?'default':'pointer',opacity:disabled?0.3:1}}>
+                <button key={n} disabled={disabled} aria-disabled={disabled||undefined} aria-pressed={numHoles===n&&!disabled} onClick={()=>setNumHoles(n)}>
                   {n}
                 </button>
               )
             })}
           </div>
-          {selectedCourse==='wii-golf'&&<div data-testid="h2h-setup-wii-note" style={{fontSize:12,color:'rgba(255,255,255,.5)',marginTop:8}}>Wii Sports has 9 holes</div>}
+          {selectedCourse==='wii-golf'&&<div data-testid="h2h-setup-wii-note" className="gs-note">Wii Sports has 9 holes</div>}
         </div>
 
         {/* Name + Dataset */}
-        <div style={sec2}>
-          <div style={lbl2}>Your name</div>
+        <div className="gs-sec" style={{marginBottom:24}}>
+          <div className="gs-lbl">Your name</div>
           <input
             ref={nameInputRef} data-testid="h2h-setup-name"
+            className={`gs-field${nameMissing?' gs-warn':''}`}
             value={playerName} onChange={e=>{ setPlayerName(e.target.value); if(e.target.value.trim()) setNameMissing(false) }} maxLength={20}
             placeholder="Enter your name"
-            style={{width:'100%',minHeight:44,background:'rgba(255,255,255,.06)',border:`1px solid ${nameMissing?'#f59e0b':'rgba(255,255,255,.12)'}`,borderRadius:4,padding:'0 14px',fontSize:16,fontWeight:500,color:'white',fontFamily:'inherit',outline:'none',marginBottom:nameMissing?6:14}}
+            style={{marginBottom:nameMissing?6:14}}
           />
           {nameMissing&&<div data-testid="h2h-setup-name-hint" style={{fontSize:12,color:'#f59e0b',marginBottom:14}}>Add your name so your friend knows it&apos;s you</div>}
-          <div style={lbl2}>Dataset</div>
-          <div style={{display:'flex',background:'rgba(255,255,255,.06)',borderRadius:5,padding:2,gap:2}}>
-            <button onClick={()=>setDataMode('pl')} style={tog2(dataMode==='pl')}>Premier League</button>
-            <button disabled style={{...tog2(false),cursor:'default',opacity:.28}}>Top 5 + CL · soon</button>
+          <div className="gs-lbl">Dataset</div>
+          <div className="gs-seg">
+            <button aria-pressed={dataMode==='pl'} onClick={()=>setDataMode('pl')}>Premier League</button>
+            <button disabled aria-disabled="true" aria-pressed={false}>Top 5 + CL</button>
           </div>
+          <div className="gs-note">Top 5 + CL coming soon</div>
         </div>
 
-        <button data-testid="h2h-setup-create" onClick={createH2H} disabled={!metaReady}
-          style={{display:'block',width:'100%',padding:'14px 0',background:metaReady?'#22c55e':'rgba(255,255,255,.08)',color:metaReady?'#0a0f1e':'rgba(255,255,255,.25)',border:'none',borderRadius:100,fontSize:15,fontWeight:800,cursor:metaReady?'pointer':'default',fontFamily:'inherit',letterSpacing:'-.01em',marginBottom:10}}>
-          {metaReady?'Create game →':'Loading…'}
+        <button className="gs-cta" data-testid="h2h-setup-create" onClick={createH2H} disabled={!metaReady}>
+          {metaReady?'Create game →':<GsLoading />}
         </button>
-        <button onClick={onJoin} style={{width:'100%',minHeight:44,background:'transparent',color:'rgba(255,255,255,.5)',border:'none',padding:'10px 0',fontSize:14,fontWeight:600,cursor:'pointer',fontFamily:'inherit',textAlign:'center'}}>
-          Join a game
-        </button>
+        <button className="gs-link" onClick={onJoin}>Join a game</button>
       </div>
     </div>
   )
@@ -6179,11 +6224,13 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
 
 // ── Daily challenge screens ────────────────────────────────────────────────────
 
-function DailySetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
+// Pin Hunt and 3-Hole Round name gate, one layout (ui-reviewer 009)
+function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,onBack}:{
+  title:string; eyebrow:string; cardTitle:string; cardDesc:string; alreadyPlayed:boolean
+  onPlay:(name:string)=>void; onBack:()=>void
+}){
   const [name,setName] = useState(getSavedUsername)
   const [loading,setLoading] = useState(false)
-  const todayKey = new Date().toISOString().slice(0,10)
-  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_${todayKey}`)
   const todayLabel = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
   function submit(){
     const n=name.trim()
@@ -6193,41 +6240,35 @@ function DailySetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=
     onPlay(n)
   }
   return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:24,fontFamily:'inherit',padding:'16px 24px'}}>
-      <style>{`*{box-sizing:border-box;}`}</style>
-      <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
-      <div style={{textAlign:'center'}}>
-        <div style={{fontSize:32,marginBottom:8}}>⛳</div>
-        <div style={{fontSize:26,fontWeight:900,color:'white',letterSpacing:'-0.5px'}}>Daily Challenge</div>
-        <div style={{fontSize:13,color:'rgba(255,255,255,0.4)',marginTop:6}}>{todayLabel}</div>
-      </div>
-      <div style={{background:'#111827',border:'1px solid #1e2d4a',borderRadius:14,padding:'16px 20px',width:'100%',maxWidth:320,textAlign:'center'}}>
-        <div style={{fontSize:12,color:'rgba(255,255,255,0.4)',marginBottom:6,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em'}}>Today's Hole</div>
-        <div style={{fontSize:15,fontWeight:800,color:'white'}}>Par 3 · Island Green</div>
-        <div style={{fontSize:12,color:'rgba(255,255,255,0.4)',marginTop:4}}>One tee shot · closest to the pin wins</div>
-      </div>
-      {alreadyPlayed
-        ? <div style={{background:'rgba(34,197,94,0.1)',border:'1px solid rgba(34,197,94,0.3)',borderRadius:12,padding:'14px 20px',width:'100%',maxWidth:320,textAlign:'center'}}>
-            <div style={{fontSize:14,fontWeight:800,color:'#22c55e'}}>✓ Already played today</div>
-            <div style={{fontSize:12,color:'rgba(255,255,255,0.4)',marginTop:4}}>Enter your name to view the leaderboard</div>
-          </div>
-        : null
-      }
-      <div style={{width:'100%',maxWidth:320}}>
-        <div style={{fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>Your name</div>
-        <input
+    <div className="gs-page">
+      <style>{GS_CSS}</style>
+      <div className="gs-col">
+        <GsHeader title={title} sub={todayLabel} onBack={onBack} />
+        <div className="gs-card" data-testid="daily-setup-card">
+          <span className={`gs-tag${alreadyPlayed?' gs-played':''}`}>{alreadyPlayed?'✓ Played':'Today'}</span>
+          <div className="gs-card-eyebrow">{eyebrow}</div>
+          <div className="gs-card-title">{cardTitle}</div>
+          <div className="gs-card-desc">{alreadyPlayed?'Already played today. Enter your name to see the leaderboard.':cardDesc}</div>
+        </div>
+        <div className="gs-lbl">Your name</div>
+        <input className="gs-field" data-testid="daily-setup-name"
           value={name} onChange={e=>setName(e.target.value)}
           onKeyDown={e=>e.key==='Enter'&&submit()}
-          placeholder="Enter your name…"
-          style={{width:'100%',background:'#111827',border:'1px solid #1e2d4a',borderRadius:10,padding:'13px 14px',fontSize:16,color:'white',fontFamily:'inherit',outline:'none'}}
+          placeholder="Enter your name"
+          style={{marginBottom:24}}
         />
+        {alreadyPlayed
+          ? <button className="gs-cta2" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'View Leaderboard →'}</button>
+          : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'Tee Off →'}</button>}
       </div>
-      <button onClick={submit} disabled={!name.trim()||loading}
-        style={{background:name.trim()&&!loading?'#3b82f6':'#1e2d4a',color:'white',border:'none',borderRadius:12,padding:'14px 52px',fontSize:16,fontWeight:900,cursor:name.trim()&&!loading?'pointer':'default',fontFamily:'inherit',transition:'background 0.15s'}}>
-        {loading?'Loading…':alreadyPlayed?'View Leaderboard →':'Tee Off →'}
-      </button>
     </div>
   )
+}
+
+function DailySetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
+  const todayKey = new Date().toISOString().slice(0,10)
+  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_${todayKey}`)
+  return <DailyGateScreen title="Pin Hunt" eyebrow="Today's hole" cardTitle="Par 3 · Island Green" cardDesc="One tee shot · closest to the pin wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
 }
 
 type DailyEntry = { player_name:string; distance_from_pin:number|null; is_oob:boolean }
@@ -6336,49 +6377,9 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
 // ── Daily round screens ────────────────────────────────────────────────────────
 
 function DailyRoundSetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
-  const [name,setName] = useState(getSavedUsername)
-  const [loading,setLoading] = useState(false)
   const todayKey = new Date().toISOString().slice(0,10)
   const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_round_${todayKey}`)
-  const todayLabel = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
-  function submit(){
-    const n=name.trim()
-    if(!n) return
-    setSavedUsername(n)
-    setLoading(true)
-    onPlay(n)
-  }
-  return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:24,fontFamily:'inherit',padding:'16px 24px'}}>
-      <style>{`*{box-sizing:border-box;}`}</style>
-      <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
-      <div style={{textAlign:'center'}}>
-        <div style={{fontSize:32,marginBottom:8}}>🏌️</div>
-        <div style={{fontSize:26,fontWeight:900,color:'white',letterSpacing:'-0.5px'}}>3-Hole Round</div>
-        <div style={{fontSize:13,color:'rgba(255,255,255,0.4)',marginTop:6}}>{todayLabel}</div>
-      </div>
-      <div style={{background:'#111827',border:'1px solid #1e2d4a',borderRadius:14,padding:'16px 20px',width:'100%',maxWidth:320,textAlign:'center'}}>
-        <div style={{fontSize:12,color:'rgba(255,255,255,0.4)',marginBottom:6,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em'}}>Today's Challenge</div>
-        <div style={{fontSize:15,fontWeight:800,color:'white'}}>3 Seeded Holes</div>
-        <div style={{fontSize:12,color:'rgba(255,255,255,0.4)',marginTop:4}}>Pebble Beach or Augusta · lowest score wins</div>
-      </div>
-      {alreadyPlayed&&(
-        <div style={{background:'rgba(34,197,94,0.1)',border:'1px solid rgba(34,197,94,0.3)',borderRadius:12,padding:'14px 20px',width:'100%',maxWidth:320,textAlign:'center'}}>
-          <div style={{fontSize:14,fontWeight:800,color:'#22c55e'}}>✓ Already played today</div>
-          <div style={{fontSize:12,color:'rgba(255,255,255,0.4)',marginTop:4}}>Enter your name to view the leaderboard</div>
-        </div>
-      )}
-      <div style={{width:'100%',maxWidth:320}}>
-        <div style={{fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>Your name</div>
-        <input value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&submit()} placeholder="Enter your name…"
-          style={{width:'100%',background:'#111827',border:'1px solid #1e2d4a',borderRadius:10,padding:'13px 14px',fontSize:16,color:'white',fontFamily:'inherit',outline:'none'}}/>
-      </div>
-      <button onClick={submit} disabled={!name.trim()||loading}
-        style={{background:name.trim()&&!loading?'#16a34a':'#1e2d4a',color:'white',border:'none',borderRadius:12,padding:'14px 52px',fontSize:16,fontWeight:900,cursor:name.trim()&&!loading?'pointer':'default',fontFamily:'inherit',transition:'background 0.15s'}}>
-        {loading?'Loading…':alreadyPlayed?'View Leaderboard →':'Tee Off →'}
-      </button>
-    </div>
-  )
+  return <DailyGateScreen title="3-Hole Round" eyebrow="Today's challenge" cardTitle="3 Seeded Holes" cardDesc="Pebble Beach or Augusta · lowest score wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
 }
 
 type DailyRoundEntry = { player_name:string; total_strokes:number; score_to_par:number }
