@@ -26,6 +26,79 @@ export default function GeoPage() {
           <p style={s.sub}>Test your knowledge of the world</p>
         </div>
 
+        {/* Halfway card (daily) */}
+        <div
+          data-testid="geo-card-halfway"
+          style={s.card}
+          onMouseEnter={e => (e.currentTarget as HTMLElement).style.borderColor = '#dc2626'}
+          onMouseLeave={e => (e.currentTarget as HTMLElement).style.borderColor = '#1e2d4a'}
+          onClick={() => router.push('/geo/halfway')}
+        >
+          <div style={{ padding: '16px 18px 14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: 'white' }}>Halfway</div>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#0a0f1e', background: '#22c55e', borderRadius: 999, padding: '2px 8px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>New · Daily</span>
+            </div>
+            <div style={{ fontSize: 12, color: '#8899bb', marginBottom: 12 }}>
+              Name the city halfway between two places. 5 pairs a day
+            </div>
+
+            {/* Preview */}
+            <div style={{ background: '#0a0f1e', borderRadius: 10, padding: '12px 14px' }}>
+              <svg width="100%" height="64" viewBox="0 0 300 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M20 52 Q150 -14 280 48" stroke="#60a5fa" strokeWidth="3" fill="none" strokeLinecap="round"/>
+                <circle cx="20" cy="52" r="6" fill="#60a5fa" stroke="white" strokeWidth="2"/>
+                <circle cx="280" cy="48" r="6" fill="#60a5fa" stroke="white" strokeWidth="2"/>
+                <circle cx="150" cy="17" r="7" fill="#dc2626" stroke="white" strokeWidth="2"/>
+                <text x="20" y="40" fill="white" fontSize="12" fontWeight="800" textAnchor="start">London</text>
+                <text x="280" y="36" fill="white" fontSize="12" fontWeight="800" textAnchor="end">Tokyo</text>
+                <text x="150" y="60" fill="#8899bb" fontSize="12" fontWeight="700" textAnchor="middle">halfway = ?</text>
+              </svg>
+            </div>
+          </div>
+
+          <div style={{ background: '#dc2626', padding: '11px 18px', textAlign: 'center' }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: 'white' }}>Play today&apos;s Halfway →</span>
+          </div>
+        </div>
+
+        {/* First Light card (daily) */}
+        <div
+          data-testid="geo-card-first-light"
+          style={s.card}
+          onMouseEnter={e => (e.currentTarget as HTMLElement).style.borderColor = '#dc2626'}
+          onMouseLeave={e => (e.currentTarget as HTMLElement).style.borderColor = '#1e2d4a'}
+          onClick={() => router.push('/geo/first-light')}
+        >
+          <div style={{ padding: '16px 18px 14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+              <div style={{ fontSize: 17, fontWeight: 800, color: 'white' }}>First Light</div>
+              <span style={{ fontSize: 10, fontWeight: 800, color: '#0a0f1e', background: '#22c55e', borderRadius: 999, padding: '2px 8px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>New · Daily</span>
+            </div>
+            <div style={{ fontSize: 12, color: '#8899bb', marginBottom: 12 }}>
+              Put five cities in the order the sun rises today. 3 sets a day
+            </div>
+
+            {/* Preview */}
+            <div style={{ background: '#0a0f1e', borderRadius: 10, padding: '12px 14px' }}>
+              <svg width="100%" height="64" viewBox="0 0 300 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect x="0" y="0" width="150" height="64" fill="#020617" opacity="0.8"/>
+                <line x1="150" y1="0" x2="150" y2="64" stroke="#fde68a" strokeWidth="2" opacity="0.7"/>
+                <circle cx="40" cy="22" r="7" fill="#64748b" stroke="white" strokeWidth="2"/>
+                <circle cx="105" cy="44" r="7" fill="#64748b" stroke="white" strokeWidth="2"/>
+                <circle cx="185" cy="24" r="7" fill="#facc15" stroke="white" strokeWidth="2"/>
+                <circle cx="235" cy="14" r="7" fill="#facc15" stroke="white" strokeWidth="2"/>
+                <circle cx="275" cy="30" r="7" fill="#facc15" stroke="white" strokeWidth="2"/>
+                <text x="228" y="58" fill="#8899bb" fontSize="11" fontWeight="700" textAnchor="middle">sunrise order = ?</text>
+              </svg>
+            </div>
+          </div>
+
+          <div style={{ background: '#dc2626', padding: '11px 18px', textAlign: 'center' }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: 'white' }}>Play today&apos;s First Light →</span>
+          </div>
+        </div>
+
         {/* Population Guesser card */}
         <div
           style={s.card}
