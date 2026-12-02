@@ -138,12 +138,15 @@ async function fetchAllRows(table: string, columns: string): Promise<any[]> {
   const all: any[] = []
   let offset = 0
   while (true) {
-    const { data } = await client.from(table).select(columns).range(offset, offset + 999)
+    const { data, error } = await client.from(table).select(columns).range(offset, offset + 999)
+    // Throw so unstable_cache never stores a failed or empty read (ux-tester 018)
+    if (error) throw new Error(`${table} read failed at offset ${offset}: ${error.message}`)
     if (!data || data.length === 0) break
     all.push(...data)
     if (data.length < 1000) break
     offset += 1000
   }
+  if (all.length === 0) throw new Error(`${table} returned no rows`)
   return all
 }
 
