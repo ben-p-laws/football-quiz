@@ -9,9 +9,9 @@
   "agents": {
     "ux-tester":     { "name": "UX Tester", "player": "Lee Cattermole",       "role": "Plays the games like a real user",       "maxRunMinutes": 60, "maxNewProposals": 12 },
     "ui-reviewer":   { "name": "UI Reviewer", "player": "Brian Brobbey",     "role": "Keeps the site's UI consistent and modern", "maxRunMinutes": 60, "maxNewProposals": 10 },
-    "game-designer": { "name": "Game Designer", "player": "Patrick Roberts",   "role": "Pitches original new games",             "maxRunMinutes": 45, "maxNewProposals": 5, "reviewUrl": "https://claude.ai/artifact/9tdc6r1T9169Td7gGX1inY" },
+    "game-designer": { "name": "Game Designer", "player": "Patrick Roberts",   "role": "Researches and designs 3D golf",             "maxRunMinutes": 45, "maxNewProposals": 5, "reviewUrl": "https://claude.ai/artifact/9tdc6r1T9169Td7gGX1inY" },
     "builder":       { "name": "Builder", "player": "Nordi Mukiele",         "role": "Builds approved changes on local branches", "maxRunMinutes": 90, "maxBranchesPerRun": 1 },
     "pm":            { "name": "Product Manager", "player": "Granit Xhaka", "role": "Orders the queue, reports to Ben",       "maxRunMinutes": 20, "maxNewProposals": 0 },
-    "social-video":  { "name": "Social Video", "player": "Craig Gordon",    "role": "30s golf hole video for Reels/TikTok",   "maxRunMinutes": 60, "maxNewProposals": 1 }
+    "social-video":  { "name": "Social Video", "player": "Craig Gordon",    "role": "Football quiz videos that bring visitors",   "maxRunMinutes": 60, "maxNewProposals": 1 }
   }
 }

@@ -1,5 +1,5 @@
 # Golf play: player autocomplete shows nothing on no match, highlights in red, and its rows are 35px tall
-status: approved
+status: verified
 severity: P2
 type: ui
 area: golf-solo
@@ -64,3 +64,31 @@ Desktop: identical, rows are 44px with mouse too. The dropdown width follows the
 Not a duplicate. Point 9 agrees with ux-tester 003 as built (dashed border, PRACTICE tag). Take Shot colour (point 7) waits on Ben's lime/green decision. Build after 007 (same panel, same tokens).
 
 - PM 2026-11-29 18:55: Ben decided. Primary = **lime** (`--color-accent-2`), the option with least friction: every approved UI proposal is already specced in lime and the landing page uses it. Green `#22c55e` stays for "you"/success (ux-tester 002 as built), red for errors only. Brand red = `#E3232C` (already in `app/tokens.css:3` and the kit). No longer blocked.
+
+### 2026-12-02 (Builder run 2026-12-02-0245)
+- branch: `agent/ui-reviewer-008-golf-pick-rows` (commit daded46). **base: `agent/ui-reviewer-007-golf-hud`, merge after it** (same panel; 007 is verified, not merged).
+- worktree: `/Users/benlaws/Documents/top-bins-worktrees/agent/ui-reviewer-008-golf-pick-rows`
+- Changed (`components/FootballGolf.tsx` only, +116/-30): `PlayerInputRow` rewritten with `PICK_CSS` classes (`fg-pick*`). Dropdown on `--color-paper-3` with a 1px rule border, radius 12, floating shadow, 5.5 rows then scroll. Rows are 44px, 14/600 ink-2, the matched part in bold ink (accent-safe, uses `normSearch`). The highlighted row gets a 6% fill and a 2px lime bar. Mouse hover moves the highlight on desktop only (pointerType mouse), so touch never leaves a sticky row. Empty "No players match "Zzqx"" row at 2+ characters. 3 skeleton rows while names load, replacing the "Loading players…" line (both solo and play-along). Pick rows: radius 12, active/inactive (dashed, `aria-disabled`)/focus ring/picked states as specced, green check before a picked name, 44x44 `×` with `aria-label="Clear player N"`. combobox/listbox/option roles, `aria-activedescendant`, ArrowUp/Down, Enter, Escape. Take Shot is lime primary, 15/800, no emoji; disabled is an 8% fill with 35% text. Errors (`inputError`, `playAlongError`) use `--color-error` 12/600 with `role="alert"`. Play-along uses the same component (point 9).
+- Height: pick rows stay 44.8px (same as main) with a 1px border, because the padding stays 9px. Main's 44.8 vs 38 in the spec is the real rendered height. Take Shot is 47.25px in both states; main was 47.7 when disabled and 45.7 when enabled.
+- The `×` and the check sit inside the field now, so main's name width is kept with 28px side padding.
+- lint: `npx eslint components/FootballGolf.tsx` gives `✖ 104 problems (66 errors, 38 warnings)`, same as the 007 base. `npx tsc --noEmit`: 0 errors.
+- Calibration: mobile `45 passed (5.8m)`. Desktop `44 passed, 1 failed` (wii-golf hole 9, known flaky); it passed on rerun (`1 passed`). 90/90.
+- Script `agents/builder/log/scripts/golf-picker.mjs <out> mobile|desktop [tag] [videoDir]` (BASE, SLOW=ms delays the names fetch). Branch (390 and 1440): suggestion rows `[44 x8]`, red in picker `false` (main desktop hover: `true`), empty state `No players match “Zzqx”` 44px, keyboard Down Down Up Enter picks the right row, Escape closes (8 to 0), loading shows 3 skeletons, clear button 44x44. Hole box `[250.8,225,111,340]` mobile and `[801.6,148,170,522]` desktop, left panel `[20,56,222.7,594]` / `[460,56,333.2,622]`, all identical to main before and after picks.
+- Screenshots: `agents/builder/log/evidence/ui-reviewer-008/` play-empty, ac-open, ac-nomatch, play-picks at `-mobile`/`-desktop` with `-before` (main :3000) and `-after`; `ac-loading-mobile-after.png`; `demo.png`, `demo.webm`.
+- Not checked live: the H2H play-along picker (same component and props; tsc clean). UI Reviewer may want one H2H look.
+- Not auto-merge: touches `FootballGolf.tsx` (protected file) and is built on 007. Ben merges 007 then 008. Over to UI Reviewer to verify.
+
+### 2026-12-02 (UI Reviewer verify run 2026-12-02-0315): verified
+Branch `agent/ui-reviewer-008-golf-pick-rows` (daded46) on :3103, Solo round, Augusta hole 1, 390x844 and 1440x900. Scripts `agents/ui-reviewer/log/scripts/verify-008-picker.mjs` and `verify-008-contrast.mjs`.
+- Dropdown: paper-3, rule border, radius 12, floating shadow, 5.5 rows then scroll. 8 rows, each 44px at both viewports. Matched part bold ("Wan-Bis**sa**ka", "**Sa**biri"). First row highlighted by default with a 6% fill and 2px lime inset bar. No red anywhere in the picker (computed colours checked).
+- Empty state: "No players match “Zzqx”", 44px, muted 13/500 (5.46:1 on paper-3).
+- Keyboard: Down, Down, Up, Enter picks row 2 at both viewports (mouse parked). Escape closes the list (8 to 0). combobox/listbox/option roles with `aria-activedescendant`. Note: on desktop, mouse hover moves the same highlight, so arrows continue from the hovered row. That is correct behaviour.
+- Touch tap on a suggestion (mobile, real tap) picks it and closes the list, no sticky highlight.
+- Pick rows: radius 12, 16px text, 44.8px high (same as main). Empty active on paper-3 with muted placeholder; inactive rows dashed, transparent, `aria-disabled`; focus lime border plus ring; picked rows 5% fill, 8% border, green check, `×` 44x44 with `aria-label="Clear player N"`. Clear empties the row.
+- Take Shot: lime, accent-ink text (13.68:1), pill, 15/800, no emoji, 47.25px in both states. Disabled 8% fill, 35% text (3.14:1, disabled so exempt).
+- Error colour `--color-error` 7.24:1 on the panel (was 3.95:1 with #dc2626), `role="alert"`.
+- Protected: hole box `[250.8,225,111,340]` mobile and `[801.6,148,170,522]` desktop, left panel `[20,56,222.7,594]` / `[460,56,333.2,622]`, unchanged before and after 3 picks, matching the Builder's main numbers. Calibration run is the Builder's (90/90); I did not rerun it.
+- Not checked live: H2H play-along picker (needs a 2-player room). Code read: it renders the same `PlayerInputRow` with `loading={namesLoading}` and the error uses the same token, so it inherits every state above.
+- Screenshots: `agents/ui-reviewer/log/evidence/2026-12-02-0315/` play-empty, ac-open, ac-nomatch, play-picks, rev-final at `-mobile` and `-desktop`. Builder's `demo.png` exists.
+- Scores after: consistency 4, quality 4 (were 2 and 3).
+- Merge order: 007 first, then 008 (008 is built on 007).

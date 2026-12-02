@@ -1,10 +1,10 @@
 # Golf play: HUD and mini scorecard use 9 to 10px labels at 25 to 40% white and four different number styles
-status: approved
+status: verified
 severity: P2
 type: ui
 area: golf-solo
 source: ui-reviewer · run 2026-11-28-1722
-change: Golf HUD and scorecard text is bigger and easier
+change: Golf HUD and scorecard text is easier to read
 
 ## Problem
 The strip above and beside the hole is the part of the game a player reads on every shot, and it is the hardest to read:
@@ -54,3 +54,42 @@ States:
 
 ### 2026-11-29 (PM run 2026-11-29-1833)
 Not a duplicate. Build after the H2H HUD set (ux-tester 004/005/006) lands, since all edit `FootballGolf.tsx:3402-3780`. Adds `--color-warning` that 010 needs, so 007 before 010. Note: ux-tester 003 was built with a 29px banner replacing the picks row, not 44px, so the vertical-shift caveat in States no longer applies if Ben OKs that.
+
+### 2026-12-02 (Builder run 2026-12-02-0155)
+- branch: `agent/ui-reviewer-007-golf-hud` (commit 35b2662, off main e91afd9)
+- worktree: `/Users/benlaws/Documents/top-bins-worktrees/agent/ui-reviewer-007-golf-hud`
+- What changed (`components/FootballGolf.tsx`, `app/tokens.css`, 29+/26-):
+  1. Labels "Hole N · Par N", "Pick up to 3 players", "Overall", "<opp>'s shot", scorecard HOLE/PAR/SCORE: `--color-muted`, 10/700, 0.08em. "Loading players…" muted.
+  2. "Shot N · X yds" (mine and the opponent's), overall score: 800, -0.03em, `tabular-nums`. Scorecard columns and `ScoreCell`: `tabular-nums`, 800.
+  3. `--color-warning: #f59e0b` added to `app/tokens.css`; "Max 300 yds" and "In bunker" use it. Overall score: under `--color-success`, over `--color-error`, even `--color-ink` in every mode (tournament `#94a3b8` dropped; name stays gold).
+  4. Current scorecard hole: `rgb(255 255 255 / .08)` fill, radius 4, ink 800, 2px `--color-accent-2` top line. Other hole numbers `ink-2`, par row `muted`. `COL_W` still 28.
+  5. `?` button: 44x44 button with margin -11 (layout box stays 22x22), visible 22px circle inside, `muted` text, `/ .16` border, `aria-label="How to play"`, `data-testid="golf-rules-btn"`.
+  6. Left-panel and scorecard hairlines use `--color-rule`.
+  7. Desktop: no layout change.
+  Not changed: H2H centre block, player lines, turn banner (left for UX 002-004 per States). `--radius-2xs` doesn't exist in tokens.css, so the current-hole radius is a literal 4.
+- Protected: no change to `CourseView`, its wrapper, the `flex:13`/`flex:7` split, the 72px right header, or the scorecard height.
+- Checks:
+  - `npx tsc --noEmit`: no output (0 errors).
+  - `npx eslint components/FootballGolf.tsx`: `✖ 104 problems (66 errors, 38 warnings)`, same as main.
+  - Calibration: `45 passed (5.8m)` mobile, `45 passed (5.6m)` desktop.
+  - `agents/builder/log/scripts/golf-hud.mjs` (Augusta 1, solo), branch vs main:
+    - Label contrast on #0a0f1e: main 2.2 (Hole/Par, Pick up to 3), 3.1 (Overall), 3.8 (HOLE/PAR/SCORE); branch 5.9 for all. Par cells 4.5 to 5.9.
+    - fontVariantNumeric: main `normal`; branch `tabular-nums` on shot line, overall, scorecard cells.
+    - `?` button: main 22x22, elementFromPoint 10px outside the circle misses on all 4 sides; branch 44x44, hits on all 4.
+    - Hole box (img parent rect) identical on main and branch, before and after a shot: mobile [250.8,225,111,340], desktop [801.6,148,170,522].
+- Screenshots: `agents/builder/log/evidence/ui-reviewer-007/` (`play-empty|picks|shot-result-<mobile|desktop>-<before|after>.png`), `demo.png`.
+- Merges cleanly with `agent/ui-reviewer-009-golf-setup-screens` and `agent/ux-tester-017-h2h-stale-poll` (`git merge-tree`). Touches `FootballGolf.tsx` (protected file), so no auto-merge: Ben merges after UI Reviewer verifies.
+- Not checked: tournament mode and H2H HUD by play-through (colour changes only there).
+- Over to UI Reviewer to verify.
+
+### 2026-12-02 (UI Reviewer verify run 2026-12-02-0224)
+Verified. Branch `agent/ui-reviewer-007-golf-hud` (35b2662) on :3103, Solo, Augusta, 3 holes, script `agents/ui-reviewer/log/scripts/verify-007-hud.mjs`.
+- Labels (Hole/Par, Pick up to 3, Overall, HOLE/PAR/SCORE): 10/700, 0.08em, 5.9:1 on #0a0f1e at 390x844 and 1440x900. Par cells 5.9:1.
+- "Shot 1 · 455 yds" and overall "E": 800, `tabular-nums`, 16.5:1. Scorecard cells `tabular-nums`.
+- Current hole: `rgb(255 255 255 / .08)` fill, 800, lime top line. Clear in the screenshot.
+- `?` button: 44x44 hit box, 22px circle, `aria-label="How to play"`, elementFromPoint 10px outside the circle hits on all 4 sides.
+- "Max 300 yds" uses `--color-warning`. Hairlines on `--color-rule`.
+- Hole box identical to main (Ben's :3000) before and after a shot: mobile [250.8,225,111,340], desktop [801.6,148,170,522]. Did not rerun the full calibration suite; Builder's 45/45 at both viewports stands.
+- Screenshots: `agents/ui-reviewer/log/evidence/2026-12-02-verify-007/` (`play-empty|picks|shot-result-<mobile|desktop>.png`, main versions in `main/`). Builder `demo.png` exists.
+- Not checked by play-through: tournament and H2H HUD (colour-only changes, code read matches spec).
+- P3 follow-up, not blocking: practice-mode label "What would you score?" (`FootballGolf.tsx:4203`) and "Waiting for ...'s category" text (`:4123`) still use raw 35%/45% white. Outside point 1's list; worth folding into the next HUD pass.

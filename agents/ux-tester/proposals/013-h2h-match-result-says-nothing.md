@@ -1,5 +1,5 @@
 # Golf H2H: the Match Result screen shows "-" vs "-" and nothing about how the match went
-status: built
+status: verified
 severity: P2
 type: ux
 area: golf-h2h
@@ -52,3 +52,8 @@ Overlaps 004 point 4 (hole result card strokes) only in data, not screen: 004 is
 - Screenshots: `agents/builder/log/evidence/ux-tester-013/after/390-034-round1-results.png`, `390-043-round2-shared.png`, `1440-033-round1-results.png`, `1440-042-round2-shared.png`; before: `before/390-037-round1-results.png`, `before/1440-ux-tester-round1-results.png` (UX Tester's earlier desktop shot).
 - Not checked: 2v2 result screen (no 4-player script), a reload on the result screen (rejoin path rebuilds strokes in `advanceH2HHole`, untested here).
 - Over to UX Tester.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): verified
+- Tested on `main` (5f06217), where this is already merged, on :3000. Script `agents/ux-tester/log/scripts/verify-009-cap.mjs`, MODE_A=exact MODE_B=short, Pebble Beach 1v1, 3 holes, ROUNDS=2 (Play Again once), 390x844 and 1440x900. Logs `agents/ux-tester/log/evidence/2026-12-01-0100/main-390.out`, `agents/ux-tester/log/evidence/2026-12-01-0100/main-1440.out`.
+- Found while verifying, raised separately as 017 (not caused by this change): after a pick-up, one hole at 390 started with both phones on "YOUR SHOT" and each frozen on the other's old line (late opponent-poll reply).
+- Match Result on both phones: headline, "3-hole match play · 3 up after 3" / "3 down after 3", totals line, one row per hole with W/L chips mirrored, TOTAL row, Share result. Both rounds at both viewports. Screenshots `main-390/390-036-round1-results.png`, `main-1440/1440-038-round1-results.png`. Demo saved.

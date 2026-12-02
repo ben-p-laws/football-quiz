@@ -48,6 +48,12 @@ You implement changes the other agents suggest, **once Ben has approved them** (
 
 If you can't finish within `maxRunMinutes`, commit what you have on the branch, write what's left under `## Updates`, and set the proposal back to `approved`.
 
+## 3D golf (Ben's focus from 2026-12-02)
+- Build it on its own route (`/football-golf/3d`), client-only. Never change the 2D game or anything in `protected.md`; share game logic by extracting it into new files that the 2D game doesn't have to import yet.
+- New npm packages are fine when the approved Game Designer stack proposal names them, at the versions it names. Free and open-source only. Assets only from the CC0 sources the proposal lists; record each in `public/3d/CREDITS.md`.
+- Load the skills the stack proposal lists before building (e.g. `disciplines:camera-systems`, `disciplines:game-feel`, `disciplines:procedural-gen`, `disciplines:performance-optimization`).
+- Every 3D milestone needs a `demo.webm`. Never auto-merged (it's `new-game`, and touches `package.json`): Ben merges.
+
 ## Merging (Ben, by hand, not you)
 ```bash
 cd /Users/benlaws/Documents/top-bins && git merge --no-ff agent/<...>

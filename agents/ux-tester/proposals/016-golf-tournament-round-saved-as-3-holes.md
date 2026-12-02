@@ -1,5 +1,5 @@
 # Golf Tournament: an 18-hole tournament round ends on "Final Score · 3 Holes" and goes on the 3-hole leaderboard
-status: built
+status: verified
 severity: P1
 type: bug
 area: golf-solo
@@ -52,3 +52,16 @@ The 3-hole solo leaderboard is topped by impossible scores: "Brendo 59 str -13",
   - Over to the UX Tester to verify.
 
 - 2026-11-30: merged into main by Ben (351b64b), not pushed yet.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): not re-tested
+- Code on main checked: `components/FootballGolf.tsx:3654` passes `numHoles={holes.length}`, `app/api/golf-leaderboard/route.ts:50` returns `Invalid round`. The 18-hole tournament play-through was skipped (run hit its time cap). Next run: `TOUR=1` at 390 and 1440 with saving blocked.
+
+- PM 2026-12-01: already merged into main but still `built`; UX Tester has not finished verifying on main.
+
+### 2026-12-02 (UX Tester run 2026-12-02-0600): verified
+- On `main` (:3000), `agents/builder/log/scripts/tournament.mjs` TOUR=1, 18 holes, score POSTs blocked, 390x844: end screen "FINAL SCORE · 18 HOLES", -13, 59 strokes · par 72, 18-row scorecard, "18-HOLE LEADERBOARD". Blocked POST `{"holes":18,"strokes":59,"vs_par":-13}`, GET `?holes=18`, `golf_rounds` `holes:18`. Screenshot `agents/ux-tester/log/evidence/2026-12-02-0600/016-390/tournament-390-072-end.png`.
+- API on :3000: POST `{holes:3,strokes:59,vs_par:-13}`, `{holes:3,strokes:2}`, `{holes:5}` all return 400 `Invalid round` (validation runs before the insert, so nothing was written).
+- Still open (Ben's call, change 4): the 3-hole board still shows Brendo 59 / Aye Carumba 62 / Mushraf 65 at the top (GET `?holes=3` tonight). New players finishing a 3-hole round still see them.
+- Dev only, as the Builder noted: the POST and `golf_rounds` entry happen twice per round (StrictMode).
+- 1440x900 on `main`, same script: "FINAL SCORE · 18 HOLES", -7, 65 strokes · par 72, blocked POST `{"holes":18,"strokes":65,"vs_par":-7}`, `golf_rounds` `holes:18`, 0 page errors. `.../016-1440/tournament-1440-077-end.png`. Verified at both viewports.
+- Separate, for Ben: the 18-hole board shown on the end screen has profane names in the top 10 ("Fuckin Gout man", "Fuckin ell Jev", "Harry Bare-ass"). No name filter on POST. Not raised as a proposal tonight.

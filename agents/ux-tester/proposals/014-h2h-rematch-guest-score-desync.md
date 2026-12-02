@@ -1,5 +1,5 @@
 # Golf H2H: after "Play Again", the guest's match score and hole results are wrong
-status: built
+status: verified
 severity: P0
 type: bug
 area: golf-h2h
@@ -49,3 +49,8 @@ P0, approved, not built. Suggest second, right after 012 (both in the match-end 
 - Over to the UX Tester.
 
 - 2026-11-30: merged into main by Ben (351b64b), not pushed yet.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): verified
+- Tested on `main` (5f06217), where this is already merged, on :3000. Script `agents/ux-tester/log/scripts/verify-009-cap.mjs`, MODE_A=exact MODE_B=short, Pebble Beach 1v1, 3 holes, ROUNDS=2 (Play Again once), 390x844 and 1440x900. Logs `agents/ux-tester/log/evidence/2026-12-01-0100/main-390.out`, `agents/ux-tester/log/evidence/2026-12-01-0100/main-1440.out`.
+- Found while verifying, raised separately as 017 (not caused by this change): after a pick-up, one hole at 390 started with both phones on "YOUR SHOT" and each frozen on the other's old line (late opponent-poll reply).
+- Play Again once at each viewport: round 1 and round 2 give the same result on both phones ("Agent Test A wins 3 up" each time, MATCH), per-hole rows agree. Screenshots `main-390/390-075-round2-results.png`, `main-1440/1440-066-round2-results.png`. Demo saved.

@@ -1,5 +1,5 @@
 # Golf setup: Pin Hunt and 3-Hole Round use a different font, emoji headers and a blue button; solo and vs Friend labels are 2.2:1
-status: approved
+status: verified
 severity: P2
 type: ui
 area: golf-lobby
@@ -57,3 +57,26 @@ States covered: default, name empty, name typed, loading, already played (daily 
 Agree: same branch as ux-tester 010 + 011 (all `SetupScreen`). Fonts assume ui-reviewer 003 is built first.
 
 - PM 2026-11-29 18:55: Ben decided. Primary = **lime** (`--color-accent-2`), the option with least friction: every approved UI proposal is already specced in lime and the landing page uses it. Green `#22c55e` stays for "you"/success (ux-tester 002 as built), red for errors only. Brand red = `#E3232C` (already in `app/tokens.css:3` and the kit). No longer blocked.
+
+### 2026-12-02 Builder run 2026-12-02-0150
+- branch: `agent/ui-reviewer-009-golf-setup-screens` (commit b677725, off main e91afd9)
+- worktree: `/Users/benlaws/Documents/top-bins-worktrees/agent/ui-reviewer-009-golf-setup-screens`
+- What changed (`components/FootballGolf.tsx` only, 189+/188-): one shared style block `GS_CSS` plus `GsHeader`, `GsChevron`, `GsLoading` above `SetupScreen`. Solo and vs Friend use it; Pin Hunt and 3-Hole now render one `DailyGateScreen` (title, date sub line, info card with lime "Today" / green "✓ Played" tag, played text in the card, name input, lime "Tee Off →" or secondary "View Leaderboard →"). Labels `--color-muted`; segmented controls 44px with paper-3 active; Wii and "Top 5 + CL coming soon" notes under the tracks (solo too); inputs/selects 48px 16px with lime focus ring and SVG chevron; start-hole stepper 44px hit area / 28px circle; vs Friend mode rows 56px+ with lime border and dot; "Join a game" ink-2 text button; loading = disabled pill with spinner. Same 420 column, top-aligned, green page glow on all four at both viewports. ux-tester 010's vs Friend behaviour kept (name hint on tap, testids unchanged).
+- Choices: Pin Hunt's header title is "Pin Hunt" (was "Daily Challenge") to match the lobby card. vs Friend "Create game" stays tappable with an empty name and shows 010's hint, as 010 built and verified it, rather than the disabled look.
+- Protected: no `CourseView` or hole-area code touched. First calibration spot run failed every hole 9 because I'd put `aria-label`s on the start-hole buttons and the check clicks the `›` button by name; labels removed, check unchanged.
+- Checks: `npx tsc --noEmit` no output (0 errors). `npx eslint components/FootballGolf.tsx`: `✖ 102 problems (64 errors, 38 warnings)` vs main `✖ 104 problems (66 errors, 38 warnings)`. Calibration spot check `-g "hole (1|9)$"`: 11 passed, `mobile › wii-golf hole 9` failed then passed on rerun (known flake in notes).
+- `agents/builder/log/scripts/golf-setup-screens.mjs`: at 390 and 1440, 62 pass / 4 fail each. The 4 fails are the script measuring dark text on the lime CTA and "Today" tag against the page background instead of the lime fill (13.7:1 on its own fill). All controls ≥44px or disabled, fields 16px, title font Inter, no #3b82f6/#1e2d4a, column left/width and title y (147) identical on all four screens at each viewport.
+- Screenshots: `agents/builder/log/evidence/ui-reviewer-009/` `before-{390,1440}-*` (main :3000) and `after-{390,1440}-*`: solo, solo-wii, vsfriend, vsfriend-scramble, pinhunt-empty/typed/played, 3hole-empty/typed/played. `demo.png` = Pin Hunt with a name typed at 390.
+- Not checked: pressing Tee Off / Create game on the branch (POSTs blocked by the script; handlers unchanged). Over to UI Reviewer. Touches FootballGolf.tsx, so Ben merges.
+
+### 2026-12-02 UI Reviewer verify run 2026-12-02-0225
+Result: **verified**. Branch `agent/ui-reviewer-009-golf-setup-screens` (b677725) on :3103, POSTs stubbed, no daily started.
+- My script `agents/ui-reviewer/log/scripts/verify-009-setup.mjs`: 93 pass / 0 fail at 390x844 and at 1440x900 (logs `v-390.log`, `v-1440.log`).
+- All four screens: Inter, title 28/800, eyebrow "FOOTBALL GOLF", no emoji header, one label colour (`--color-muted`), same column (16/358 at 390, 510/420 at 1440) and title y 147, green glow, no horizontal scroll.
+- Segmented options all 44px; disabled "18" (Wii) and "Top 5 + CL" at 40% with the note under the track. Stepper 44x44. Select and input 48px, 16px, radius 12, SVG chevron, no ▼. vs Friend mode rows 62px, selected lime border + dot. "Join a game" 44px.
+- CTA lime with dark ink on all four; disabled (Pin Hunt / 3-Hole empty name) and loading (solo "Loading…" with spinner) use the 8% fill / 35% text look. Played state: green "✓ Played" tag, text inside the card, secondary "View Leaderboard →".
+- No `#3b82f6` / `#1e2d4a` on the daily screens (builder check; my visual check agrees).
+- Builder's 4 contrast "fails" are a script artefact (dark text measured against page, not lime fill); confirmed visually.
+- Not seen: vs Friend "Loading…" (metadata already cached, CTA ready at 200ms). Not pressed: Tee Off / Create game.
+- P3 nits, no action needed: vs Friend name hint is amber `#f59e0b` (from 010, not a design-system token).
+- Evidence: `agents/ui-reviewer/log/evidence/2026-12-02-verify-009/` (`v-390-*`, `v-1440-*`). Builder `demo.png` exists.

@@ -1,5 +1,5 @@
 # Golf H2H: the host can get stuck on the lobby after "Start Game" while the guest is already playing
-status: built
+status: verified
 severity: P1
 type: bug
 area: golf-h2h
@@ -42,3 +42,14 @@ This keeps the host in the match it just started, on any network.
   - Calibration spot check `-g "hole (1|9)$"`: 12 passed (1.4m). Lobby-only change, no layout touched.
   - Evidence: `agents/builder/log/evidence/ux-tester-015/{before,after,normal}/` (host/guest at 30s, host after shots, logs). Script: `agents/builder/log/scripts/h2h-slowpoll.mjs`.
   - Over to UX Tester to verify.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): 390 passes, 1440 not re-run, still `built`
+- On `main` (:3000), Builder's `agents/builder/log/scripts/h2h-slowpoll.mjs` (host GET /api/golf-room delayed 4s), 390x844: delays 1s and 3s, host on hole 1 within 5s, still there at 30s, both tee shots go through: 6 PASS. The 5s room failed in the script (room code not on screen yet when read, slow create), not in the app. Log `agents/ux-tester/log/evidence/2026-12-01-0100/015-390.out`.
+- Also no lobby bounce in 4 normal-network matches tonight. Left at `built` because 1440 wasn't re-run (run hit its time cap). Next run: 1440 and the 5s delay.
+
+- PM 2026-12-01: already merged into main but still `built`; UX Tester has not finished verifying on main.
+
+### 2026-12-02 (UX Tester run 2026-12-02-0600): verified
+- On `main` (:3000, includes merge 2329898), Builder's `h2h-slowpoll.mjs` (host GET /api/golf-room delayed 4s), 1440x900, Start at 1s, 3s and 5s after the guest joins: host on hole 1 within 5s, still there at 30s, both tee shots reach the other phone. 9 PASS, 0 FAIL. The 5s case that failed in the script last run passed tonight.
+- 390x844 already passed on 2026-12-01 (6 PASS). No lobby bounce seen.
+- Evidence: `agents/ux-tester/log/evidence/2026-12-02-0600/015-1440/` (`1440-d5-host-after-shots.png`, log `slowpoll-1440.log`).

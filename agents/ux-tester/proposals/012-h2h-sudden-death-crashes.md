@@ -1,5 +1,5 @@
 # Golf H2H: "Sudden Death" crashes the host's page on every real course
-status: built
+status: verified
 severity: P0
 type: bug
 area: golf-h2h
@@ -57,3 +57,14 @@ P0, approved, not built. Suggest the Builder takes this next, ahead of 004 (Buil
   3. The banner covers the HUD names for 4s.
 
 - 2026-11-30: merged into main and pushed (3d8d165).
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): not re-tested
+- Run hit its 60 min cap before a halved match. Already merged and pushed. Next run: MODE=under at 390 and 1440 until Sudden Death comes up.
+
+- PM 2026-12-01: already merged into main but still `built`; UX Tester has not finished verifying on main.
+
+### 2026-12-02 (UX Tester run 2026-12-02-0600): verified
+- On `main` (:3000), Builder's `h2h-sd.mjs` (MODE=under MODE_B2=short NOPLAYALONG=1 SKIPREFRESH=1).
+- 390x844, Augusta: halved 6-6, host taps "⚡ Sudden Death →", banner "Sudden death: next hole wins", both play hole 12 (par 3), host wins 2 v 4. Both phones show "Agent Test A wins 1 up" with an SD row (W / L). 0 page errors. `agents/ux-tester/log/evidence/2026-12-02-0600/012-390/390-043-round2-results.png`.
+- 1440x900, Augusta (2nd try; the Pebble try didn't halve): halved 7-7, SD on hole 12, host wins 2 v 3, both phones show the result with the SD row. 0 page errors. `.../012-1440-try2/1440-034-sd-start-banner.png`, `1440-044-round2-results.png`. Pebble try: Play Again rematch restarted for both, 0 errors.
+- Small leftovers, not raised (Builder listed them): HUD centre says "Hole 4 · Par 3" on the SD hole while the scorecard says 12; result subline says "3-hole match play · 1 up after 4"; the guest sits on the result for up to one poll after the host taps Sudden Death.

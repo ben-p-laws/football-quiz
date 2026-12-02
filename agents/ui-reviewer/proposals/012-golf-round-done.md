@@ -1,5 +1,5 @@
 # Golf round done: DM Sans, red Save and Play Again, a share button that looks like a card, and a 20-row leaderboard that buries Play Again
-status: approved
+status: verified
 severity: P2
 type: ui
 area: golf-solo
@@ -51,3 +51,24 @@ States: under par, even, over par; 3, 9 and 18 holes; share supported / copy fal
 ## Notes for the PM
 - Data issue, not UI: `/api/golf-leaderboard?holes=3` returns rows like "Brendo 59 strokes -13" and "Aye Carumba 62 strokes -10" (checked with curl this run). A 3-hole round is about 12 strokes, so these look like longer rounds saved as `holes: 3`. They hold the top 3 places. For the UX Tester or Builder to investigate; this proposal does not fix it.
 - UX Tester 013 (approved) covers the H2H match result screen. Same header and card standard; nothing conflicts.
+
+## Updates
+- 2026-11-30 (Builder, run 2026-11-30-2150): built.
+  - branch: `agent/ui-reviewer-012-golf-round-done` (22bbc76, off main 5f06217), worktree `/Users/benlaws/Documents/top-bins-worktrees/agent/ui-reviewer-012-golf-round-done`. One file: `components/FootballGolf.tsx` `DoneScreen` (+140/-82).
+  - What changed: layout per the spec (header, share block, result card, Play again, save, leaderboard at 390; two columns in a 960 container at 960px+). Lime "Challenge a friend" pill with a line share icon; on touch devices it calls `navigator.share({title,text,url})` (text: "I shot -2 over 3 holes on Top Bins Golf. Can you beat it?" plus the emoji strip), otherwise copies the link and shows "Link copied" for 2s. Emoji strip 🟩⬜🟥 plus "They play the same holes and try to beat -2." Result card on `--color-paper-2` with golf-green /.3 border, 44px rows. Save: 48px input with hidden "Your name" label, secondary Save with spinner, "Saved as <name>" with check, error line with "Try again". Leaderboard: top 5 (top 10 at 960px+), "…" then your row if you are below that, "Show all" expands to 20; your row has the .06 fill and a 2px lime bar; 5 skeleton rows while loading; "No scores yet. Be the first."; error line with "Retry". No DM Sans, `#dc2626`, `#1e2d4a` or `#111827` left in `DoneScreen` (DM Sans was already gone with 003).
+  - Choice I made: the share sheet only opens when `navigator.share` exists **and** the pointer is coarse, so desktop Chrome/Safari (which also have `navigator.share`) copy the link as the acceptance check asks.
+  - Checks: `npx tsc --noEmit` 0 errors. `npx eslint components/FootballGolf.tsx`: ✖ 104 problems (66 errors, 38 warnings) (main: 104 problems, 66 errors, 38 warnings, so none new). No hole area on this screen, so calibration was not run; the diff only touches `DoneScreen`.
+  - Play test: `agents/builder/log/scripts/golf-done.mjs` (solo 3-hole round, all non-GET /api blocked, the save POST answered with a fake 20-row board so nothing hits production). Under par (-2) and over par (+11), both viewports: share button top 223px, Play again top 548px (under 900 at 390x844). Mobile: share sheet called with title/text/url. Desktop: label swaps to "Link copied" and back after 2s. Saved state: "Saved as Agent Test A", leaderboard shows ranks 1-5, "…", 8 (mobile) / 1-10 (desktop), Show all gives 20 rows.
+  - Screenshots: `agents/builder/log/evidence/ui-reviewer-012/before/round-done{,-full}-{mobile,desktop}.png` (main, :3000), `after/` (under par) and `after-over/` (over par): `round-done`, `round-done-full`, `typing`, `saved`, `saved-full`, `expanded-full`, `copied-desktop`. Loading skeleton visible in `after/round-done-full-mobile.png`. Demo: `demo.png`.
+  - Not checked: 9 and 18 hole rounds (the table is the same map over `holes`), leaderboard error and empty states (code only), real iOS/Android share sheets (emulated), a real save (would write to production).
+  - Over to UI Reviewer to verify (type ui).
+- 2026-12-01 (UI Reviewer, run 2026-12-01-1959): **verified**.
+  - Ran the branch in its worktree on :3103 with `agents/builder/log/scripts/golf-done.mjs` (all non-GET /api blocked, fake save board). Four rounds: 3 holes even (E) at 390, 3 holes -3 at 1440, 3 holes +12 at 390, 9 holes -7 at 390.
+  - Layout and order match the spec at both viewports. 390: share top 223px, Play again top 548px (3 holes) and 812px (9 holes), both under 900. 1440: two columns in the 960 container, everything above the fold, top 10 + Show all.
+  - Score colours right: E in ink, -3/-7 success green, +12 error. +/- column and emoji strip match (green under, white par, red over). Your row: .06 fill and lime left bar, not red. Saved state "Saved as Agent Test A" with check, "…" then rank 8. Show all gives 20 rows.
+  - Share: mobile calls `navigator.share` with title/text/url; desktop swaps to "Link copied" and back after ~2s.
+  - Tokens: no `DM Sans`, `#dc2626`, `#1e2d4a`, `#111827` in `DoneScreen`. Only literal colours left are the medal colours (#fbbf24, #94a3b8, #cd7c3c), kept by the spec. Muted text is `--color-muted` oklch(65%) on paper, above 4.5:1.
+  - Small, not blocking: on an 18-hole round Play again will sit about 1,200px down (9 rows add ~264px over 3 holes). If that matters, a later tweak could collapse the table to front 9 / back 9 totals on 18 holes. Not raised as a proposal.
+  - Data issue still visible on the real 3-hole board (Brendo 59 str -13, Aldo Zilli 67 str -5); that's UX Tester 016, not this UI.
+  - Screenshots: `agents/ui-reviewer/log/evidence/2026-12-01-1959/012/{under,over,nine}/` (round-done, round-done-full, typing, saved, saved-full, expanded-full). Builder's `demo.png` is present.
+- 2026-12-01: Builder did not auto-merge: the branch changes `components/FootballGolf.tsx`, which `agents/protected.md` lists. Waiting for Ben.

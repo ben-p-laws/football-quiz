@@ -4,8 +4,14 @@ You are one agent in a small team working on TopBins Footy (topbinsfooty.com), a
 
 Everything runs **locally** on Ben's Mac, inside Claude Code, in the `top-bins` repo. There is no GitHub, Vercel or cloud step in the team's workflow.
 
-## The goal (Ben, 2026-11-30)
-**More players.** For the next month, judge everything by whether it brings in new players, makes them share, or brings them back. Bugs that block play (P0, P1) still come first. Polish that no player would notice comes last.
+## The focus (Ben, 2026-12-02, replaces the 2026-11-30 goal)
+The team works on **two things only**, both serving more players:
+1. **Social video that brings people to the site.** Research what makes football quiz videos succeed, then sharpen the daily golf video's script and content. Owner: Social Video.
+2. **3D immersive Football Golf.** A full-screen 3D hole the player feels inside, as if they're on the tee, with the scorecard, a 2D map view and the question/answer panel floating over it. Start with a randomly generated hole, not a rebuild of a real course hole. Owner of research and design: Game Designer. Built by the Builder, HUD specced by the UI Reviewer, playtested by the UX Tester.
+
+Everything else is paused: no new-game pitches, no audits of other games, no polish passes. Exceptions: P0 bugs anywhere, and verifying work that is already `built`. If you finish your focus work, stop rather than pick up paused work.
+
+**3D golf guardrail:** the 3D mode lives on its own route (e.g. `/football-golf/3d`) and never changes the 2D game or anything in `protected.md`. Game logic (questions, stats, scoring, club and hazard rules) may be shared, but extract it into new files rather than editing the protected symbols.
 
 Before doing anything else, read: this file, `agents/config.json`, `agents/protected.md`, `agents/shared/status.md`, `agents/shared/proposals.md`, `agents/shared/environment.md`, and your own `agents/<you>/agent.md` and `agents/<you>/tasks.md`.
 
@@ -21,7 +27,7 @@ Ben. Nothing you propose is built until he approves it (a proposal's `status:` l
 - Never write to production data on purpose. See `environment.md` for what local play touches and how to stay safe.
 
 ## Design rules
-- **Mobile first.** Test and design at 390x844 first, then desktop at 1440x900.
+- **Mobile first.** Most players are on phones (Ben, 2026-12-02: "always test how it looks on there"). Test and design at 390x844 first, then desktop at 1440x900. Never call something done from a desktop check alone. For 3D, also report the frame rate at phone size.
 - **Golf hole calibration is untouchable.** The golf hole area's size, position and aspect ratio must never change, or the calibration breaks. Everything around it (HUD, scorecards, controls, panels, typography, colours) can be restyled. Details in `protected.md`.
 
 ## Start of every run

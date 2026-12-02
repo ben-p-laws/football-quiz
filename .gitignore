@@ -58,6 +58,8 @@ skills-lock.json
 
 # Agent team: live state and local evidence stay on this Mac
 agents/*/status.json
+agents/shared/usage/limits.json*
+agents/shared/usage/tally-cache.json*
 agents/*/log/feed.jsonl
 agents/*/log/evidence/
 agents/*/log/output/
@@ -65,3 +67,5 @@ agents/shared/nightly/*.log
 agents/social-video/tools/kokoro/.venv/
 agents/social-video/tools/kokoro/models/
 agents/social-video/tools/kokoro/samples/
+agents/*/log/prototypes/**/assets/
+!agents/*/log/prototypes/**/assets/LICENSES.md

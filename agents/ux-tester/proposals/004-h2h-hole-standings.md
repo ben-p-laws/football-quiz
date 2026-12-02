@@ -1,5 +1,5 @@
 # Golf H2H: no stroke counts anywhere, so you can't tell who is winning the hole
-status: built
+status: verified
 severity: P1
 type: ux
 area: golf-h2h
@@ -54,3 +54,8 @@ Build order: 3rd, with 005 on the same branch (005 only makes sense once the HUD
 - Unsure: an out-of-bounds penalty stroke reaches the other phone one shot late (the shot row has no OOB flag; shot_idx of the next shot and hole_strokes include it). Fixing it needs a new column on `golf_h2h_shots` (production schema), so I left it.
 - Unsure: 2v2 modes also get the new rows and HUD text; only 1v1 was played.
 - Over to UX Tester to verify.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): verified
+- Tested on `main` (5f06217), where this is already merged, on :3000. Script `agents/ux-tester/log/scripts/verify-009-cap.mjs`, MODE_A=exact MODE_B=short, Pebble Beach 1v1, 3 holes, ROUNDS=2 (Play Again once), 390x844 and 1440x900. Logs `agents/ux-tester/log/evidence/2026-12-01-0100/main-390.out`, `agents/ux-tester/log/evidence/2026-12-01-0100/main-1440.out`.
+- Found while verifying, raised separately as 017 (not caused by this change): after a pick-up, one hole at 390 started with both phones on "YOUR SHOT" and each frozen on the other's old line (late opponent-poll reply).
+- HUD lines ("N shots · X yds", "Holed · N", "Picked up · N yds"), hole card totals ("You 3 · Agent Test B 6") and scorecard rows shown on both phones every hole. Shot probes agree: 32/39 at 390, 25/30 at 1440; the misses are hidden tee shots and the one 017 hole. Demo saved: `agents/builder/log/evidence/ux-tester-004/demo.png`.

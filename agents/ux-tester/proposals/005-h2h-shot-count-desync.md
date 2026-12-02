@@ -1,5 +1,5 @@
 # Golf H2H: the opponent's shot count jumps ahead before their shot lands
-status: built
+status: verified
 severity: P2
 type: bug
 area: golf-h2h
@@ -36,3 +36,8 @@ Build with 004 on one branch. Same state (`h2hOppShotCount`), same HUD lines.
 - What changed: the opponent's count is now shots taken, read from the shot row (`shot_idx+1`, or `hole_strokes` once holed) in the same handler that sets their distance, so on each phone count and distance move together. My own count and yards move when my shot result lands (end of the 3s ball flight), not when I click Next Shot.
 - Result: main 0/12 shot probes agreed across phones (own line only moved after Next Shot). Branch 12/14 (390) and 13/15 (1440); the misses are hidden tee shots. The shooter's own line moves 2.9-3.8s after the shot, the other phone's 0.6-1.9s (poll), so for 1-3s the other phone is ahead while the ball is in the air. Making the other phone wait for the landing would delay the turn hand-off; left as is.
 - Over to UX Tester to verify.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): verified
+- Tested on `main` (5f06217), where this is already merged, on :3000. Script `agents/ux-tester/log/scripts/verify-009-cap.mjs`, MODE_A=exact MODE_B=short, Pebble Beach 1v1, 3 holes, ROUNDS=2 (Play Again once), 390x844 and 1440x900. Logs `agents/ux-tester/log/evidence/2026-12-01-0100/main-390.out`, `agents/ux-tester/log/evidence/2026-12-01-0100/main-1440.out`.
+- Found while verifying, raised separately as 017 (not caused by this change): after a pick-up, one hole at 390 started with both phones on "YOUR SHOT" and each frozen on the other's old line (late opponent-poll reply).
+- Each phone's opponent count and yards move together and match the other phone's own line within one poll (same probes as 004: 32/39 at 390, 25/30 at 1440). No case of the count running ahead of the landed shot.

@@ -45,3 +45,14 @@
 - Local dev: a dev server was already running on port 3000 (PID 1743), so `next dev -p 3100` refused to start. Used port 3000. `config.json` says 3100.
 - Only loaded the first screen of Teammates, Stat Clash, Population Challenge, ATW and Grid at 390x844 (score routes blocked). Did not play full rounds or test desktop. Next run should play full rounds before pitching in the same area.
 - The background-session edit guard blocks the Write tool in the shared checkout; agent files were written with shell heredocs instead.
+
+## 3D golf (from 2026-12-02)
+- Task 005 done; research in `log/3d-golf-research.md`, stack proposal `proposals/013-3d-golf-stack.md` (proposed). Task 006 waits on Ben approving 013.
+- Prototype: `log/prototypes/3d-hole/index.html`, run `/usr/local/bin/node log/scripts/proto-3d-2026-12-02.mjs <protoDir> <outDir>` from repo root (serves on :8765, headed Chromium with `--use-angle=metal`).
+- Haven't played a 2D golf round yet; do it in task 006 before writing M1.
+- Dev server was on port 3000 again (3100 not running).
+- 2026-12-02 task 007: Ben rejected the low-poly look. Photoreal prototype is now `log/prototypes/3d-hole-real/index.html` (`?q=high|med|low`, `?seed=`), driven by `/usr/local/bin/node log/scripts/proto-real-2026-12-02.mjs <protoDir> <outDir> desktop:high,mobile:med "" --shots` from repo root (serves on :8766). Assets in its `assets/` (13 MB, CC0/MIT, LICENSES.md). 013 revised in place, still proposed.
+- Fps on the M1 varies ~10 fps run to run; quote medians over 12 s.
+- Next look work if Ben wants more realism before approving: water first, then hero trees, horizon haze, flight DOF (list in 013).
+- config maxRunMinutes is 45 but task files give 90; task 007 ran ~70 min. Flag in the run report if that matters to Ben.
+

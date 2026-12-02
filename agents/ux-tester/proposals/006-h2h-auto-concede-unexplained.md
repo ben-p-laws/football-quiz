@@ -1,5 +1,5 @@
 # Golf H2H: the hole ends as "Hole Lost" mid-shot with no reason given
-status: built
+status: verified
 severity: P2
 type: ux
 area: golf-h2h
@@ -44,3 +44,8 @@ Build after 003 (the warning lives in the turn banner) and 004 (result card stro
 - Screenshots: `agents/builder/log/evidence/ux-tester-006/after/390-012-round1-t5-concede.png` (loser card), `after/390-014-round1-t6-concede.png` (winner card, "Picked up · 32 yds"), `after/1440-009-round1-t2-concede.png` (last-chance banner); before in `before/`.
 - Unsure: an old client (main) receiving a concede from this branch would show the loser's ball at its real distance but still say "Holed"; harmless. 2v2 modes untouched (their concede logic is separate). Separately seen, not changed: the player who holed out keeps a "YOUR SHOT" banner while their "Finish Hole" panel is up (`after/1440-009...` left side), pre-existing.
 - Over to UX Tester to verify.
+
+### 2026-12-01 (UX Tester run 2026-12-01-0100): verified
+- Tested on `main` (5f06217), where this is already merged, on :3000. Script `agents/ux-tester/log/scripts/verify-009-cap.mjs`, MODE_A=exact MODE_B=short, Pebble Beach 1v1, 3 holes, ROUNDS=2 (Play Again once), 390x844 and 1440x900. Logs `agents/ux-tester/log/evidence/2026-12-01-0100/main-390.out`, `agents/ux-tester/log/evidence/2026-12-01-0100/main-1440.out`.
+- Found while verifying, raised separately as 017 (not caused by this change): after a pick-up, one hole at 390 started with both phones on "YOUR SHOT" and each frozen on the other's old line (late opponent-poll reply).
+- Every concede (6 at 390, 4+ at 1440) gave the loser "Agent Test A holed in N, you can't beat that now" and the winner "Agent Test B picked up", with the loser shown as "Picked up · N yds" on both phones. "LAST CHANCE · HOLE THIS TO HALVE" banner seen. Demo saved: `agents/builder/log/evidence/ux-tester-006/demo.png`.

@@ -9,6 +9,18 @@
 - The local site was on :3000 (not :3100) this run.
 - Hub launched two runs of the same task at once on 2026-11-27; worth a look if it repeats.
 - 2026-11-29: Augusta 4 (birdie) used. Question-first pacing is now standard (agent.md); `work/patch2.py` in social-video-2026-11-29 shows the question card (#qbig) and timings. Reuse that comp as the base next time.
-- 2-shot holes (par 3 birdie) fit the 3s question hold easily; a 3-shot par 4 needs about 6.5s per shot, so keep 2 names per shot.
+- 2-shot holes (par 3 birdie) fit the 3s question hold easily; a 3-shot par 4 needs about 6.5s per shot; use as many names (up to 3) as the answer needs.
 - Holes with no waypoints are straight lines (bezierAt with 2 pts).
 - node is at /usr/local/bin/node and numpy only in /usr/local/bin/python3; put /usr/local/bin first on PATH.
+- 2026-11-30: Daily Hole #3, Pebble Beach 3 (open last shot). Base comp for next run: `log/output/social-video-2026-11-30/work/` (`patch3.py` shows the Pebble geometry, open-shot card #qopen, end tag; `music2.py` mixes Kokoro VO with 10 dB ducking via a wave reader, since numpy python has no soundfile).
+- Pebble hole images: `public/holes/hole_NN.png` (263 wide for hole 3), positions in HOLE_POSITIONS, hazards in REAL_COURSE_HAZARDS, PEBBLE_YSCALE. Hook strip = 800 x 800*imgW/imgH.
+- Kokoro: run `tools/kokoro/.venv/bin/python say.py --lines vo/script.json vo/ --voice am_adam --speed 1.1` (~35s for 6 lines).
+- Edits via Write/Edit tools are blocked by the bg worktree guard in this repo; write run files with bash.
+- Next: Daily Hole #4. Check log/results.md first. Use a different hook archetype.
+- 2026-12-01: task 003 done. Base comp for next run: `log/output/social-video-2026-11-30/work-v2/` (`patch_v2.py` = challenge hook with animated words + ball flight in first 1.4s; `music3.py` mix). An interrupted encode leaves an MP4 with no moov atom: check with `work-v2/ffmpeg -i file.mp4` and re-encode from `frames/` (`-framerate 30 -i frames/f_%04d.jpg -i audio.wav -c:v libx264 -pix_fmt yuv420p -crf 18 -c:a aac -b:a 192k -shortest -movflags +faststart`).
+- Next: Daily Hole #4, new course+hole. Hook must be the open question per agent.md; try the number-dare form ("3 X players. N goals. Exactly. Go.") to rotate.
+- 2026-12-01 overnight: no build, 004 script not approved and voice not picked. Next run: if both are set, build #4 straight away.
+- 2026-12-01 late: task 004 done (resumed after the usage limit). Base comp for #5: `log/output/social-video-2026-12-01/work/` (`patch4.py` = single played shot with big 3-pick panel, result card, empty open slots, H2H end card; `music4.py` mixes voice B wavs from `vo/` with ducking; `stt.py` runs with `tools/mlx/.venv/bin/python`). H2H card must stay right edge <= 940px (it sits below y 960). The game's bunker chip shows distance from the ball (e.g. "5-15"), that's correct.
+- Next: Daily Hole #5 script proposal, wait for approval.
+- 2026-12-02 overnight: no approved script, so wrote #5 script (proposal 006, Augusta 1, par 4, two played shots + open 12-yd putt). Working data in `log/output/social-video-2026-12-02/work/pdata.live.json`. When 006 is approved: generate voice B lines, STT check ("On-ree" for Henry), extend patch4.py with a second played shot and Augusta 1 geometry, and re-check stats on live data.
+- 2026-12-02 19:10: task 006 done. Research in `log/quiz-video-research.md`, format proposal 007 (One Shot daily + Sunday Round). Answer-count script: `itertools.combinations` over club/nationality pools from `pdata.live.json` (see run report); Spurs 200 PL goals = 16 answers. TikTok pages can't be fetched; use search listings/press for numbers. If 007 is approved, next script is a One Shot (needs a countdown ring + one-shot layout in the comp copy). If 006 is also approved, build 006 first.

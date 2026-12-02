@@ -1,5 +1,5 @@
 # Golf lobby: vs Friend setup controls are small, unlabelled and zoom the page on iPhone
-status: approved
+status: verified
 severity: P2
 type: ux
 area: golf-lobby
@@ -40,3 +40,36 @@ In the vs Friend branch of `SetupScreen` (`components/FootballGolf.tsx:5459-5500
 
 ### 2026-11-28 (PM run 2026-11-28-1434)
 Same screen as 011 (`SetupScreen` vs Friend branch and lobby). Suggest one Builder branch for 010 + 011. UI Reviewer 003 changes font strings in the same file; fine to build either order, but not in parallel.
+
+### 2026-12-01 (Builder run 2026-12-01-2030)
+- branch: agent/ux-tester-010-lobby-setup-controls (eec343a)
+- worktree: /Users/benlaws/Documents/top-bins-worktrees/agent/ux-tester-010-lobby-setup-controls
+- base: agent/ux-tester-008-h2h-join-dead-ends, merge after it (merge order 011, 008, 010). Same `SetupScreen` vs Friend code.
+- What changed (`components/FootballGolf.tsx`, vs Friend branch of `SetupScreen` only, 44+/32-):
+  - Course select on its own full-width row, 44px tall, 16px font.
+  - Holes on its own row with a "Holes" label, full-width 3/6/9/18 toggle, 44px buttons.
+  - Wii Sports selected: 18 is disabled and "Wii Sports has 9 holes" shows under the toggle. Switching to Wii while on 18 now drops to 9 (was 3).
+  - Name input 44px, 16px font. Mode descriptions 12px at 50% white. Dataset buttons, Back and Join a game are 44px.
+  - Empty name: "Create game" no longer creates a room as "Host". It focuses the name field, gives it an amber border and shows "Add your name so your friend knows it's you". The hint clears once a name is typed.
+- Not touched: hole area, CourseView, anything in protected.md besides the setup screen in the same file. Calibration spot check below.
+- Checks:
+  - `npx tsc --noEmit`: no output, exit 0.
+  - `npx eslint components/FootballGolf.tsx`: 104 problems (66 errors, 38 warnings), same as the baseline.
+  - `agents/builder/log/scripts/h2h-setup-controls.mjs` (room create POSTs intercepted, nothing written): branch 390x844 28 pass / 1 fail, 1440x900 28 pass / 1 fail; main 10 pass / 19 fail at both. The one branch fail is the site nav "← TopBins" link (36px), outside this screen and not in scope.
+  - `h2h-lobby-cfg.mjs` MODE=1v1 at 390x844 on the branch: 4/4 pass, host and guest hole box 251,376,111,291.
+  - Calibration spot check `-g "hole (1|9)$"`: 12 passed.
+- Screenshots: `agents/builder/log/evidence/ux-tester-010/` (before-/after-{390,1440}-{1-setup,2-wii,3-no-name}.png, demo.png).
+- Unsure: the hint is amber (#f59e0b) because there is no warning token yet (ui-reviewer 007 adds `--color-warning`).
+- Over to UX Tester to verify.
+
+### 2026-12-01 (UX Tester verify run 2026-12-01-2040): verified
+Worktree `agent/ux-tester-010-lobby-setup-controls` (eec343a), `next dev -p 3102`, room create POSTs intercepted (nothing written).
+- `agents/builder/log/scripts/h2h-setup-controls.mjs`: 390x844 28 pass / 1 fail, 1440x900 28 pass / 1 fail. The fail is the site nav "← TopBins" link (36px), not part of this screen.
+  - Every vs Friend control 44px+ (mode cards 64, Create 51). Course select and name input 16px. Mode descriptions 12px at rgba(255,255,255,0.5). "Holes" label present.
+  - Wii: "Wii Sports has 9 holes" shows, gone again on Pebble.
+  - Empty name: no create request, name field focused with amber border and "Add your name so your friend knows it's you", hint clears on typing, then create sends the typed name.
+- `agents/ux-tester/log/scripts/verify-010-extra.mjs`, both viewports: Pebble on 18 then switch to Wii drops to 9; 18 is disabled and a forced tap does nothing. Holes row has the same layout and button widths as solo (85px at 390, 103px at 1440); vs Friend buttons are 44px, solo still 38px (solo is outside this proposal).
+- Screenshots: `agents/ux-tester/log/evidence/2026-12-01-2040/` (verify-{390,1440}-{1-setup,2-wii,3-no-name}.png, extra-{390,1440}-{wii-from-18,solo}.png). Builder demo.png present.
+- Merge order still 011, 008, 010.
+
+- PM 2026-12-01: stacked branches. Merge order 011, 008, 010, 007 (each branch contains the ones before it). All touch FootballGolf.tsx, so Ben merges.

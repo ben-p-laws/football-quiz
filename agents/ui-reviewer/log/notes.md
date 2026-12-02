@@ -1,5 +1,13 @@
 # ui-reviewer: notes between runs
 
+## Run 2026-12-01-1959 (task 004, verify + Tenables + ATW)
+- 003 and 012 verified. Verify built golf UI with `agents/builder/log/scripts/golf-done.mjs` + env `BASE=http://localhost:3103 SRC=<worktree>/components/FootballGolf.tsx` (`OVER=1`, `HOLES=9`). ~2-4 min per round.
+- `log/scripts/fonts2.mjs <base> <out>` (env `ROUTES=/a,/b`) for font/background checks. Real routes: `/perfect10` (not perfect-10), casino is `/blackjack`, roulette `/blackjack/roulette`.
+- `log/scripts/tenables.mjs` plays the daily from `/api/tenables` answers (Tenables writes nothing server side). `log/scripts/atw.mjs` runs the 5 Free Play modes (index 0 Minefield .. 4 Higher or Lower); clicks are crude, it only reliably reaches Chain failed and H/L lost.
+- Task 004 still to do: Roulette table, Grid, Teammates, Perfect 10, Countdown, Bingo, Stat Clash, Minimise, FPL Draft; ATW Minefield/Continent/Kings end screens.
+- Next dev overlay menu sometimes pops open in screenshots after many clicks (bottom left); ignore it.
+
+
 ## Run 2026-11-29-1840 (task 003)
 - `log/scripts/golf-score.mjs <out> mobile|desktop` finishes a solo 3-hole round in ~2 min by picking scoring players; captures OOB, holed, gimme, hole result, round done. `BUNKER=1` forces the bunker + question + lie path. Bunker question text is uppercase via CSS, so match it case-insensitively.
 - `log/scripts/geo.mjs <out> mobile|desktop` shoots /geo, Guesser and Challenge to the end. `CH_ONLY=1` for Challenge only. Use `domcontentloaded`, `load` timed out once.
@@ -34,3 +42,42 @@
 - networkidle never settles on some pages (polling); use `load` plus a wait for the loading text to go.
 - Next dev overlay shows "1 Issue" on /grid, /countdown, /bingo, /geo/challenge. Not investigated.
 - The session's worktree guard blocks the Write/Edit tools in the shared checkout; write own files with the shell.
+
+## 2026-12-02 verify run
+- 016 Tenables verified. Contrast: computed colours are oklch(), so resolve them through a canvas (`log/scripts/token-contrast.mjs`). Don't regex rgb numbers out of getComputedStyle.
+- Shell PATH can lack /usr/local/bin (node, npx). Prepend it.
+- Possible P3 follow-up: Tenables found-row fill width.
+
+## 2026-12-02-0038
+- 017 ATW verified. The builder's atw-result.mjs daily "play" shot catches the lobby; use log/scripts/atw-daily-play.mjs for the daily HUD. Node lives at /usr/local/bin (not on the default PATH in bg jobs).
+- Possible follow-ups (P3): ATW flag gaps (Eritrea, Tanzania, Zambia, Estonia, Moldova in FIFA_TO_FLAG), "pl" lower case in the Continent objective.
+- 009 golf setup verified 2026-12-02. verify-009-setup.mjs reusable for setup screens (BASE, outDir, w, h).
+
+## 2026-12-02-0224
+- 007 golf HUD verified. log/scripts/verify-007-hud.mjs (BASE=..., NODE_PATH=<repo>/node_modules, args outDir mobile|desktop) reusable for HUD checks. Ben's :3000 works as the main baseline for hole box.
+- P3 candidate: practice-mode HUD label and "Waiting for category" text still raw alpha white (FootballGolf.tsx:4123, :4203).
+
+## 2026-12-02-0240
+- 011 golf rules dialog verified. log/scripts/verify-011-rules.mjs (BASE, outDir, mobile|desktop) covers rules open/close routes with reloads. Nit: flag icon has no "300" cap.
+
+## 2026-12-02-0315
+- 008 golf picker verified. verify-008-picker.mjs / verify-008-contrast.mjs reusable for picker checks (BASE, NODE_PATH=<repo>/node_modules).
+- Contrast: composite the full ancestor bg stack over black; a single rgba bg resolved alone gives wrong ratios (first try gave 1:1).
+- On desktop the Builder's keyboard check can "fail" because hover sets the highlight first; park the mouse before arrows.
+- PIL is not installed for python3 in bg jobs, so sheet.py fails. Read screenshots directly.
+
+## 2026-12-02-0330
+- 010 golf results verified. log/scripts/verify-010-results.mjs (copy of builder golf-results.mjs; copy into the worktree to run so playwright resolves; BASE, SRC, BUNKER=1).
+- H2H harness broken after 008: ux-tester/log/scripts/picker.mjs concatenates picks into one input ("Billy GilmouRooney"). Needs a fix (UX Tester / Builder) before any H2H live check. Coreutils `timeout` not available.
+- Nit: H2H hole dialog button "Next Hole →" keeps an arrow glyph.
+
+## 2026-12-02-0400
+- No built ui proposals to verify. Task 004 coverage now: Tenables, ATW, Roulette (018), Grid (020). Next: Teammates, Perfect 10, Countdown, Bingo, Stat Clash, Minimise, FPL Draft.
+- 019 leaderboard name filter (P1) covers all boards, incl. the golf profanity the UX Tester found. Don't raise per game.
+- roulette.mjs plays 10 rounds (Third bet, first suggestion) without saving. grid.mjs gives up both modes; its cell-open click doesn't work yet (needs a better selector for the "+" cells, e.g. buttons with text /answers/).
+- Grid "1 Issue" overlay = duplicate React key in PLGridGame.
+
+## 2026-12-02-1937 (task 005)
+- 021 3D golf HUD proposed. Mock: `log/evidence/2026-12-02-1937/mock/index.html?vp=&state=`, shoot with `log/scripts/3d-hud-mock.mjs <evidenceDir>`; clean 3D backgrounds via `log/scripts/3d-bg.mjs <protoDir> <outDir>` (headed, Metal).
+- In a mock script, don't name a global `top` (clashes with window.top).
+- Next: once 013 is approved and M2 is `built`, verify against 021 (point "Acceptance check"); if the photoreal revision changes sky brightness, redo the contrast numbers.

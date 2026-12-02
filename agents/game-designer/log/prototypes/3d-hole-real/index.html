@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>3D hole, photoreal prototype (throwaway)</title>
+<style>
+  html,body{margin:0;height:100%;background:#a9c3d6;overflow:hidden;font:14px system-ui,sans-serif}
+  #c{position:fixed;inset:0;width:100vw;height:100dvh;display:block;touch-action:none}
+  .hud{position:fixed;left:12px;right:12px;pointer-events:none;color:#fff}
+  #top{top:10px;display:flex;justify-content:space-between;gap:8px}
+  .chip{background:rgba(10,24,16,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 11px;pointer-events:auto;font-weight:600}
+  #map{position:fixed;top:56px;right:12px;width:84px;height:150px;background:rgba(10,24,16,.55);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);border-radius:12px}
+  #panel{position:fixed;left:8px;right:8px;bottom:8px;background:rgba(10,24,16,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:16px;padding:10px 12px;max-width:640px;margin:0 auto}
+  #panel .q{font-weight:600;margin-bottom:8px}
+  #panel .row{display:flex;gap:6px}
+  #panel button{flex:1;padding:11px;border:0;border-radius:10px;background:#f5c542;font-weight:700}
+  #fps{position:fixed;left:12px;top:56px;color:#fff;background:#0008;padding:2px 6px;border-radius:6px;font:11px monospace;white-space:pre}
+  #load{position:fixed;inset:0;display:grid;place-items:center;color:#fff;font-weight:600;background:#5d7a8c;transition:opacity .6s}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+  "postprocessing":"https://cdn.jsdelivr.net/npm/postprocessing@6.39.6/build/index.js",
+  "n8ao":"https://cdn.jsdelivr.net/npm/n8ao@2.1.0/dist/N8AO.js",
+  "ez-tree":"https://cdn.jsdelivr.net/npm/@dgreenheck/ez-tree@1.1.0/build/ez-tree.es.js"
+}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top" class="hud"><div class="chip" id="hole">Hole 1 · Par 4 · 352 yds</div><div class="chip" id="score">Strokes 0</div></div>
+<canvas id="map"></canvas>
+<div id="fps">--</div>
+<div id="panel"><div class="q" id="q">Shot 1: All PL goals (pick up to 3)</div>
+  <div class="row"><button data-y="120">+120</button><button data-y="200">+200</button><button data-y="260">+260</button></div></div>
+<div id="load">Loading course…</div>
+<script type="module">
+import * as THREE from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { Water } from 'three/addons/objects/Water.js'
+import { EffectComposer, RenderPass, EffectPass, SMAAEffect, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing'
+import { N8AOPostPass } from 'n8ao'
+import { Tree } from 'ez-tree'
+
+// ---------- quality tier ----------
+const params = new URLSearchParams(location.search)
+const Q = params.get('q') || 'high'
+const TIER = {
+  high:{dpr:2,   shadow:4096, shadowR:90, blades:320000, trees:1.0, ao:'full', bloom:true,  water:'mirror', hdr:'sky_2k.hdr', aniso:8, seg:1.0},
+  med: {dpr:1.5, shadow:2048, shadowR:70, blades:130000, trees:0.7, ao:'half', bloom:true,  water:'mirror', hdr:'sky_1k.hdr', aniso:4, seg:0.7},
+  low: {dpr:1,   shadow:1024, shadowR:45, blades:45000,  trees:0.5, ao:'off',  bloom:false, water:'env',    hdr:'sky_1k.hdr', aniso:2, seg:0.5},
+}[Q]
+
+// ---------- seeded RNG + noise ----------
+let seed = Number(params.get('seed') ?? 7)
+function rng(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+function hash(x,y){ const s=Math.sin(x*127.1+y*311.7)*43758.5453; return s-Math.floor(s) }
+function vnoise(x,y){ const xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi, s=t=>t*t*(3-2*t)
+  const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1)
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a,b,s(xf)),THREE.MathUtils.lerp(c,d,s(xf)),s(yf)) }
+function fbm(x,y){ return vnoise(x,y)*0.5+vnoise(x*2.03,y*2.03)*0.25+vnoise(x*4.1,y*4.1)*0.125 }
+
+// ---------- the hole, in the 2D game's terms ----------
+const YD = 0.9144
+const hole = { par:4, distance:352, hazards:[{start:270,end:300}], bunkers:[{start:235,end:255,side:'left'},{start:340,end:352,side:'right'}] }
+const D = hole.distance*YD
+const BEND = (rng()*2-1)*28
+const centreX = z => BEND*Math.sin(Math.PI*Math.min(1,Math.max(0,-z/D)))   // world z (negative toward green) -> x
+const G = { x: centreX(-D), z: -D, r: 15 }
+const fwHalf = z => 16 + 3*Math.sin(-z*0.045) + 2*Math.sin(-z*0.013+1.3)
+const bunkers = hole.bunkers.map(b=>{ const z=-(b.start+b.end)/2*YD; const sgn=b.side==='left'?-1:1
+  const near = b.end>=hole.distance-2 // greenside
+  return { x: near ? G.x + sgn*(G.r+5) : centreX(z)+sgn*(fwHalf(z)-2), z: near ? G.z+3 : z, rx: near?5:8, rz: near?9:(b.end-b.start)*YD/2, rot: rng()*0.6-0.3 } })
+const pond = (()=>{ const h=hole.hazards[0]; const z=-(h.start+h.end)/2*YD; return { x: centreX(z)+4, z, rx: 46, rz:(h.end-h.start)*YD/2 } })()
+
+// signed-ish field functions shared by terrain heights, surfaces and placement (metres)
+function blob(px,pz,b,wob){ const c=Math.cos(b.rot||0), s=Math.sin(b.rot||0); const dx=px-b.x, dz=pz-b.z
+  const u=(dx*c-dz*s)/b.rx, v=(dx*s+dz*c)/b.rz; const a=Math.atan2(v,u); return Math.hypot(u,v) - 1 - wob*(Math.sin(a*3+b.x)*0.5+Math.sin(a*5+b.z)*0.3) }
+function surf(x,z){ // returns distances (negative inside) for each surface
+  const along=-z, dx=x-centreX(z)
+  const green = Math.hypot(x-G.x, z-G.z) - G.r*(1+0.12*Math.sin(Math.atan2(z-G.z,x-G.x)*3))
+  const fairway = (along<12||along>D+2) ? 99 : Math.abs(dx)-fwHalf(z)
+  const tee = (along>-6 && along<6) ? Math.abs(dx)-5 : 99
+  let sand=99; for (const b of bunkers) sand=Math.min(sand, blob(x,z,b,0.18)*Math.min(b.rx,b.rz))
+  const water = blob(x,z,pond,0.12)*Math.min(pond.rx,pond.rz)
+  return {green,fairway,tee,sand,water,dx,along}
+}
+function heightAt(x,z){
+  const s=surf(x,z), off=Math.abs(s.dx)
+  let h = (fbm(x*0.008,z*0.008)-0.5)*3.0                        // gentle roll everywhere
+  h += Math.max(0,off-30)/60 * (fbm(x*0.02+9,z*0.02)*14)        // hills rise away from the corridor
+  h += Math.max(0,off-110)*0.12                                 // bowl so the far edge rises to the tree line
+  const flat = THREE.MathUtils.smoothstep(-s.green, -2, 6)       // green: smooth, slightly raised and tilted
+  h = THREE.MathUtils.lerp(h, 0.6 + (x-G.x)*0.015 + (z-G.z)*-0.01, flat)
+  if (s.tee<5) h = THREE.MathUtils.lerp(h, 0.25, THREE.MathUtils.smoothstep(-s.tee,-5,1))
+  if (s.sand<2) h -= 0.7*THREE.MathUtils.smoothstep(-s.sand, -2, 1.5) - 0.25*Math.max(0,1-Math.abs(s.sand-1.2)) // dish with a lip
+  if (s.water<6) h = THREE.MathUtils.lerp(h, -1.8, THREE.MathUtils.smoothstep(-s.water,-6,2))
+  return h
+}
+
+// ---------- renderer, scene, camera ----------
+const canvas = document.getElementById('c')
+const renderer = new THREE.WebGLRenderer({canvas, antialias:false, stencil:false, depth:true, powerPreference:'high-performance'})
+renderer.setPixelRatio(Math.min(devicePixelRatio, TIER.dpr))
+renderer.setSize(innerWidth, innerHeight, false)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFShadowMap
+renderer.toneMapping = THREE.NoToneMapping // AgX is applied in the post chain
+const scene = new THREE.Scene()
+const camera = new THREE.PerspectiveCamera(Number(params.get('fov')||50), innerWidth/innerHeight, 0.05, 4000)
+
+const status = t => { document.getElementById('load').textContent = t }
+const texLoader = new THREE.TextureLoader()
+const loadTex = (u, srgb) => new Promise(r => texLoader.load(u, t => { t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=TIER.aniso; if (srgb) t.colorSpace=THREE.SRGBColorSpace; r(t) }))
+
+status('Loading sky…')
+const hdr = await new HDRLoader().loadAsync('assets/'+TIER.hdr)
+hdr.mapping = THREE.EquirectangularReflectionMapping
+// find the sun in the HDRI so the shadow-casting light matches the sky
+const { data, width:hw, height:hh } = hdr.image
+let best=0, bu=0, bv=0, horizon=new THREE.Color(0,0,0), hn=0
+const getF = i => data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat(data[i]) : data[i]
+const stride = data.length/(hw*hh)
+for (let y=0;y<hh;y+=2) for (let x=0;x<hw;x+=2){ const i=(y*hw+x)*stride; const L=getF(i)+getF(i+1)+getF(i+2); if (L>best){best=L;bu=x/hw;bv=y/hh} }
+for (let x=0;x<hw;x+=4){ const i=(Math.floor(hh*0.49)*hw+x)*stride; horizon.r+=getF(i); horizon.g+=getF(i+1); horizon.b+=getF(i+2); hn++ }
+horizon.multiplyScalar(1/hn)
+let lat=(0.5-bv)*Math.PI, lon=(bu-0.5)*2*Math.PI
+let sunDir = new THREE.Vector3(Math.cos(lat)*Math.cos(lon), Math.sin(lat), Math.cos(lat)*Math.sin(lon))
+if (sunDir.y<0) sunDir.y*=-1
+// rotate sky so the sun sits behind-left of the tee (side light shows the turf and the undulation)
+const want = Math.atan2(0.75,-0.65), have = Math.atan2(sunDir.z, sunDir.x), rotY = have - want
+scene.background = hdr; scene.environment = hdr
+scene.backgroundRotation.y = scene.environmentRotation.y = rotY
+sunDir.applyAxisAngle(new THREE.Vector3(0,1,0), rotY).normalize()
+scene.environmentIntensity = 0.6
+scene.fog = new THREE.FogExp2(new THREE.Color().copy(horizon).multiplyScalar(0.9), 0.0011)
+
+const sun = new THREE.DirectionalLight('#fff1dc', 4.2)
+sun.castShadow = true
+sun.shadow.mapSize.set(TIER.shadow, TIER.shadow)
+const R = TIER.shadowR; Object.assign(sun.shadow.camera, {left:-R,right:R,top:R,bottom:-R,near:1,far:600})
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3
+scene.add(sun, sun.target)
+
+// ---------- terrain: one PBR material, surfaces resolved per pixel from the same hole maths ----------
+status('Loading turf…')
+const [tCol, tNor, tRou, sCol, sNor] = await Promise.all([loadTex('assets/turf/color.jpg',true), loadTex('assets/turf/normal.jpg'), loadTex('assets/turf/rough.jpg'), loadTex('assets/sand/Diffuse.jpg',true), loadTex('assets/sand/nor_gl.jpg')])
+const W=520, L=D+420, segX=Math.round(300*TIER.seg), segZ=Math.round(segX*L/W)
+const tgeo = new THREE.PlaneGeometry(W, L, segX, segZ); tgeo.rotateX(-Math.PI/2); tgeo.translate(0,0,-L/2+120)
+const tp = tgeo.attributes.position, uv = tgeo.attributes.uv
+for (let i=0;i<tp.count;i++){ const x=tp.getX(i), z=tp.getZ(i); tp.setY(i, heightAt(x,z)); uv.setXY(i, x/2.2, z/2.2) }
+tgeo.computeVertexNormals()
+const terrainMat = new THREE.MeshStandardMaterial({ map:tCol, normalMap:tNor, roughnessMap:tRou, roughness:1, normalScale:new THREE.Vector2(0.9,0.9) })
+const U = { uBend:{value:BEND}, uD:{value:D}, uGreen:{value:new THREE.Vector3(G.x,G.z,G.r)}, uSand:{value:sCol}, uSandN:{value:sNor},
+  uB0:{value:new THREE.Vector4(bunkers[0].x,bunkers[0].z,bunkers[0].rx,bunkers[0].rz)}, uB1:{value:new THREE.Vector4(bunkers[1].x,bunkers[1].z,bunkers[1].rx,bunkers[1].rz)},
+  uBr:{value:new THREE.Vector2(bunkers[0].rot,bunkers[1].rot)}, uPond:{value:new THREE.Vector4(pond.x,pond.z,pond.rx,pond.rz)} }
+terrainMat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, U)
+  sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vW;')
+    .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvW = (modelMatrix*vec4(transformed,1.0)).xyz;')
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vW; uniform float uBend,uD; uniform vec3 uGreen; uniform sampler2D uSand,uSandN; uniform vec4 uB0,uB1,uPond; uniform vec2 uBr;
+float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float cx(float z){return uBend*sin(3.14159265*clamp(-z/uD,0.,1.));}
+float fw(float z){return 16.+3.*sin(-z*.045)+2.*sin(-z*.013+1.3);}
+float blobd(vec2 p, vec4 b, float r, float w){ vec2 d=p-b.xy; float c=cos(r), s=sin(r); vec2 q=vec2((d.x*c-d.y*s)/b.z,(d.x*s+d.y*c)/b.w); float a=atan(q.y,q.x);
+  return (length(q)-1.-w*(sin(a*3.+b.x)*.5+sin(a*5.+b.y)*.3))*min(b.z,b.w);}
+`).replace('#include <map_fragment>', `
+  vec2 p = vW.xz; float along=-p.y; float dx=p.x-cx(p.y);
+  float edgeN = (vn(p*0.35)-.5)*1.2;
+  vec2 gq=p-uGreen.xy; float dGreen = length(gq)-uGreen.z*(1.+.12*sin(atan(gq.y,gq.x)*3.)) + edgeN*.3;
+  float dFw = (along<12.||along>uD+2.) ? 99. : abs(dx)-fw(p.y)+edgeN;
+  float dTee = (along>-6.&&along<6.) ? max(abs(dx)-5., abs(along)-6.) : 99.;
+  float dSand = min(blobd(p,uB0,uBr.x,.18), blobd(p,uB1,uBr.y,.18)) + edgeN*.15;
+  // two texture scales mixed to kill visible tiling, plus a large-scale colour drift
+  vec3 t1 = texture2D(map, vMapUv).rgb, t2 = texture2D(map, vMapUv*.27+.31).rgb;
+  vec3 turf = mix(t1,t2,.45);
+  float macro = vn(p*.02)*.6+vn(p*.07)*.4;
+  vec3 rough = turf*vec3(.80,.95,.52)*mix(.78,1.05,macro);              // longer, drier rough
+  vec3 cut1  = turf*vec3(.86,1.08,.62)*mix(.88,1.04,macro);             // first cut
+  float stripe = sign(sin(dx*3.14159/4.5));                             // tee-to-green mowing stripes
+  vec3 fair  = turf*vec3(.88,1.22,.58)*(1.+.11*stripe)*mix(.94,1.04,macro);
+  float gs = sign(sin((p.x+p.y)*3.14159/2.2)*sin((p.x-p.y)*3.14159/2.2)); // diamond cut on the green
+  vec3 grn   = mix(texture2D(map, vMapUv*3.).rgb, turf, .3)*vec3(.82,1.30,.55)*(1.+.06*gs);
+  vec3 tee   = turf*vec3(.88,1.22,.58)*(1.+.05*sign(sin(along*3.14159/1.5)));
+  vec3 sand  = texture2D(uSand, p*.18).rgb*vec3(1.10,1.04,.92);
+  float fr = smoothstep(4.,0.,dFw)*(1.-smoothstep(0.,-.25,dFw));
+  vec3 col = mix(rough, cut1, smoothstep(3.5,2.5,dFw));
+  col = mix(col, fair, smoothstep(.25,-.25,dFw));
+  col = mix(col, cut1*1.04, smoothstep(2.2,1.6,dGreen));               // fringe collar
+  col = mix(col, grn, smoothstep(.15,-.15,dGreen));
+  col = mix(col, tee, smoothstep(.8,-.8,dTee));
+  float sandM = smoothstep(.12,-.12,dSand);
+  col = mix(col, sand, sandM);
+  diffuseColor = vec4(col, opacity);
+  float mowRough = mix(1., .82, smoothstep(.25,-.25,min(dFw,min(dGreen,dTee))));
+`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor*mowRough, .95, sandM);`)
+   .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  normal = normalize(mix(normal, normalize(mix(nonPerturbedNormal, normal, .35)), smoothstep(.15,-.15,dGreen)));`)
+}
+const terrain = new THREE.Mesh(tgeo, terrainMat); terrain.receiveShadow = true; scene.add(terrain)
+// far ground ring so the world doesn't end at the terrain edge
+const far = new THREE.Mesh(new THREE.PlaneGeometry(6000,6000,8,8).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({color:'#4f5d2c', roughness:1}))
+far.position.set(0, -3, -D/2); scene.add(far)
+
+// ---------- water (reflective) ----------
+status('Filling the water…')
+const wn = await loadTex('assets/waternormals.jpg')
+const shape = new THREE.Shape(); for (let i=0;i<=64;i++){ const a=i/64*Math.PI*2; let lo=0, hi=2
+  for (let k=0;k<24;k++){ const m=(lo+hi)/2; if (blob(pond.x+Math.cos(a)*m*pond.rx, pond.z+Math.sin(a)*m*pond.rz, pond, .12)<0.06) lo=m; else hi=m }
+  const px=Math.cos(a)*(lo+0.06)*pond.rx, pz=Math.sin(a)*(lo+0.06)*pond.rz; i? shape.lineTo(px,-pz): shape.moveTo(px,-pz) }
+const wgeo = new THREE.ShapeGeometry(shape, 24); wgeo.rotateX(-Math.PI/2)
+let water
+if (TIER.water==='mirror'){
+  water = new Water(wgeo, { textureWidth:1024, textureHeight:1024, waterNormals:wn, sunDirection:sunDir.clone(), sunColor:0xfff4e0, waterColor:0x2a6a80, distortionScale:0.6, fog:true, alpha:1.0 })
+  water.material.uniforms.size.value = 2.5
+  const orig = water.onBeforeRender.bind(water)
+  water.onBeforeRender = (...a)=>{ blades.visible=false; treeMeshes.forEach(m=>{ if (m.userData.lite) m.visible=false }); orig(...a); blades.visible=true; treeMeshes.forEach(m=>m.visible=true) }
+} else {
+  wn.repeat.set(0.05,0.05)
+  water = new THREE.Mesh(wgeo, new THREE.MeshPhysicalMaterial({color:'#1d3c3c', roughness:0.06, metalness:0, normalMap:wn, normalScale:new THREE.Vector2(0.25,0.25), envMapIntensity:1.2}))
+}
+water.position.set(pond.x, -0.55, pond.z); scene.add(water)
+
+// ---------- grass blades: instanced, wind in the vertex shader, standard lighting + shadows ----------
+status('Growing grass…')
+const blade = new THREE.BufferGeometry()
+{ const segs=4, P=[], N=[], I=[], UV=[]; for (let i=0;i<=segs;i++){ const t=i/segs, w=0.014*(1-t*0.92), bend=t*t*0.18
+    P.push(-w,t,bend, w,t,bend); N.push(0,1,0.3, 0,1,0.3); UV.push(0,t,1,t) }
+  for (let i=0;i<segs;i++){ const a=i*2; I.push(a,a+1,a+2, a+1,a+3,a+2) }
+  blade.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); blade.setAttribute('normal',new THREE.Float32BufferAttribute(N,3)); blade.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2)); blade.setIndex(I) }
+const bladeMat = new THREE.MeshStandardMaterial({ side:THREE.DoubleSide, roughness:0.85, color:'#ffffff' })
+const wind = { uTime:{value:0} }
+bladeMat.onBeforeCompile = sh => { sh.uniforms.uTime = wind.uTime
+  sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime; varying float vH;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vH = uv.y;
+      vec4 wp0 = instanceMatrix*vec4(0.,0.,0.,1.);
+      float gust = sin(wp0.x*.07+uTime*1.3)*.5+sin(wp0.z*.11+uTime*.9)*.5;
+      float sway = (gust*.35+.15+sin(uTime*3.1+wp0.x*1.7+wp0.z*1.3)*.08)*uv.y*uv.y;
+      transformed.x += sway*.6; transformed.z += sway*.35;`)
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vH;')
+    .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(.5, 1.0, smoothstep(0.,.9,vH));')
+}
+const bladeCount = TIER.blades
+const blades = new THREE.InstancedMesh(blade, bladeMat, bladeCount)
+blades.receiveShadow = true
+{ const m=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), c=new THREE.Color(); let n=0, guard=0
+  const base=[new THREE.Color('#6a8a34'),new THREE.Color('#78903a'),new THREE.Color('#869442'),new THREE.Color('#5e8030')]
+  while (n<bladeCount && guard++<bladeCount*20){
+    const along = -20 + Math.pow(rng(),1.15)*(D+60), z=-along
+    const side = rng()<0.5?-1:1, dx = side*(6 + Math.pow(rng(),1.6)*60)
+    const x = centreX(z)+dx, s=surf(x,z)
+    if (s.fairway<0.6 || s.green<2.5 || s.tee<0.5 || s.sand<0.3 || s.water<0.5) continue
+    const cut = s.fairway<3.5 || s.green<4 // first cut / fringe: short
+    const ramp = THREE.MathUtils.clamp((Math.min(s.fairway,s.green)-3.5)/6,0,1)
+    const h = cut ? 0.035+rng()*0.025 : (0.05+ramp*0.06) + rng()*0.11*ramp*(0.5+vnoise(x*0.1,z*0.1))
+    e.set((rng()-0.5)*0.5, rng()*Math.PI*2, (rng()-0.5)*0.5); q.setFromEuler(e)
+    m.compose(new THREE.Vector3(x, heightAt(x,z)-0.01, z), q, new THREE.Vector3(1+rng()*0.6, h, 1)); blades.setMatrixAt(n, m)
+    c.copy(base[(rng()*4)|0]).multiplyScalar(0.8+rng()*0.35); blades.setColorAt(n++, c) }
+  blades.count = n }
+scene.add(blades)
+
+// ---------- trees: procedural EZ-Tree models, instanced per variant ----------
+status('Planting trees…')
+const variants = [['Oak Large',0.9],['Ash Large',0.85],['Oak Medium',1.15],['Pine Large',0.8],['Aspen Large',0.9]]
+const treeSpots = []
+for (let k=0;k<4000 && treeSpots.length<Math.round(260*TIER.trees);k++){
+  const along = -60 + rng()*(D+220), z=-along, side=rng()<0.5?-1:1
+  const dx = side*(34 + Math.pow(rng(),0.7)*150), x=centreX(z)+dx, s=surf(x,z)
+  if (s.water<10 || s.green<25 || (along>D-10 && Math.abs(dx)<40) || along<-55 || (along<35 && Math.abs(dx)<48)) continue
+  if (treeSpots.some(t=>Math.hypot(t.x-x,t.z-z)<7)) continue
+  treeSpots.push({x,z,v:(rng()*variants.length)|0, s:0.8+rng()*0.45, r:rng()*Math.PI*2})
+}
+// copse behind the green frames the target
+for (let i=0;i<Math.round(26*TIER.trees);i++){ const a=(rng()-0.5)*2.4, d=G.r+26+rng()*40; treeSpots.push({x:G.x+Math.sin(a)*d, z:G.z-Math.cos(a)*d, v:(rng()*variants.length)|0, s:0.9+rng()*0.4, r:rng()*7}) }
+const treeMeshes=[]; let treeTris=0
+const LOD_M = 75 // metres off the centreline where trees switch to the lite model
+variants.forEach(([preset,scale],vi)=>{ for (const lite of [false,true]) {
+  const t = new Tree(); t.loadPreset(preset); t.options.seed = 100+vi*17
+  t.options.leaves.size *= lite? 3.0 : 2.2; t.options.leaves.alphaTest = 0.35
+  if (lite){ t.options.leaves.count = Math.max(3, Math.round(t.options.leaves.count*0.45)); t.options.branch.levels = Math.max(1, t.options.branch.levels-1) }
+  t.generate(); t.updateMatrixWorld(true)
+  // EZ-Tree's own leaf shader ignores instanceMatrix (every canopy lands at the origin when instanced),
+  // so foliage gets a standard PBR material with an instancing-safe wind sway instead
+  const src = t.leavesMesh.material
+  const leafMat = new THREE.MeshStandardMaterial({ map:src.map, alphaTest:0.4, side:THREE.DoubleSide, roughness:0.75,
+    color:new THREE.Color(src.color||0xffffff).multiply(new THREE.Color(0.8,0.92,0.72)) })
+  leafMat.onBeforeCompile = sh => { sh.uniforms.uTime = wind.uTime
+    sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 ip = instanceMatrix*vec4(0.,0.,0.,1.);
+        float w = sin(uTime*1.6 + ip.x*.3 + position.y*.05)*.5 + sin(uTime*2.7 + ip.z*.2 + position.x*.2)*.25;
+        transformed.x += w*.35*clamp(position.y/60.,0.,1.); transformed.z += w*.2*clamp(position.y/60.,0.,1.);`) }
+  t.leavesMesh.material = leafMat
+  const box = new THREE.Box3().setFromObject(t.branchesMesh), hgt = box.max.y-box.min.y
+  const fit = (13+vi*1.2)/hgt*scale
+  const spots = treeSpots.filter(s=>s.v===vi && (Math.abs(s.x-centreX(s.z))>LOD_M)===lite)
+  for (const part of [t.branchesMesh, t.leavesMesh]){
+    if (!part) continue
+    const im = new THREE.InstancedMesh(part.geometry, part.material, spots.length)
+    im.castShadow = true; im.receiveShadow = true
+    const m=new THREE.Matrix4(), q=new THREE.Quaternion()
+    spots.forEach((sp,i)=>{ q.setFromAxisAngle(new THREE.Vector3(0,1,0), sp.r); const k=fit*sp.s
+      m.compose(new THREE.Vector3(sp.x, heightAt(sp.x,sp.z)-0.2, sp.z), q, new THREE.Vector3(k,k,k)); im.setMatrixAt(i,m) })
+    im.userData.tree = t; scene.add(im); treeMeshes.push(im)
+    im.userData.lite = lite
+    treeTris += (part.geometry.index? part.geometry.index.count: part.geometry.attributes.position.count)/3*spots.length
+  }
+}})
+
+// ---------- pin, cup, tee markers, ball ----------
+const pin = new THREE.Group()
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,2.3,12), new THREE.MeshStandardMaterial({color:'#f4f4f0', roughness:.4})); pole.position.y=1.15; pole.castShadow=true
+const flagGeo = new THREE.PlaneGeometry(.5,.36,16,8); flagGeo.translate(.25,0,0)
+const flagMat = new THREE.MeshStandardMaterial({color:'#e0b81a', side:THREE.DoubleSide, roughness:.8})
+flagMat.onBeforeCompile = sh => { sh.uniforms.uTime = wind.uTime
+  sh.vertexShader = sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      float k = position.x/.5; transformed.z += sin(position.x*9.-uTime*7.)*.06*k + sin(position.y*7.-uTime*5.)*.015*k; transformed.y -= k*k*.03;`) }
+const flag = new THREE.Mesh(flagGeo, flagMat); flag.position.set(.012,2.1,0); flag.castShadow=true
+const cup = new THREE.Mesh(new THREE.CircleGeometry(.054,24).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:'#111'})); cup.position.y=.004
+pin.add(pole, flag, cup); const pinX=G.x+3, pinZ=G.z+2; pin.position.set(pinX, heightAt(pinX,pinZ), pinZ); scene.add(pin)
+
+// ball with dimples (bump map drawn on a canvas)
+const dc = document.createElement('canvas'); dc.width=1024; dc.height=512; const dctx=dc.getContext('2d')
+dctx.fillStyle='#fff'; dctx.fillRect(0,0,1024,512)
+for (let r=0;r<26;r++){ const lat=(r+0.5)/26*Math.PI, cnt=Math.max(1,Math.round(52*Math.sin(lat)))
+  for (let i=0;i<cnt;i++){ const x=(i+(r%2)*.5)/cnt*1024, y=lat/Math.PI*512, g=dctx.createRadialGradient(x,y,0,x,y,9)
+    g.addColorStop(0,'#555'); g.addColorStop(1,'#fff'); dctx.fillStyle=g; dctx.beginPath(); dctx.ellipse(x,y,9/Math.max(.25,Math.sin(lat)),9,0,0,7); dctx.fill() } }
+const dimples = new THREE.CanvasTexture(dc)
+const BALL_R = 0.0427 // 2x real radius so it reads on a phone, still small in frame
+const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R,48,32), new THREE.MeshPhysicalMaterial({color:'#fbfbf8', roughness:.32, clearcoat:1, clearcoatRoughness:.15, bumpMap:dimples, bumpScale:1.5}))
+ball.castShadow = true; scene.add(ball)
+const teePeg = new THREE.Mesh(new THREE.CylinderGeometry(.006,.003,.05,10), new THREE.MeshStandardMaterial({color:'#d8c9a5',roughness:.7})); scene.add(teePeg)
+const markerMat = new THREE.MeshStandardMaterial({color:'#1d4ea8', roughness:.35})
+for (const s of [-1,1]){ const mk=new THREE.Mesh(new THREE.SphereGeometry(.09,24,16), markerMat); const mx=centreX(0)+s*2.6; mk.position.set(mx, heightAt(mx,-1)+.06, -1); mk.castShadow=true; scene.add(mk) }
+
+// ---------- post-processing: AO, bloom, AgX tone mapping, vignette, SMAA ----------
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType })
+composer.addPass(new RenderPass(scene, camera))
+let n8
+if (TIER.ao!=='off'){ n8 = new N8AOPostPass(scene, camera, innerWidth, innerHeight)
+  Object.assign(n8.configuration, { aoRadius:2.0, distanceFalloff:1.0, intensity:2.2, halfRes: TIER.ao==='half', gammaCorrection:false, aoSamples: TIER.ao==='half'?8:16, denoiseSamples:4 })
+  composer.addPass(n8) }
+const fx = [new SMAAEffect()]
+if (TIER.bloom) fx.push(new BloomEffect({ intensity:0.35, luminanceThreshold:0.92, luminanceSmoothing:0.2, mipmapBlur:true }))
+fx.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: 0.32 }), new BrightnessContrastEffect({ brightness: 0.02, contrast: 0.12 }), new VignetteEffect({ offset:0.32, darkness:0.42 }))
+composer.addPass(new EffectPass(camera, ...fx))
+renderer.toneMappingExposure = 1
+
+// ---------- game state: the quiz decides yards, 3D only shows them ----------
+const centre = y => { const z=-y*YD; return new THREE.Vector2(centreX(z), z) }
+let along=0, strokes=0, flight=null
+function placeBall(y){ const c=centre(y); const h=heightAt(c.x,c.y); ball.position.set(c.x, h + (y===0?0.05:0)+BALL_R, c.y); teePeg.visible = y===0; teePeg.position.set(c.x,h+0.025,c.y) }
+placeBall(0)
+function teeCam(){ // standing behind the ball at eye height, looking down the line
+  const c=centre(along), ahead=centre(Math.min(hole.distance, along+110)), dir=new THREE.Vector2().subVectors(ahead,c).normalize()
+  const back = Number(params.get('back')||4.6), eye = Number(params.get('eye')||1.55)
+  const px=c.x-dir.x*back, pz=c.y-dir.y*back
+  return { pos:new THREE.Vector3(px, heightAt(px,pz)+eye, pz), look:new THREE.Vector3(ahead.x, heightAt(ahead.x,ahead.y)+1.2, ahead.y) }
+}
+let cam = teeCam(); camera.position.copy(cam.pos); camera.lookAt(cam.look)
+function shoot(yards){
+  if (flight) return
+  strokes++; document.getElementById('score').textContent='Strokes '+strokes
+  const from=along, to=Math.min(hole.distance+40, along+yards)
+  flight={from,to,t:0,dur:1.4 + yards/220,apex:Math.min(32, yards*0.1)}
+}
+document.querySelectorAll('#panel button').forEach(b=>b.onclick=()=>shoot(Number(b.dataset.y)))
+window.__shoot = shoot
+
+// ---------- mini map ----------
+const mc=document.getElementById('map'), mx=mc.getContext('2d'); mc.width=84*2; mc.height=150*2
+function drawMap(){ mx.clearRect(0,0,mc.width,mc.height); const sx=mc.width/160, sz=(mc.height-24)/(D+20)
+  const P=(x,z)=>[mc.width/2+x*sx, mc.height-12+z*sz]
+  for(let a=0;a<=D;a+=2){ const z=-a, [px,py]=P(centreX(z),z); const w=fwHalf(z)*sx; mx.fillStyle='#6fae45'; mx.fillRect(px-w,py,2*w,3) }
+  mx.fillStyle='#2d6f8f'; mx.beginPath(); { const [px,py]=P(pond.x,pond.z); mx.ellipse(px,py,pond.rx*sx,pond.rz*sz,0,0,7) } mx.fill()
+  mx.fillStyle='#e8d9a8'; for (const b of bunkers){ const [px,py]=P(b.x,b.z); mx.beginPath(); mx.ellipse(px,py,b.rx*sx*1.4,b.rz*sz*1.4,0,0,7); mx.fill() }
+  const [gx,gy]=P(G.x,G.z); mx.fillStyle='#8fd36a'; mx.beginPath(); mx.arc(gx,gy,G.r*sx*1.3,0,7); mx.fill()
+  const [bx,by]=P(ball.position.x,ball.position.z); mx.fillStyle='#fff'; mx.beginPath(); mx.arc(bx,by,5,0,7); mx.fill() }
+
+// ---------- loop ----------
+const clock = new THREE.Timer(); let frames=0, acc=0; window.__fps=[]
+const shadowFocus = new THREE.Vector3(), fwd = new THREE.Vector3()
+function frame(){
+  clock.update(); const dt=Math.min(clock.getDelta(),0.05); wind.uTime.value += dt
+  if (flight){ flight.t+=dt/flight.dur; const t=Math.min(1,flight.t), e=1-(1-t)*(1-t)
+    const y=flight.from+(flight.to-flight.from)*e; const c=centre(Math.min(y,hole.distance+40)); const g=heightAt(c.x,c.y)
+    ball.position.set(c.x, g+BALL_R+flight.apex*4*t*(1-t), c.y); teePeg.visible=false
+    const desired=new THREE.Vector3(c.x+2, Math.max(g+2.5, ball.position.y*0.55+4), c.y+16)
+    camera.position.lerp(desired, 1-Math.pow(0.03,dt)); camera.lookAt(ball.position)
+    if (t>=1){ along=Math.min(flight.to,hole.distance); flight=null; placeBall(along); setTimeout(()=>{ cam=teeCam() },700) } }
+  else { camera.position.lerp(cam.pos, 1-Math.pow(0.04,dt)); camera.lookAt(cam.look) }
+    if (water.material.uniforms?.time) water.material.uniforms.time.value += dt*0.35
+  else if (water.material.normalMap) water.material.normalMap.offset.x += dt*0.004
+  // shadow frustum follows the view: centred ~45% of its radius ahead of the camera, snapped to texels
+  camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize()
+  shadowFocus.copy(camera.position).addScaledVector(fwd, R*0.55)
+  const texel = 2*R/TIER.shadow; shadowFocus.x=Math.round(shadowFocus.x/texel)*texel; shadowFocus.z=Math.round(shadowFocus.z/texel)*texel
+  sun.target.position.copy(shadowFocus); sun.position.copy(shadowFocus).addScaledVector(sunDir, 300)
+  composer.render(dt); drawMap()
+  frames++; acc+=dt; if(acc>=1){ const ri=renderer.info.render
+    document.getElementById('fps').textContent=`${frames} fps · ${Q} · ${ri.calls} calls · ${(ri.triangles/1e6).toFixed(2)}M tris`
+    window.__fps.push(frames); window.__info={calls:ri.calls,tris:ri.triangles,blades:blades.count,trees:treeSpots.length,treeTris, tier:Q}; frames=0; acc=0 }
+}
+renderer.info.autoReset = false
+renderer.setAnimationLoop(()=>{ renderer.info.reset(); frame() })
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight,false); composer.setSize(innerWidth,innerHeight) })
+composer.setSize(innerWidth,innerHeight)
+const ld=document.getElementById('load'); ld.style.opacity=0; setTimeout(()=>ld.remove(),700)
+window.__ready = true
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-Queue re-ranked for more players: share and invite fixes first, then new daily games, polish last.
-Nothing waiting for approval. ux 006 is built and needs your merge after UX Tester verifies; Builder is on ux 009 now.
-Post the two Augusta videos (social-video 001, 002): cheapest new players this week.
-Next builds: golf "Challenge a friend" button, then the H2H guest join screens, then Halfway and First Light.
-Your call: let golf changes that pass the calibration check auto-merge? (see update 21:30)
+New focus: 3D Football Golf and social video only. Everything else is paused.
+All 7 branches merged. Builder has nothing approved to build yet.
+Waiting on you: approve video 005 (Daily Hole #4). Decide whether to hold script 006 until the research is done.
+Flag: unpause 019 (name filter)? Offensive names top the golf leaderboard.
+Next: Game Designer's 3D stack proposal and Social Video's format refresh, both being written now.

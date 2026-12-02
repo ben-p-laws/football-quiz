@@ -23,13 +23,15 @@ run() { # id, minutes, extra prompt
 }
 
 say "night start"
-run ux-tester   70 "Tonight: verify every built proposal of yours first (standing work 1), then carry on with your task if time allows."
+# Focus from 2026-12-02 (Ben): social video research and 3D golf. See agents/shared/rules.md.
+run ux-tester   70 "Tonight: verify every built proposal first (standing work 1), then carry on with your task if time allows."
 run ui-reviewer 70 "Tonight: verify every built type: ui proposal first, then carry on with your task if time allows."
+run game-designer 60 "Tonight: 3D golf research and design (your first task that isn't done)."
 for i in 1 2 3; do
   s=$(status builder); [[ $s == blocked || $s == needs-approval ]] && { say "builder stopped: $s"; break; }
   run builder 100 "Build exactly one proposal (step 0b auto-merges first), then stop."
 done
 run ux-tester   45 "Tonight's second pass: only verify built proposals, then stop."
-run social-video 70 "Make today's video."
+run social-video 70 "Run your first task that isn't done (research comes before the next video)."
 run pm          25 ""
 say "night end"
