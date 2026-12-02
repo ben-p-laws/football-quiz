@@ -11,6 +11,7 @@ import {
   formatPopGuess,
 } from '@/lib/geo/circle-puzzles'
 import { diffColor } from '@/lib/geo/city-data'
+import Link from 'next/link'
 
 const CircleMapView = dynamic(() => import('./CircleMapView'), {
   ssr: false,
@@ -174,7 +175,7 @@ export default function PopulationCircle() {
         <div style={s.header}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <a href="/geo" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</a>
+              <Link href="/" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</Link>
               <div>
                 <div style={{ fontSize: 18, fontWeight: 900, color: 'white', letterSpacing: '-0.5px' }}>Population Circle</div>
                 <div style={{ fontSize: 11, color: '#4a5568' }}>{mode === 'daily' ? 'Daily puzzle' : 'Free mode'}</div>

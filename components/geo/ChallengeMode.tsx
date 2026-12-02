@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { CITIES, City, formatPopFull, computeRank, diffColor, getContinent } from '@/lib/geo/city-data'
+import Link from 'next/link'
 
 const TOTAL_ROUNDS = 10
 
@@ -133,7 +134,7 @@ export default function ChallengeMode() {
 
         {/* Header */}
         <div style={{ padding: '16px 0 14px', borderBottom: '1px solid #1e2d4a', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <a href="/geo" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</a>
+          <Link href="/" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</Link>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 18, fontWeight: 800, color: 'white' }}>Population Challenge</div>
             <div style={{ fontSize: 11, color: '#4a5568', marginTop: 1 }}>10 rounds · one guess each · lowest score wins</div>

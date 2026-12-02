@@ -1,5 +1,5 @@
 # Geography hub: three red CTAs, previews that do not match the games, and a different look from every other hub
-status: approved
+status: rejected
 severity: P3
 type: ui
 area: geo
@@ -37,3 +37,5 @@ States: default, hover/focus (focus ring `--color-focus`), Circle played today.
 - Card copy matches each game's actual mechanic.
 - No red buttons on `/geo`; no `#111827`, `#1e2d4a`, `#4a5568` in `app/geo/page.tsx`.
 - Before/after at both viewports.
+
+- 2026-12-02: Ben removed the /geo lobby (now redirects to the landing page); every geo game is listed on the landing page. This proposal no longer applies.

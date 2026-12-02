@@ -23,6 +23,8 @@ const I = {
   circle: <><path d="M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10z"/><circle cx="12" cy="11" r="2.3"/><circle cx="12" cy="11" r="10" strokeDasharray="2 3" opacity=".5"/></>,
   city: <><path d="M3 20.5h18M5 20.5V10l4-2v12.5M9 20.5V5h6v15.5M15 20.5V9h4v11.5"/><path d="M11.3 8.5h1.4M11.3 12h1.4M11.3 15.5h1.4"/></>,
   search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/></>,
+  halfway: <><circle cx="5" cy="17" r="2"/><circle cx="19" cy="7" r="2"/><path d="M6.8 16 17.2 8" strokeDasharray="2 2.4"/><circle cx="12" cy="12" r="2.6"/></>,
+  sunrise: <><path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M12 3.5v3M5.3 7.3l2 2M18.7 7.3l-2 2M3 21h18" opacity=".7"/></>,
 }
 
 const SECTIONS: { title: string; blurb: string; games: Game[] }[] = [
@@ -59,6 +61,8 @@ const SECTIONS: { title: string; blurb: string; games: Game[] }[] = [
     title: 'Geography',
     blurb: 'Not football — just as addictive',
     games: [
+      { name: 'Halfway',     desc: 'Name the city halfway between two places',       route: '/geo/halfway',     hue: 40,  icon: I.halfway, tag: 'Daily' },
+      { name: 'First Light', desc: "Order five cities by when today's sun rises",    route: '/geo/first-light', hue: 15,  icon: I.sunrise, tag: 'Daily' },
       { name: 'Population Circle',    desc: 'Estimate the population inside the circle on the map', route: '/geo/circle',     hue: 190, icon: I.circle },
       { name: 'Population Challenge', desc: 'Find the city closest in population to the target',    route: '/geo/challenge',  hue: 235, icon: I.city },
       { name: 'Population Guesser',   desc: 'Find the mystery city using population clues',         route: '/geo/population', hue: 175, icon: I.search },
