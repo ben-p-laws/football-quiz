@@ -1,0 +1,180 @@
+'use client'
+// The 3D hole inside the R3F canvas (game-designer 014): builds the scene from the course, runs the
+// shot flight, the behind-the-ball camera, the shadow follow, framing above the panel, post FX and the map.
+// The parent drives it through `api` and reads nothing back for scoring.
+import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import type { Course } from './course'
+import { TIERS, type TierName } from './QualityTier'
+import { buildSky } from './Sky'
+import { buildTerrain } from './Terrain'
+import { buildWater } from './Water'
+import { buildGrass } from './Grass'
+import { buildTrees } from './Trees'
+import { buildPin } from './Pin'
+import { buildBall, BALL_R } from './Ball'
+import { buildPostFX } from './PostFX'
+import { createCameraRig, type CameraRig } from './CameraRig'
+import { bakeMap, drawMap, type BakedMap } from './MiniMap'
+import { aimAtPin, makeShot, type ShotPath } from '@/lib/golf/shotPath'
+import { YD } from './course'
+
+export type FlightOpts = { yards: number; holed?: boolean; noRoll?: boolean }
+export type WorldApi = {
+  /** Fly the ball `yards` along the line to the pin; resolves 0.7 s after it stops. */
+  shoot: (o: FlightOpts) => Promise<void>
+  /** Put the ball on its spot for the 2D state and turn the camera to face the pin (orbits, never cuts). */
+  place: (remaining: number, pastPin: boolean, onTee?: boolean) => void
+  setTier: (t: TierName) => void
+}
+export type HudLive = { flying: boolean; maxYds: number; remaining: number; pastPin: boolean; typing: boolean; flyYds: number }
+
+type Dbg = { fps: number[]; info?: { calls: number; tris: number; blades: number; trees: number; tier: string }; camOk: boolean; check?: CameraRig['checkLog']; phase: string; ball?: { by: number; top: number; shift: number }; mapMs?: number }
+declare global { interface Window { __g3d?: Dbg & { ready?: boolean } } }
+
+export default function World({ course, tier, api, hud, panelRef, mapRef, onStatus, onReady }: {
+  course: Course; tier: TierName
+  api: MutableRefObject<WorldApi | null>; hud: MutableRefObject<HudLive>
+  panelRef: RefObject<HTMLElement | null>; mapRef: RefObject<HTMLCanvasElement | null>
+  onStatus: (s: string) => void; onReady: () => void
+}) {
+  const { gl, scene, camera, size, setDpr } = useThree()
+  const w = useRef<{
+    sun: THREE.DirectionalLight; sunDir: THREE.Vector3; R: number; shadowRes: number
+    composer: ReturnType<typeof buildPostFX>['composer']; ao: ReturnType<typeof buildPostFX>['ao']
+    ball: THREE.Mesh; teePeg: THREE.Mesh; blades: THREE.InstancedMesh; bladesPlaced: number
+    rig: CameraRig; map: BakedMap; waterTick: (dt: number) => void
+    flight: { shot: ShotPath; t: number; yards: number; holed: boolean; done: () => void } | null
+    wind: { uTime: { value: number } }; viewShift: number; frames: number; acc: number
+  } | null>(null)
+
+  useEffect(() => {
+    let dead = false
+    const cam = camera as THREE.PerspectiveCamera
+    const T = TIERS[tier]
+    const step = (s: string) => { onStatus(s); return new Promise(r => setTimeout(r, 0)) }
+    ;(async () => {
+      gl.shadowMap.type = THREE.PCFShadowMap
+      cam.fov = 50; cam.near = 0.05; cam.far = 4000; cam.updateProjectionMatrix()
+      const wind = { uTime: { value: 0 } }
+      await step('Loading sky…')
+      const { sun, sunDir } = await buildSky(scene, T)
+      if (dead) return
+      await step('Loading turf…')
+      const { terrain, farGround } = await buildTerrain(course, T)
+      scene.add(terrain, farGround)
+      await step('Filling the water…')
+      const water = await buildWater(course, T, sunDir)
+      scene.add(water.water)
+      await step('Growing grass…')
+      const { blades, placed } = buildGrass(course, T.blades, wind)
+      scene.add(blades)
+      await step('Planting trees…')
+      const trees = await buildTrees(course, T.trees, wind)
+      trees.meshes.forEach(m => scene.add(m))
+      water.skipInReflection([blades, ...trees.meshes.filter(m => m.userData.lite)])
+      const { pin, markers } = buildPin(course, wind)
+      const { ball, teePeg } = buildBall()
+      scene.add(pin, markers, ball, teePeg)
+      if (dead) return
+      await step('Drawing the map…')
+      const t0 = performance.now()
+      const map = bakeMap(gl, scene, sun, sunDir, [blades], course)
+      const mapMs = Math.round(performance.now() - t0)
+      const { composer, ao } = buildPostFX(gl, scene, cam, T, size.width, size.height)
+      const rig = createCameraRig({ camera: cam, heightAt: course.heightAt, ballR: BALL_R })
+      w.current = { sun, sunDir, R: T.shadowR, shadowRes: T.shadow, composer, ao, ball, teePeg, blades, bladesPlaced: placed, rig, map, waterTick: water.tick, flight: null, wind, viewShift: 0, frames: 0, acc: 0 }
+      window.__g3d = { fps: [], camOk: true, phase: 'rest', mapMs, ready: false }
+      api.current = {
+        place(remaining, pastPin, onTee = false) {
+          const s = w.current!; const spot = course.ballSpot(remaining, pastPin); const h = course.heightAt(spot.x, spot.y)
+          s.ball.visible = true
+          s.ball.position.set(spot.x, h + (onTee ? 0.05 : 0) + BALL_R, spot.y)
+          s.teePeg.visible = onTee; s.teePeg.position.set(spot.x, h + 0.025, spot.y)
+          s.rig.address(s.ball.position, course.PIN)
+        },
+        shoot({ yards, holed = false, noRoll = false }) {
+          const s = w.current!
+          const pos = new THREE.Vector2(s.ball.position.x, s.ball.position.z)
+          const a = aimAtPin({ pos, pin: course.PIN, yards, YD, onGreen: course.onGreen, holed })
+          const shot = makeShot({ from: s.ball.position.clone(), aim: a.rest, yards, heightAt: course.heightAt, ballR: BALL_R, roll: a.roll, noRoll })
+          s.rig.startShot(shot.heading) // heading locked here for the whole shot
+          return new Promise<void>(done => { s.flight = { shot, t: 0, yards, holed, done } })
+        },
+        setTier(t) {
+          const s = w.current; if (!s) return
+          const N = TIERS[t]
+          setDpr(Math.min(window.devicePixelRatio, N.dpr))
+          s.blades.count = Math.min(s.bladesPlaced, N.blades)
+          if (N.shadow !== s.shadowRes) {
+            s.shadowRes = N.shadow; s.R = N.shadowR
+            s.sun.shadow.mapSize.set(N.shadow, N.shadow); s.sun.shadow.map?.dispose(); s.sun.shadow.map = null
+            Object.assign(s.sun.shadow.camera, { left: -N.shadowR, right: N.shadowR, top: N.shadowR, bottom: -N.shadowR }); s.sun.shadow.camera.updateProjectionMatrix()
+          }
+          if (s.ao) { if (N.ao === 'off') s.ao.enabled = false; else Object.assign(s.ao.configuration, { halfRes: N.ao === 'half', aoSamples: N.ao === 'half' ? 8 : 16 }) }
+          if (window.__g3d?.info) window.__g3d.info.tier = t
+        },
+      }
+      api.current.place(course.hole.distance, false, true)
+      rig.address(ball.position, course.PIN, { snap: true })
+      gl.info.autoReset = false
+      if (!dead) { window.__g3d.ready = true; window.__g3d.info = { calls: 0, tris: 0, blades: placed, trees: trees.count, tier }; onReady() }
+    })().catch(e => { console.error(e); onStatus('Could not load the course. Reload to try again.') })
+    return () => { dead = true }
+    // built once per course; tier changes after load go through api.setTier
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [course])
+
+  useEffect(() => { w.current?.composer.setSize(size.width, size.height, false) }, [size.width, size.height])
+
+  const v = useRef(new THREE.Vector3()), fwd = useRef(new THREE.Vector3()), focus = useRef(new THREE.Vector3())
+  useFrame((state, delta) => {
+    const s = w.current; if (!s) return
+    gl.info.reset()
+    const cam = camera as THREE.PerspectiveCamera
+    const dt = Math.min(delta, 0.05); s.wind.uTime.value += dt
+    const dbg = window.__g3d!
+    const h = hud.current
+    if (s.flight) {
+      const f = s.flight; f.t += dt
+      const r = f.shot.at(f.t); s.ball.position.copy(r.pos); s.teePeg.visible = false; dbg.phase = r.phase
+      h.flyYds = Math.round(Math.max(0, Math.min(f.shot.dist, r.s)) / Math.max(0.01, f.shot.dist) * f.yards)
+      if (r.done) {
+        if (f.holed) { s.ball.position.y -= 0.06 }
+        const done = f.done; s.flight = null; dbg.phase = 'rest'
+        setTimeout(done, 700)
+      }
+    }
+    h.flying = !!s.flight
+    s.rig.update(dt, s.ball.position)
+    s.waterTick(dt)
+    // shadow frustum follows the view, centred ahead of the camera, snapped to texels
+    cam.getWorldDirection(fwd.current); fwd.current.y = 0; fwd.current.normalize()
+    focus.current.copy(cam.position).addScaledVector(fwd.current, s.R * 0.55)
+    const texel = 2 * s.R / s.shadowRes; focus.current.x = Math.round(focus.current.x / texel) * texel; focus.current.z = Math.round(focus.current.z / texel) * texel
+    s.sun.target.position.copy(focus.current); s.sun.position.copy(focus.current).addScaledVector(s.sunDir, 300)
+    // framing (UI 021 point 9): the ball at address sits ~40 px above the panel's top edge; 0 during flight; frozen while typing
+    const H = size.height, W = size.width
+    if (h.typing) { if (s.viewShift > 0.5) cam.setViewOffset(W, H, 0, s.viewShift, W, H) }
+    else {
+      const top = panelRef.current ? panelRef.current.getBoundingClientRect().top : H
+      cam.clearViewOffset(); v.current.copy(s.ball.position).project(cam)
+      const by = (1 - v.current.y) / 2 * H
+      // cap 30% (021 said 24%): off the tee the ball sits 5 cm lower and 24% left it behind the panel at Low and on desktop
+      const want = s.flight ? 0 : THREE.MathUtils.clamp(by - (top - 36), 0, H * 0.30)
+      s.viewShift += (want - s.viewShift) * (1 - Math.exp(-dt * 7.6))
+      dbg.ball = { by: Math.round(by - s.viewShift), top: Math.round(top), shift: Math.round(s.viewShift) }
+      if (s.viewShift > 0.5) cam.setViewOffset(W, H, 0, s.viewShift, W, H)
+    }
+    dbg.camOk = s.rig.check(s.ball.position, dt); dbg.check = s.rig.checkLog
+    s.composer.render(dt)
+    const mc = mapRef.current
+    if (mc) { const mw = Math.round(mc.clientWidth * 2) || 200, mh = Math.round(mw * s.map.aspect); if (mc.width !== mw || mc.height !== mh) { mc.width = mw; mc.height = mh } }
+    if (mc) drawMap(mc, s.map, course, s.ball.position, { flying: !!s.flight, maxYds: h.maxYds, remaining: h.remaining, pastPin: h.pastPin })
+    s.frames++; s.acc += delta
+    if (s.acc >= 1) { const ri = gl.info.render; dbg.fps.push(s.frames); if (dbg.info) { dbg.info.calls = ri.calls; dbg.info.tris = ri.triangles }; s.frames = 0; s.acc = 0 }
+    void state
+  }, 1)
+  return null
+}
