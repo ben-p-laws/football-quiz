@@ -29,7 +29,7 @@ export const HUD_CSS = `
 
 /* map slot (021 point 4): 96 x 300, 6 px padding, art 84 x 288; lighter surface, no body text */
 .g3d .mapslot{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(104px + env(safe-area-inset-top));width:96px;height:300px;box-sizing:border-box;padding:6px;border-radius:14px;background:rgb(10 15 30 / .45);cursor:pointer;color:inherit;font:inherit}
-.g3d .mapslot canvas{display:block;width:84px;height:288px}
+.g3d .mapslot canvas{display:block;width:84px;height:100%}
 
 /* question / result panel */
 .g3d .panel{position:fixed;left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;border-radius:20px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:10px;transition:bottom .3s var(--ease),transform .22s var(--ease);animation:g3d-up .22s var(--ease) both}
@@ -99,7 +99,7 @@ export const HUD_CSS = `
   .g3d .leave{margin-left:-16px}
   .g3d .info{top:124px;left:24px}
   .g3d .mapslot{top:24px;right:24px;width:190px;height:600px;cursor:default}
-  .g3d .mapslot canvas{width:178px;height:588px}
+  .g3d .mapslot canvas{width:178px;height:100%}
   .g3d .panel{left:24px;right:auto;bottom:24px;width:400px;padding:16px 16px 14px}
   .g3d .fg-pick-list.g3d-inline{max-height:176px}
   .g3d .g3d-prow.active{min-height:calc(42px + 6px + 176px)}

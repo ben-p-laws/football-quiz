@@ -27,7 +27,10 @@ export function createCameraRig({ camera, heightAt, ballR }: { camera: THREE.Per
   const A = { dist: 4.6, h: 1.55, k: 0, ahead: 70 }   // address: standing behind the ball, eye height
   const F = { dist: 9, h: 2.6, k: 0.5, ahead: 9 }     // shot follow: further back, rises with the ball
   const MIN_BEHIND = 2.5, MAX_PITCH = THREE.MathUtils.degToRad(35)
-  const st = { yaw: mk(0), mix: mk(0), fx: mk(0), fy: mk(0), fz: mk(0), ah: mk(70) }
+  const st = { yaw: mk(0), mix: mk(0), fx: mk(0), fy: mk(0), fz: mk(0), ah: mk(70), cp: mk(0) }
+  // compact address (015 fix): on short phone screens step back and crouch a little, so the ball and the flag
+  // both fit between the top bar and the panel. 0 = normal, 1 = 6.6 m back at 0.95 m.
+  let compactTarget = 0
   let aheadTarget = 70
   let targetYaw = 0, shotHeading: THREE.Vector3 | null = null, mixTarget = 0
   const follow = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3()
@@ -36,7 +39,8 @@ export function createCameraRig({ camera, heightAt, ballR }: { camera: THREE.Per
     spring(st.yaw, st.yaw.x + wrap(targetYaw - st.yaw.x), 2.5, dt)
     const m = spring(st.mix, mixTarget, 3.0, dt)
     const aAhead = spring(st.ah, aheadTarget, 2.5, dt)
-    const P = { dist: A.dist + (F.dist - A.dist) * m, h: A.h + (F.h - A.h) * m, k: A.k + (F.k - A.k) * m, ahead: aAhead + (F.ahead - aAhead) * m }
+    const c = spring(st.cp, compactTarget, 3.0, dt), aDist = A.dist + 2.0 * c, aH = A.h - 0.6 * c
+    const P = { dist: aDist + (F.dist - aDist) * m, h: aH + (F.h - aH) * m, k: A.k + (F.k - A.k) * m, ahead: aAhead + (F.ahead - aAhead) * m }
     const H = dirOf(st.yaw.x)
     const om = 4 + 8 * m
     follow.set(spring(st.fx, ball.x, om, dt), spring(st.fy, ball.y, om, dt), spring(st.fz, ball.z, om, dt))
@@ -74,9 +78,21 @@ export function createCameraRig({ camera, heightAt, ballR }: { camera: THREE.Per
         update(0, ball)
       }
     },
+    /** 0..1, see compactTarget. Eased by a spring, so it can be set every frame. */
+    setCompact(c: number) { compactTarget = THREE.MathUtils.clamp(c, 0, 1) },
+    /** Put `out` where the camera comes to rest at address with compact `c` (same maths as update with m = 0). */
+    previewAddress(out: THREE.PerspectiveCamera, ball: THREE.Vector3, c: number) {
+      const H = dirOf(targetYaw), dist = A.dist + 2.0 * c, h = A.h - 0.6 * c
+      const cx = ball.x - H.x * dist, cz = ball.z - H.z * dist
+      let cy = Math.max(heightAt(cx, cz) + 0.6, heightAt(ball.x, ball.z) + h)
+      cy = Math.min(cy, ball.y + Math.hypot(ball.x - cx, ball.z - cz) * Math.tan(MAX_PITCH))
+      out.position.set(cx, cy, cz)
+      const ax = ball.x + H.x * aheadTarget, az = ball.z + H.z * aheadTarget
+      out.lookAt(ax, heightAt(ax, az) + 1.2, az); out.updateMatrixWorld()
+    },
     startShot(heading: THREE.Vector3) { shotHeading = heading.clone(); targetYaw = yawOf(heading.x, heading.z); mixTarget = 1 },
     /** true once every spring has come to rest (the address ease after a shot is ~2 s) */
-    settled() { return Math.abs(st.yaw.v) < 0.002 && Math.abs(st.mix.v) < 0.002 && Math.abs(st.ah.v) < 0.05 && Math.abs(wrap(targetYaw - st.yaw.x)) < 0.002 },
+    settled() { return Math.abs(st.yaw.v) < 0.002 && Math.abs(st.mix.v) < 0.002 && Math.abs(st.ah.v) < 0.05 && Math.abs(st.cp.v) < 0.01 && Math.abs(wrap(targetYaw - st.yaw.x)) < 0.002 },
     get heading() { return shotHeading ? shotHeading : dirOf(st.yaw.x) },
     update,
     /** Per-frame behind-the-ball check; call after the final camera matrices (view offset included). */

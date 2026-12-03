@@ -145,6 +145,20 @@ function pill(mx: CanvasRenderingContext2D, k: number, x: number, y: number, tex
   mx.fillStyle = bg; mx.strokeStyle = bd; mx.lineWidth = 1.5 * k; mx.beginPath(); mx.roundRect(x, y - h / 2, w, h, h / 2); mx.fill(); mx.stroke()
   mx.fillStyle = fg; mx.textBaseline = 'middle'; mx.fillText(text, x + 6 * k, y + k * 0.5)
 }
+/**
+ * Where a hazard pill goes: right of the hazard, else left of it, else above or below, whichever first keeps
+ * clear of the ball dot and the pills already placed (UX Tester 015 point 3: the pill sat on the ball).
+ */
+function placePill(mx: CanvasRenderingContext2D, k: number, W: number, right: number, left: number, y: number, text: string, avoid: number[][]) {
+  mx.font = `800 ${10 * k}px Inter,system-ui,sans-serif`
+  const w = mx.measureText(text).width + 12 * k, h = 18 * k, g = 4 * k
+  const fit = (x: number) => Math.max(g, Math.min(x, W - w - g))
+  const cands = [[fit(right), y], [fit(left - w), y], [fit(right), y - h - g], [fit(right), y + h + g], [fit(left - w), y - h - g], [fit(left - w), y + h + g]]
+  const hits = (x: number, yy: number) => avoid.some(([ax, ay, aw, ah]) => x < ax + aw + g && x + w + g > ax && yy - h / 2 < ay + ah + g && yy + h / 2 + g > ay)
+  const [x, yy] = cands.find(([cx, cy]) => !hits(cx, cy)) ?? cands[0]
+  avoid.push([x, yy - h / 2, w, h])
+  return [x, yy] as const
+}
 
 /**
  * Draw the baked map, contained in the canvas (centred, transparent letterbox), plus ball, pin, shot
@@ -169,10 +183,17 @@ export function drawMap(cv: HTMLCanvasElement, m: BakedMap, c: Course, ball: THR
   mx.fillStyle = '#E3232C'; mx.beginPath(); mx.moveTo(gx, gy - 12 * k); mx.lineTo(gx + 8 * k, gy - 9.5 * k); mx.lineTo(gx, gy - 7 * k); mx.fill()
   mx.fillStyle = '#111'; mx.beginPath(); mx.arc(gx, gy, 1.6 * k, 0, 7); mx.fill()
   if (W / dpr >= 150) {
+    const br = 3.2 * k + 3 * k, avoid = [[bx - br, by - br, br * 2, br * 2], [gx - 2 * k, gy - 13 * k, 11 * k, 15 * k]]
     const h = c.hole.hazards[0]
-    if (h) { const hc = c.onLine((h.start + h.end) / 2), [hx, hy] = P(c.pond.x + c.pond.rx * 0.55, hc.y); pill(mx, k, Math.min(hx, W - 70 * k), hy, `${h.start}–${h.end}`, 'rgba(30,90,140,.92)', '#fff', '#6fb7e8') }
+    if (h) {
+      const hc = c.onLine((h.start + h.end) / 2), [rx, hy] = P(c.pond.x + c.pond.rx * 0.55, hc.y), [lx] = P(c.pond.x - c.pond.rx * 0.55, hc.y), t = `${h.start}–${h.end}`
+      const [x, y] = placePill(mx, k, W, rx, lx, hy, t, avoid); pill(mx, k, x, y, t, 'rgba(30,90,140,.92)', '#fff', '#6fb7e8')
+    }
     const b = c.hole.bunkers[0]
-    if (b) { const bc = c.onLine((b.start + b.end) / 2), [ux, uy] = P(bc.x + 16, bc.y); pill(mx, k, Math.min(ux, W - 70 * k), uy, `${b.start}–${b.end}`, 'rgba(200,160,70,.95)', '#2a1d05', '#7a5a14') }
+    if (b) {
+      const bc = c.onLine((b.start + b.end) / 2), [rx, uy] = P(bc.x + 16, bc.y), [lx] = P(bc.x - 16, bc.y), t = `${b.start}–${b.end}`
+      const [x, y] = placePill(mx, k, W, rx, lx, uy, t, avoid); pill(mx, k, x, y, t, 'rgba(200,160,70,.95)', '#2a1d05', '#7a5a14')
+    }
   }
   mx.fillStyle = '#fff'; mx.strokeStyle = '#0a0f1e'; mx.lineWidth = 1.2 * k; mx.beginPath(); mx.arc(bx, by, 3.2 * k, 0, 7); mx.fill(); mx.stroke()
 }

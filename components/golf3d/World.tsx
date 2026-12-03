@@ -30,7 +30,7 @@ export type WorldApi = {
 }
 export type HudLive = { flying: boolean; maxYds: number; remaining: number; pastPin: boolean; typing: boolean; flyYds: number; settled?: boolean }
 
-type Dbg = { fps: number[]; info?: { calls: number; tris: number; blades: number; trees: number; tier: string }; camOk: boolean; check?: CameraRig['checkLog']; phase: string; ball?: { by: number; top: number; shift: number }; mapMs?: number }
+type Dbg = { fps: number[]; info?: { calls: number; tris: number; blades: number; trees: number; tier: string }; camOk: boolean; check?: CameraRig['checkLog']; phase: string; ball?: { by: number; top: number; shift: number; flagMid: number }; mapMs?: number }
 declare global { interface Window { __g3d?: Dbg & { ready?: boolean } } }
 
 export default function World({ course, tier, api, hud, panelRef, mapRefs, start, onStatus, onReady }: {
@@ -131,6 +131,7 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
 
   useEffect(() => { w.current?.composer.setSize(size.width, size.height, false) }, [size.width, size.height])
 
+  const preview = useRef(new THREE.PerspectiveCamera()), pv = useRef(new THREE.Vector3()), fv = useRef(new THREE.Vector3())
   const v = useRef(new THREE.Vector3()), fwd = useRef(new THREE.Vector3()), focus = useRef(new THREE.Vector3())
   useFrame((state, delta) => {
     const s = w.current; if (!s) return
@@ -165,11 +166,36 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
       const top = panelRef.current ? panelRef.current.getBoundingClientRect().top : H
       cam.clearViewOffset(); v.current.copy(s.ball.position).project(cam)
       const by = (1 - v.current.y) / 2 * H
-      // cap 30% (021 said 24%): off the tee the ball sits 5 cm lower and 24% left it behind the panel at Low and on desktop
-      const want = s.flight ? 0 : THREE.MathUtils.clamp(by - (top - 36), 0, H * 0.30)
+      // target 40 px above the panel (021). Cap 45%: 30% left the ball behind the panel at 375x667 with a
+      // 2-line category, and 13 px above it on approach shots at 390x844 (UX Tester 015, 2026-12-03)
+      const want = s.flight ? 0 : THREE.MathUtils.clamp(by - (top - 40), 0, H * 0.45)
       s.viewShift += (want - s.viewShift) * (1 - Math.exp(-dt * 7.6))
-      dbg.ball = { by: Math.round(by - s.viewShift), top: Math.round(top), shift: Math.round(s.viewShift) }
+      v.current.set(course.PIN.x, course.heightAt(course.PIN.x, course.PIN.y) + 1.1, course.PIN.y).project(cam)
+      dbg.ball = { by: Math.round(by - s.viewShift), top: Math.round(top), shift: Math.round(s.viewShift), flagMid: Math.round((1 - v.current.y) / 2 * H - s.viewShift) }
       if (s.viewShift > 0.5) cam.setViewOffset(W, H, 0, s.viewShift, W, H)
+      // phone map slot ends 8 px above the panel (UX Tester 015 point 1: at 375x667 the panel covered its bottom)
+      const slot = mapRefs[0].current?.parentElement
+      if (slot) {
+        const slotTop = slot.getBoundingClientRect().top
+        const css = W < 960 ? `${Math.max(120, Math.min(300, Math.floor(top - slotTop - 8)))}px` : ''
+        if (slot.style.height !== css) slot.style.height = css
+        // the bigger shift above can push the flag up under the top bar and hole chip on short phones. Step the
+        // camera back and down (rig compact) just enough that, at rest, the ball sits 40 px above the panel and the
+        // middle of the flag 6 px below the chip. Worked out from the rest pose, not fed back, so it can't oscillate.
+        if (W < 960 && !s.flight) {
+          const chip = (slot.parentElement?.querySelector('.info') as HTMLElement | null)?.getBoundingClientRect()
+          const room = (top - 40) - ((chip ? chip.bottom : slotTop - 8) + 6)
+          const pc = preview.current; pc.fov = cam.fov; pc.aspect = cam.aspect; pc.near = cam.near; pc.updateProjectionMatrix()
+          const flag = pv.current.set(course.PIN.x, course.heightAt(course.PIN.x, course.PIN.y) + 1.1, course.PIN.y)
+          let c = 1
+          for (const k of [0, 0.25, 0.5, 0.75]) {
+            s.rig.previewAddress(pc, s.ball.position, k)
+            const yb = v.current.copy(s.ball.position).project(pc).y, yf = fv.current.copy(flag).project(pc).y
+            if ((yf - yb) / 2 * H <= room) { c = k; break }
+          }
+          s.rig.setCompact(c)
+        } else if (W >= 960) s.rig.setCompact(0)
+      }
     }
     dbg.camOk = s.rig.check(s.ball.position, dt); dbg.check = s.rig.checkLog
     s.composer.render(dt)
