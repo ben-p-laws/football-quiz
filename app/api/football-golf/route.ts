@@ -103,81 +103,123 @@ type PlayerData = {
 const SINCE_YEARS = [2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018]
 const BEFORE_YEARS = [2010,2011,2012,2013,2014,2015,2016,2017,2018,2019]
 
-const buildCache = unstable_cache(
-  async () => {
-    const columns = 'name_display,year_id,games,goals,assists,gk_clean_sheets,cards_yellow,nationality,teams_played_for'
-    const all: any[] = []
-    let offset = 0
-    while (true) {
-      const { data } = await getClient()
-        .from('player_seasons')
-        .select(columns)
-        .range(offset, offset + 999)
-      if (!data || data.length === 0) break
-      all.push(...data)
-      if (data.length < 1000) break
-      offset += 1000
+// Reads every player_seasons row. Throws on a Supabase error or an empty result,
+// so unstable_cache never stores a failed read (ux-tester 018).
+async function fetchAllPlayerSeasons(columns: string): Promise<any[]> {
+  const all: any[] = []
+  let offset = 0
+  while (true) {
+    const { data, error } = await getClient()
+      .from('player_seasons')
+      .select(columns)
+      .range(offset, offset + 999)
+    if (error) throw new Error(`player_seasons read failed at offset ${offset}: ${error.message}`)
+    if (!data || data.length === 0) break
+    all.push(...data)
+    if (data.length < 1000) break
+    offset += 1000
+  }
+  if (all.length === 0) throw new Error('player_seasons returned no rows')
+  return all
+}
+
+// Cached value is the trimmed rows (~0.7 MB), not the built player map (~4 MB),
+// because Next's data cache refuses entries over 2 MB.
+// Row tuple: [nameIdx, yearId, games, goals, assists, yellows, cleanSheets, natIdx, teamsIdx]
+type CompactRows = { names: string[]; nats: string[]; teams: string[]; years: string[]; rows: number[][] }
+
+const buildRowsCache = unstable_cache(
+  async (): Promise<CompactRows> => {
+    const all = await fetchAllPlayerSeasons('name_display,year_id,games,goals,assists,gk_clean_sheets,cards_yellow,nationality,teams_played_for')
+    const lists = { names: [] as string[], nats: [] as string[], teams: [] as string[], years: [] as string[] }
+    const maps = { names: new Map<string, number>(), nats: new Map<string, number>(), teams: new Map<string, number>(), years: new Map<string, number>() }
+    const idx = (k: keyof typeof lists, v: string) => {
+      let i = maps[k].get(v)
+      if (i === undefined) { i = lists[k].length; maps[k].set(v, i); lists[k].push(v) }
+      return i
     }
-
-    const players: Record<string, PlayerData> = {}
-    const natFreq: Record<string, Record<string, number>> = {}
-
-    for (const row of all) {
-      const name = row.name_display as string
-      if (!players[name]) {
-        players[name] = {
-          goals: 0, assists: 0, games: 0, yellow_cards: 0, clean_sheets: 0, nationality: '',
-          clubGoals: {}, clubAssists: {}, clubGames: {}, clubYellowCards: {}, clubCleanSheets: {},
-          goalsSince: {}, gaSince: {}, goalsBefore: {}, gaBefore: {},
-        }
-        natFreq[name] = {}
-      }
-      const p = players[name]
-      const g = Number(row.games) || 0
-      const go = Number(row.goals) || 0
-      const a  = Number(row.assists) || 0
-      p.goals        += go
-      p.assists      += a
-      p.games        += g
-      p.yellow_cards += Number(row.cards_yellow)    || 0
-      p.clean_sheets += Number(row.gk_clean_sheets) || 0
-
-      const yr = String(row.year_id || '')
-      const startYear = parseInt(yr.slice(0, 4)) || 0
-      for (const y of SINCE_YEARS) {
-        if (startYear >= y) { p.goalsSince[y] = (p.goalsSince[y]||0) + go; p.gaSince[y] = (p.gaSince[y]||0) + go + a }
-      }
-      for (const y of BEFORE_YEARS) {
-        if (startYear < y) { p.goalsBefore[y] = (p.goalsBefore[y]||0) + go; p.gaBefore[y] = (p.gaBefore[y]||0) + go + a }
-      }
-
-      if (row.nationality) {
-        const nat = fmtNat(row.nationality as string)
-        natFreq[name][nat] = (natFreq[name][nat] || 0) + 1
-      }
-
-      const teams = String(row.teams_played_for || '')
-        .split(',').map((t: string) => normTeam(t.trim())).filter((t: string) => t && t !== '2 Teams')
-      if (teams.length === 1) {
-        const team = teams[0]
-        p.clubGoals[team]       = (p.clubGoals[team]       || 0) + go
-        p.clubAssists[team]     = (p.clubAssists[team]     || 0) + a
-        p.clubGames[team]       = (p.clubGames[team]       || 0) + g
-        p.clubYellowCards[team] = (p.clubYellowCards[team] || 0) + (Number(row.cards_yellow)    || 0)
-        p.clubCleanSheets[team] = (p.clubCleanSheets[team] || 0) + (Number(row.gk_clean_sheets) || 0)
-      }
-    }
-
-    for (const [name, freq] of Object.entries(natFreq)) {
-      players[name].nationality = Object.entries(freq).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
-    }
-
-    const playerNames = Object.keys(players).sort()
-    return { players, playerNames }
+    const rows = all.map(r => [
+      idx('names', String(r.name_display)),
+      idx('years', String(r.year_id || '')),
+      Number(r.games) || 0,
+      Number(r.goals) || 0,
+      Number(r.assists) || 0,
+      Number(r.cards_yellow) || 0,
+      Number(r.gk_clean_sheets) || 0,
+      idx('nats', String(r.nationality || '')),
+      idx('teams', String(r.teams_played_for || '')),
+    ])
+    return { ...lists, rows }
   },
-  ['football-golf-data-v5'],
+  ['football-golf-rows-v1'],
   { revalidate: 86400 }
 )
+
+function buildPlayers(c: CompactRows) {
+  const players: Record<string, PlayerData> = {}
+  const natFreq: Record<string, Record<string, number>> = {}
+
+  for (const [ni, yi, g, go, a, yc, cs, nati, ti] of c.rows) {
+    const name = c.names[ni]
+    if (!players[name]) {
+      players[name] = {
+        goals: 0, assists: 0, games: 0, yellow_cards: 0, clean_sheets: 0, nationality: '',
+        clubGoals: {}, clubAssists: {}, clubGames: {}, clubYellowCards: {}, clubCleanSheets: {},
+        goalsSince: {}, gaSince: {}, goalsBefore: {}, gaBefore: {},
+      }
+      natFreq[name] = {}
+    }
+    const p = players[name]
+    p.goals        += go
+    p.assists      += a
+    p.games        += g
+    p.yellow_cards += yc
+    p.clean_sheets += cs
+
+    const startYear = parseInt(c.years[yi].slice(0, 4)) || 0
+    for (const y of SINCE_YEARS) {
+      if (startYear >= y) { p.goalsSince[y] = (p.goalsSince[y]||0) + go; p.gaSince[y] = (p.gaSince[y]||0) + go + a }
+    }
+    for (const y of BEFORE_YEARS) {
+      if (startYear < y) { p.goalsBefore[y] = (p.goalsBefore[y]||0) + go; p.gaBefore[y] = (p.gaBefore[y]||0) + go + a }
+    }
+
+    if (c.nats[nati]) {
+      const nat = fmtNat(c.nats[nati])
+      natFreq[name][nat] = (natFreq[name][nat] || 0) + 1
+    }
+
+    const teams = c.teams[ti]
+      .split(',').map((t: string) => normTeam(t.trim())).filter((t: string) => t && t !== '2 Teams')
+    if (teams.length === 1) {
+      const team = teams[0]
+      p.clubGoals[team]       = (p.clubGoals[team]       || 0) + go
+      p.clubAssists[team]     = (p.clubAssists[team]     || 0) + a
+      p.clubGames[team]       = (p.clubGames[team]       || 0) + g
+      p.clubYellowCards[team] = (p.clubYellowCards[team] || 0) + yc
+      p.clubCleanSheets[team] = (p.clubCleanSheets[team] || 0) + cs
+    }
+  }
+
+  for (const [name, freq] of Object.entries(natFreq)) {
+    players[name].nationality = Object.entries(freq).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+  }
+
+  const playerNames = Object.keys(players).sort()
+  return { players, playerNames }
+}
+
+// The built map is memoised per cached snapshot (keyed by a checksum of the rows),
+// so each shot doesn't rebuild it.
+let memo: { key: string; value: ReturnType<typeof buildPlayers> } | null = null
+async function buildCache() {
+  const c = await buildRowsCache()
+  let sum = 0
+  for (const r of c.rows) for (let i = 0; i < r.length; i++) sum = (sum * 31 + r[i] * (i + 1)) % 2147483647
+  const key = `${c.rows.length}:${c.names.join('|').length}:${c.teams.join('|').length}:${c.nats.join('|').length}:${sum}`
+  if (memo?.key !== key) memo = { key, value: buildPlayers(c) }
+  return memo.value
+}
 
 type SinceYear = 2008|2009|2010|2011|2012|2013|2014|2015|2016|2017|2018
 type BeforeYear = 2010|2011|2012|2013|2014|2015|2016|2017|2018|2019
@@ -225,19 +267,7 @@ function top3(vals: number[]): number {
 
 const buildMetaCache = unstable_cache(
   async () => {
-    const columns = 'name_display,year_id,games,goals,assists,gk_clean_sheets,cards_yellow,nationality,teams_played_for'
-    const all: any[] = []
-    let offset = 0
-    while (true) {
-      const { data } = await getClient()
-        .from('player_seasons')
-        .select(columns)
-        .range(offset, offset + 999)
-      if (!data || data.length === 0) break
-      all.push(...data)
-      if (data.length < 1000) break
-      offset += 1000
-    }
+    const all = await fetchAllPlayerSeasons('name_display,year_id,games,goals,assists,gk_clean_sheets,cards_yellow,nationality,teams_played_for')
 
     const byName: Record<string, PlayerData> = {}
     const natFreq: Record<string, Record<string, number>> = {}
@@ -413,10 +443,12 @@ const buildMetaCache = unstable_cache(
 
 const buildSeasonCache = unstable_cache(
   async (season: string) => {
-    const { data } = await getClient()
+    const { data, error } = await getClient()
       .from('player_seasons')
       .select('name_display,games,goals,assists,cards_yellow,gk_clean_sheets')
       .eq('year_id', season)
+    if (error) throw new Error(`player_seasons read failed for ${season}: ${error.message}`)
+    if (!data || data.length === 0) throw new Error(`player_seasons has no rows for ${season}`)
     const players: Record<string, { goals: number; assists: number; yellow_cards: number; appearances: number; clean_sheets: number }> = {}
     for (const row of (data || [])) {
       const name = row.name_display as string
@@ -436,10 +468,12 @@ const buildSeasonCache = unstable_cache(
 // GET ?meta=1    → clubs, nations, continents, contClubPairs, top3Cache
 const buildSeasonsListCache = unstable_cache(
   async () => {
-    const { data } = await getClient()
+    const { data, error } = await getClient()
       .from('player_seasons')
       .select('year_id')
+    if (error) throw new Error(`player_seasons season list failed: ${error.message}`)
     const seasons = [...new Set((data || []).map((r: any) => String(r.year_id)).filter(Boolean))].sort()
+    if (seasons.length === 0) throw new Error('player_seasons returned no seasons')
     return { seasons }
   },
   ['golf-seasons-list-v1'],
@@ -455,16 +489,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   try {
     if (searchParams.get('clubstats') === '1') {
-      const columns = 'year_id,games,teams_played_for'
-      const all: any[] = []
-      let offset = 0
-      while (true) {
-        const { data } = await getClient().from('player_seasons').select(columns).range(offset, offset + 999)
-        if (!data || data.length === 0) break
-        all.push(...data)
-        if (data.length < 1000) break
-        offset += 1000
-      }
+      const all = await fetchAllPlayerSeasons('year_id,games,teams_played_for')
       const clubMap: Record<string, { seasons: Set<string>; apps: number }> = {}
       for (const row of all) {
         const yr = String(row.year_id || '')

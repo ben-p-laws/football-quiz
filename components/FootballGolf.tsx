@@ -1196,6 +1196,8 @@ export default function FootballGolf(){
   const h2hOppTeamShotsRef = useRef<[any,any]>([null,null])
   const h2hRoomPlayersRef = useRef<{hostId:string;hostPartnerId:string;guestId:string;guestPartnerId:string}|null>(null)
 
+  const [playerDataError,setPlayerDataError] = useState(false)
+  const [playerDataTry,setPlayerDataTry] = useState(0)
   useEffect(()=>{
     const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
     setNamesLoading(true)
@@ -1205,12 +1207,22 @@ export default function FootballGolf(){
       normalisedNames.current=names.map(normSearch)
       setNamesLoading(false)
     }).catch(()=>setNamesLoading(false))
-  },[dataMode])
+  },[dataMode,playerDataTry])
 
+  // ux-tester 018: a failed or empty ?data=1 used to leave playerData empty, so every shot went 0 yds.
+  // Now it flags an error, the setup screen offers Retry, and Tee Off stays disabled.
   useEffect(()=>{
     const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
-    fetch(`${base}?data=1`).then(r=>r.json()).then(d=>setPlayerData(d.players||{})).catch(()=>{})
-  },[dataMode])
+    let live = true
+    setPlayerDataError(false)
+    fetch(`${base}?data=1`).then(r=>{ if(!r.ok) throw new Error(`data ${r.status}`); return r.json() }).then(d=>{
+      if(!live) return
+      const players = d.players||{}
+      if(Object.keys(players).length===0) throw new Error('no players')
+      setPlayerData(players)
+    }).catch(()=>{ if(live) setPlayerDataError(true) })
+    return ()=>{ live=false }
+  },[dataMode,playerDataTry])
 
   useEffect(()=>{
     const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
@@ -1233,8 +1245,8 @@ export default function FootballGolf(){
           metaEuroTop5Comps.current = m.top5Competitions ?? []
         }
         setMetaReady(true)
-      }).catch(()=>setMetaReady(true))
-  },[dataMode])
+      }).catch(()=>{ setMetaReady(true); setPlayerDataError(true) })
+  },[dataMode,playerDataTry])
 
   useEffect(()=>{
     const p = new URLSearchParams(window.location.search).get('s')
@@ -3776,7 +3788,7 @@ export default function FootballGolf(){
 
   if(phase==='club-lobby'&&lobbyClub) return(<><NavBar /><ClubLobbyScreen club={lobbyClub} onBack={()=>setPhase('setup')} /></>)
   if(phase==='tournament-setup'&&pendingTournamentId) return(<><NavBar /><TournamentSetupScreen tournamentId={pendingTournamentId} onPlay={()=>startTournamentGame(pendingTournamentId!)} onBack={()=>setPhase('setup')} /></>)
-  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} initialStep={setupStartStep} /></>)
+  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} initialStep={setupStartStep} /></>)
   if(phase==='done')  return <><NavBar /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
   if(phase==='daily-setup') return <><NavBar /><DailySetupScreen onPlay={startDailyChallenge} onBack={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
@@ -5947,6 +5959,8 @@ const GS_CSS = `
 .gs-seg button:disabled,.gs-seg button[aria-disabled="true"]{opacity:.4;cursor:not-allowed;}
 .gs-seg button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;}
 .gs-note{font-size:12px;color:var(--color-muted);margin-top:8px;}
+.gs-data-err{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--color-error);background:color-mix(in srgb,var(--color-error) 10%,transparent);color:var(--color-error);font-size:13px;font-weight:600;}
+.gs-data-err button{flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;}
 .gs-field{display:block;width:100%;min-height:48px;background:var(--color-paper-3);color:var(--color-ink);border:1px solid rgb(255 255 255 / .12);border-radius:12px;padding:0 14px;font-size:16px;font-weight:500;font-family:inherit;outline:none;}
 .gs-field::placeholder{color:var(--color-muted);}
 .gs-field:focus{border-color:var(--color-focus);box-shadow:0 0 0 3px oklch(88% .195 115 / .25);}
@@ -6009,7 +6023,7 @@ function GsLoading(){
   return <><span className="gs-spin" aria-hidden="true"/>Loading…</>
 }
 
-function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
+function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
   numHoles:number; setNumHoles:(n:any)=>void
@@ -6017,6 +6031,8 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   startHole:number; setStartHole:(n:number)=>void
   onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:()=>void; onDailyRound:()=>void
   metaReady: boolean
+  dataError?: boolean
+  onRetryData?: ()=>void
   onViewLobby:(club:ClubInfo)=>void
   sharedResult:SharePayload|null; onDismissShare:()=>void
   multiMode:MultiMode; setMultiMode:(m:MultiMode)=>void
@@ -6141,7 +6157,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
             </div>
             <button onClick={()=>onTournament(selectedTournament)} disabled={!metaReady}
               style={{background:metaReady?'#c9a84c':'rgba(255,255,255,.06)',color:metaReady?'#0a0f1e':'rgba(255,255,255,.25)',border:'none',borderRadius:8,padding:'7px 10px',fontSize:12,fontWeight:800,cursor:metaReady?'pointer':'default',fontFamily:'inherit',whiteSpace:'nowrap'}}>
-              {metaReady?'Start →':'Loading…'}
+              {metaReady||dataError?'Start →':'Loading…'}
             </button>
           </div>
         </div>
@@ -6240,8 +6256,9 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
             <div className="gs-note">Top 5 + CL coming soon</div>
           </div>
 
+          {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
           <button className="gs-cta" onClick={onStart} disabled={!metaReady}>
-            {metaReady?'Tee Off →':<GsLoading />}
+            {metaReady||dataError?'Tee Off →':<GsLoading />}
           </button>
         </div>
       </div>
@@ -6328,8 +6345,9 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
           <div className="gs-note">Top 5 + CL coming soon</div>
         </div>
 
+        {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
         <button className="gs-cta" data-testid="h2h-setup-create" onClick={createH2H} disabled={!metaReady}>
-          {metaReady?'Create game →':<GsLoading />}
+          {metaReady||dataError?'Create game →':<GsLoading />}
         </button>
         <button className="gs-link" onClick={onJoin}>Join a game</button>
       </div>
