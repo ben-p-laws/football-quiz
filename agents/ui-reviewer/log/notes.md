@@ -81,3 +81,13 @@
 - 021 3D golf HUD proposed. Mock: `log/evidence/2026-12-02-1937/mock/index.html?vp=&state=`, shoot with `log/scripts/3d-hud-mock.mjs <evidenceDir>`; clean 3D backgrounds via `log/scripts/3d-bg.mjs <protoDir> <outDir>` (headed, Metal).
 - In a mock script, don't name a global `top` (clashes with window.top).
 - Next: once 013 is approved and M2 is `built`, verify against 021 (point "Acceptance check"); if the photoreal revision changes sky brightness, redo the contrast numbers.
+
+## 2026-12-02-1951 (021 revision)
+- 021 now = 2D components over 3D on `--hud-glass` .90. Mock: `log/scripts/3d-hud-2d.mjs <evDir> mobile|desktop` (env ALPHAS='{"bar":0.9,"info":0.9,"panel":0.9}', SWEEP='[...]'; needs <evDir>/bg from 3d-bg.mjs; run from a dir with node_modules symlinked to the repo's). Works against :3000.
+- Contrast for glass: sample the scene with canvas `filter: blur()` then composite the layer stack; the sweep is in contrast-*.json.
+- Next: task 006 waits on 013 approval + Builder M2.
+
+## 2026-12-02-2101 (021 typing fix)
+- 021 point 3 now: suggestions in-flow under the field, question pinned, chips for picked rows, panel sized from visualViewport. Box check: `log/scripts/3d-hud-typing.mjs <evDir> 390x844|375x667|1440x900` (CAT3=1 for 3-line stress); needs <evDir>/bg (copy from 2026-12-02-1951/bg). Run a copy from a dir with node_modules symlinked (job tmp).
+- Random categories have 2 or 3 spans; rebuild the category innerHTML rather than editing spans.
+- When verifying M2: rerun the box check against the real route; all picks must stay "clear".

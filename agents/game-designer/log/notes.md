@@ -56,3 +56,11 @@
 - Next look work if Ben wants more realism before approving: water first, then hero trees, horizon haze, flight DOF (list in 013).
 - config maxRunMinutes is 45 but task files give 90; task 007 ran ~70 min. Flag in the run report if that matters to Ben.
 
+- 2026-12-02 task 006: milestones written: 014 (M1), 015 (M2, points at ui 021), 016 (M3). HUD + map prototype `log/prototypes/3d-hole-real/hud.html` (`?q=`, `?noblur=1`, `?debug=1`, `?mapshot=1&mapw=600`, `?shift=0`), driver `/usr/local/bin/node log/scripts/proto-hud-2026-12-02.mjs <outDir> mobile:med,desktop:high [--fpsonly]` from repo root (serves :8767).
+- Any second EffectComposer must use setSize(w,h,false) or the canvas CSS shrinks.
+- Still haven't played a 2D golf round live; used Builder evidence screens.
+- Map gap to the course art is listed in 015; if Ben wants it closed before M2, that's prototype work for me.
+
+- 2026-12-02 run 2101 (camera): `log/prototypes/3d-hole-real/camera-rig.js` is the camera + shot path for both pages (heading locked per shot, springs only, `rig.check` per frame; `window.__rig.checkLog`). Evidence driver `/usr/local/bin/node log/scripts/camera-2026-12-02.mjs <outDir> [q]` from repo root (serves :8768, records hud.html at 390x844). No ffmpeg on this Mac: `log/scripts/video-sheet.mjs` makes contact sheets from webm. `?spin=back|normal` forces spin. 015 now defers to 021 point 3/4 for search and map frame.
+
+- 2026-12-02 run 2120 (round 2): no backspin (`makeShot` has no spin), `aimAtPin()` in camera-rig.js, bend cap ±8 m, seeded pin. hud.html has the 021 typing state (`?kb=sim` keyboard stand-in, real names/stats in `3d-hole-real/data/`). Driver `/usr/local/bin/node log/scripts/round2-2026-12-02.mjs <outDir> [q]` (serves :8769). `window.__state()`, `window.__shots` (rollback/line offset per shot), `window.__take(y)` for scripted shots. Local `?names=1` returns [] (ux 018); use `curl -H 'Cache-Control: no-cache'`. Watch inline `//` comments on long one-line JS: one ate scene.add(pin).

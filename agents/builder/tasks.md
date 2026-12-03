@@ -27,4 +27,5 @@
 - [x] 2026-12-02-0245: ui-reviewer 008 golf pick rows built (queue rank 8, on top of 007)
 - [x] 2026-12-02-0300: ui-reviewer 010 golf shot and hole results built (queue rank 9, on top of 008)
 - [x] 2026-12-02-0305: game-designer 001 Route Map built (queue rank 10)
+- [x] 2026-12-02-2000: ux-tester 018 golf player-data cache (P0) built, over to UX Tester; Ben merges
 - [ ] Next run: top approved row of the **Focus** section in `queue.md` (Ben, 2026-12-02: 3D golf and social video only). Until the PM rewrites the queue, build only P0s and stop.

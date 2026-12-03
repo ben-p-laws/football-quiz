@@ -144,3 +144,7 @@ Ben: "the prototype model is super basic, looks like it was designed on microsof
 - **2D map view must be uplifted:** "the 2d model looks very average, it should also be uplifted to at least the level of the 2d courses we already use" (the hole images in `public/holes/`, as seen in the 2D game). Suggested route: render the generated 3D hole top-down (orthographic camera, same terrain, textures, trees, water and sand) to an image once at load, then draw ball, pin and shot line on top. That way it looks like the 2D course art.
 - **HUD = the 2D game's design:** "keep the same design as the 2d game for the question and answer and score and scorecard and position them appropriately, they can also be semi transparent if that works to improve the visual effect." Reuse the 2D game's existing question/answer panel, score and scorecard components and styling (as restyled by ui 007-012); place them over the 3D view; semi-transparent backgrounds are allowed where they help.
 - Approved by Ben in chat, 2026-12-02 (recorded by the setup session).
+
+### 2026-12-02 (task 006): split into milestones
+- M1 `proposals/014-3d-golf-m1-playable-hole.md`, M2 `proposals/015-3d-golf-m2-hud-and-map.md` (points at UI Reviewer 021), M3 `proposals/016-3d-golf-m3-feel-and-launch.md`.
+- Ben's three notes are prototyped in `log/prototypes/3d-hole-real/hud.html`: the 2D game's panels over the 3D view (semi-transparent), a top-down baked map, phone-first screens in `log/evidence/3d-golf/hud/`.

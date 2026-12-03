@@ -31,13 +31,13 @@
   #mapwrap.big{right:50%;transform:translateX(50%);width:min(300px,78vw);top:calc(70px + env(safe-area-inset-top))}
   #mapexp{position:absolute;right:8px;bottom:8px;width:20px;height:20px;border-radius:6px;background:rgba(10,15,30,.7);display:grid;place-items:center;font-size:11px;color:var(--ink-2)}
   /* question panel: same blocks as the 2D game (ui 008), compacted */
-  #panel,#result{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));border-radius:20px;padding:14px 14px 12px;max-width:520px;margin:0 auto;--a:.80;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s}
+  #panel,#result{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));border-radius:20px;padding:12px 12px 10px;max-width:520px;margin:0 auto;--a:.80;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s}
   .gone{transform:translateY(120%);opacity:0;pointer-events:none}
   .shot{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:2px 0 0;font-variant-numeric:tabular-nums}
   .max{color:var(--warning);font-weight:700;font-size:13px;margin-top:2px}
-  .rule{height:1px;background:rgba(255,255,255,.1);margin:10px 0}
+  .rule{height:1px;background:rgba(255,255,255,.1);margin:8px 0}
   .cat{font-size:17px;font-weight:800;letter-spacing:-.01em;line-height:1.25}.cat span{font-weight:500;color:var(--ink-2)}
-  .pick{height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;padding:0 14px;font-size:16px;font-weight:700;margin-top:6px;background:rgba(255,255,255,.03)}
+  .pick{height:42px;border-radius:12px;border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;padding:0 14px;font-size:16px;font-weight:700;margin-top:6px;background:rgba(255,255,255,.03)}
   .pick.done{border-color:rgba(34,197,94,.7);background:rgba(6,40,24,.75)}
   .pick.done em{margin-left:auto;font-style:normal;color:var(--accent-2);font-weight:800;font-variant-numeric:tabular-nums}
   .pick.done i{font-style:normal;color:var(--muted);margin-left:12px;font-weight:500}
@@ -57,7 +57,54 @@
   #fly b{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
   #fps{position:fixed;left:12px;bottom:4px;color:#fff;background:#0008;padding:2px 6px;border-radius:6px;font:10px monospace;white-space:pre;z-index:9;display:none}
   body.debug #fps{display:block}
-  #load{position:fixed;inset:0;display:grid;place-items:center;color:#fff;font-weight:600;background:#0a0f1e;transition:opacity .6s;z-index:10}
+  #load{position:fixed;inset:0;display:grid;place-items:center;color:#fff;font-weight:600;background:#0a0f1e;transition:opacity .6s;z-index:30}
+  /* hole info chip (ui 021 point 2) */
+  #info{position:fixed;left:8px;top:calc(104px + env(safe-area-inset-top));max-width:56%;border-radius:14px;padding:10px 14px}
+  #top{transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s}
+  /* pick rows: the 2D PlayerInputRow (ui 008) */
+  .pickl{margin-top:10px}
+  .prow{position:relative;margin-top:8px}
+  .prow input{width:100%;box-sizing:border-box;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:var(--paper-3);color:var(--ink);font:600 16px Inter,system-ui,sans-serif;padding:0 44px 0 14px;outline:none;-webkit-appearance:none;appearance:none}
+  .prow input::placeholder{color:rgba(255,255,255,.45)}
+  .prow input:focus{border-color:var(--accent-2);box-shadow:0 0 0 2px rgb(214 245 75 / .22)}
+  .prow.done input{border-color:rgba(34,197,94,.7);background:rgba(6,40,24,.85);padding-left:36px;font-weight:700}
+  .prow .tick{position:absolute;left:13px;top:13px;color:var(--success);font-weight:800;display:none;pointer-events:none}
+  .prow.done .tick{display:block}
+  .prow .clr{position:absolute;right:3px;top:3px;width:40px;height:40px;border:0;background:none;color:var(--ink-2);font-size:20px;display:none;cursor:pointer}
+  .prow.done .clr{display:block}
+  /* suggestions: in the flow under the field, solid surface, 3 rows visible (ui 021 point 3.5) */
+  .list{display:none;margin-top:6px;max-height:132px;overflow-y:auto;border-radius:12px;background:var(--paper-3);border:1px solid rgba(255,255,255,.1);transform-origin:top;animation:drop .16s cubic-bezier(.2,.8,.2,1)}
+  @keyframes drop{from{transform:scaleY(.7);opacity:0}to{transform:none;opacity:1}}
+  .list:empty{display:none!important}
+  .list div{min-height:44px;display:flex;align-items:center;padding:0 14px;font-size:15px;color:var(--ink-2);border-left:3px solid transparent;cursor:pointer;box-sizing:border-box;-webkit-user-select:none;user-select:none}
+  .list div b{color:var(--ink);font-weight:800}
+  .list div.hi{background:rgba(255,255,255,.07);border-left-color:var(--accent-2);color:var(--ink)}
+  .list div.none{color:var(--muted);cursor:default}
+  /* typing: target line, chips, active field + list, panel sized to the keyboard (ui 021 point 3) */
+  .target{display:none;gap:8px;font-size:13px;font-weight:700;color:var(--ink-2);margin-bottom:4px}.target .m{color:var(--warning)}
+  #chips{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px}
+  .chip{height:32px;border-radius:999px;background:rgba(6,40,24,.85);border:1px solid rgba(34,197,94,.6);display:flex;align-items:center;font-size:13px;font-weight:700;padding-left:9px;min-width:0}
+  .chip .t{color:var(--success);flex:none} .chip .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;margin-left:5px}
+  .chip button{width:32px;height:32px;border:0;background:none;color:var(--ink-2);font-size:16px;flex:none;cursor:pointer}
+  body.typing #top{transform:translateY(-140%);opacity:0;pointer-events:none}
+  body.typing #info, body.typing #mapwrap, body.typing .pickl, body.typing .take{display:none}
+  body.typing .target{display:flex}
+  body.typing #chips.has{display:grid}
+  body.typing .prow:not(.active){display:none}
+  body.typing .prow.active{min-height:calc(46px + 6px + 132px)}
+  body.typing .prow.active .list{display:block}
+  /* keyboard stand-in for recordings (?kb=sim): iOS 390x844 height incl. Safari form bar + QuickType = 380 */
+  #kb{position:fixed;left:0;right:0;bottom:0;height:380px;background:#d1d4db;display:none;flex-direction:column;z-index:20;font:16px -apple-system,system-ui,sans-serif;color:#000;transform:translateY(100%);transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+  body.kbsim #kb{display:flex} body.kbsim.typing #kb{transform:none}
+  #kb .bar{height:44px;background:#f4f4f6;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid #c7c7cc;color:#007aff;font-weight:600;font-size:17px}
+  #kb .bar span{color:#8e8e93;font-size:20px;letter-spacing:12px}
+  #kb .qt{height:44px;display:flex;align-items:center;justify-content:space-around;color:#333;font-size:15px}
+  #kb .keys{flex:1;padding:4px 3px 26px;display:flex;flex-direction:column;gap:11px}
+  #kb .r{display:flex;justify-content:center;gap:6px}
+  #kb .k{width:33px;height:42px;border-radius:5px;background:#fff;box-shadow:0 1px 0 #898a8d;display:grid;place-items:center;font-size:22px;transition:background .08s}
+  #kb .k.on{background:#aab0bc}
+  #kb .k.w{width:44px;background:#abb1bc;font-size:14px} #kb .k.sp{width:190px;font-size:15px}
+  #kb .note{position:absolute;right:8px;bottom:4px;font-size:9px;color:#666}
   @media (min-width:960px){
     #top{left:24px;right:auto;width:420px}
     #mapwrap{right:24px;top:24px;width:200px}
@@ -81,19 +128,25 @@
   <table class="sc"><tr><th>HOLE</th><td class="cur">1</td><td>2</td><td>3</td></tr><tr><th>PAR</th><td class="cur">4</td><td>5</td><td>4</td></tr><tr><th>SCORE</th><td class="cur" id="sc1"><span class="dot">&bull;</span></td><td><span class="dot">&bull;</span></td><td><span class="dot">&bull;</span></td></tr></table>
   <div id="overall"><div class="lbl">Overall</div><b id="ov">E</b></div><div id="help">?</div></div>
 <div id="mapwrap" class="glass"><canvas id="map"></canvas><div id="mapexp">&#x2922;</div></div>
-<div id="panel" class="glass">
-  <div class="row2"><div class="lbl" id="hp">Hole 1 &middot; Par 4</div><div class="lbl">Pick up to 3</div></div>
-  <div class="row2"><div class="shot" id="shotline">Shot 1 &middot; 352 yds</div><div class="max" id="maxline">Max 300 yds</div></div>
-  <div class="rule"></div>
-  <div class="cat" id="cat">Goals + Assists <span>by S. American players</span></div>
-  <div class="pick done">Luis Su&aacute;rez<i>LIV</i><em>113</em></div>
-  <div class="pick done">Sergio Ag&uuml;ero<i>MCI</i><em>231</em></div>
-  <div class="pick opt">Player 3 (optional)</div>
-  <div class="take" id="take">&#x26F3; Take Shot</div>
+<div id="info" class="glass" role="region" aria-label="Shot">
+  <div class="lbl" id="hp">Hole 1 &middot; Par 4</div>
+  <div class="shot" id="shotline">Shot 1</div>
+  <div class="max" id="maxline">Max 300 yds</div>
 </div>
-<div id="result" class="glass gone"><div class="big" id="rbig">271 yds</div><div class="sub" id="rsub">81 yds remaining</div>
-  <div style="margin-top:8px"><div class="br"><span>Luis Su&aacute;rez</span><b id="r1">113</b></div><div class="br"><span>Sergio Ag&uuml;ero</span><b id="r2">231</b></div><div class="br tot"><span>Total</span><b id="rt">344 yds</b></div></div>
-  <div class="next" id="next">Next Shot</div></div>
+<div id="panel" class="glass" role="region" aria-label="Question">
+  <div class="target"><span id="tshot">Shot 1</span><span class="m" id="tmax">Max 300 yds</span></div>
+  <div class="cat" id="cat"></div>
+  <div class="rule"></div>
+  <div class="lbl pickl">Pick up to 3 players</div>
+  <div id="chips"></div>
+  <div id="rows"></div>
+  <div class="take" id="take" role="button" tabindex="0">&#x26F3; Take Shot</div>
+</div>
+<div id="result" class="glass gone" role="status"><div class="big" id="rbig"></div><div class="sub" id="rsub"></div>
+  <div style="margin-top:8px" id="rbr"></div>
+  <div class="next" id="next" role="button" tabindex="0">Next Shot</div></div>
+<div id="kb" aria-hidden="true"><div class="bar"><span>&#x2303;&#x2304;</span><b id="kbdone">Done</b></div><div class="qt"><span>I</span><span>The</span><span>I'm</span></div>
+  <div class="keys"><div class="r">qwertyuiop</div><div class="r">asdfghjkl</div><div class="r">&#x21E7;zxcvbnm&#x232B;</div><div class="r">123 &#x263A; space return</div></div><div class="note">keyboard stand-in, iPhone 390x844 height</div></div>
 <div id="fly" class="glass"><span class="lbl">Shot <span id="flyn">1</span></span><b id="flyd">0</b><span class="lbl">yds</span></div>
 <div id="pop" class="glass"><div class="lbl">Hole 1 &middot; Par 4</div><b>Birdie</b><div style="font-size:22px;font-weight:800">-1</div></div>
 <div id="fps">--</div>
@@ -105,6 +158,7 @@ import { Water } from 'three/addons/objects/Water.js'
 import { EffectComposer, RenderPass, EffectPass, SMAAEffect, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
 import { Tree } from 'ez-tree'
+import { createCameraRig, makeShot, aimAtPin, spring } from './camera-rig.js'
 
 // ---------- quality tier ----------
 const params = new URLSearchParams(location.search)
@@ -128,7 +182,7 @@ function fbm(x,y){ return vnoise(x,y)*0.5+vnoise(x*2.03,y*2.03)*0.25+vnoise(x*4.
 const YD = 0.9144
 const hole = { par:4, distance:352, hazards:[{start:270,end:300}], bunkers:[{start:235,end:255,side:'left'},{start:340,end:352,side:'right'}] }
 const D = hole.distance*YD
-const BEND = (rng()*2-1)*28
+const BEND = (rng()*2-1)*8   // was 28: every shot aims straight at the pin, so the bend stays inside the fairway's half width (min ~11 m)
 const centreX = z => BEND*Math.sin(Math.PI*Math.min(1,Math.max(0,-z/D)))   // world z (negative toward green) -> x
 const G = { x: centreX(-D), z: -D, r: 15 }
 const fwHalf = z => 16 + 3*Math.sin(-z*0.045) + 2*Math.sin(-z*0.013+1.3)
@@ -386,7 +440,7 @@ flagMat.onBeforeCompile = sh => { sh.uniforms.uTime = wind.uTime
       float k = position.x/.5; transformed.z += sin(position.x*9.-uTime*7.)*.06*k + sin(position.y*7.-uTime*5.)*.015*k; transformed.y -= k*k*.03;`) }
 const flag = new THREE.Mesh(flagGeo, flagMat); flag.position.set(.012,2.1,0); flag.castShadow=true
 const cup = new THREE.Mesh(new THREE.CircleGeometry(.054,24).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color:'#111'})); cup.position.y=.004
-pin.add(pole, flag, cup); const pinX=G.x+3, pinZ=G.z+2; pin.position.set(pinX, heightAt(pinX,pinZ), pinZ); scene.add(pin)
+pin.add(pole, flag, cup); const pinA=rng()*Math.PI*2, pinR=G.r*(0.3+rng()*0.3), pinX=G.x+Math.cos(pinA)*pinR, pinZ=G.z+Math.sin(pinA)*pinR; /* varied pin, seeded */ pin.position.set(pinX, heightAt(pinX,pinZ), pinZ); scene.add(pin)
 
 // ball with dimples (bump map drawn on a canvas)
 const dc = document.createElement('canvas'); dc.width=1024; dc.height=512; const dctx=dc.getContext('2d')
@@ -416,59 +470,162 @@ composer.addPass(new EffectPass(camera, ...fx))
 renderer.toneMappingExposure = 1
 
 // ---------- game state: the quiz decides yards, 3D only shows them ----------
-const centre = y => { const z=-y*YD; return new THREE.Vector2(centreX(z), z) }
-let along=0, strokes=0, flight=null
-function placeBall(y){ const c=centre(y); const h=heightAt(c.x,c.y); ball.position.set(c.x, h + (y===0?0.05:0)+BALL_R, c.y); teePeg.visible = y===0; teePeg.position.set(c.x,h+0.025,c.y) }
-placeBall(0)
-function teeCam(){ // standing behind the ball at eye height, looking down the line
-  const c=centre(along), ahead=centre(Math.min(hole.distance, along+110)), dir=new THREE.Vector2().subVectors(ahead,c).normalize()
-  const back = Number(params.get('back')||4.6), eye = Number(params.get('eye')||1.55)
-  const px=c.x-dir.x*back, pz=c.y-dir.y*back
-  return { pos:new THREE.Vector3(px, heightAt(px,pz)+eye, pz), look:new THREE.Vector3(ahead.x, heightAt(ahead.x,ahead.y)+1.2, ahead.y) }
-}
-let cam = teeCam(); camera.position.copy(cam.pos); camera.lookAt(cam.look)
+// Every shot aims at the pin (Ben, 2026-12-02): the ball travels the quiz yards on the straight line ball -> pin
+// (aimAtPin in camera-rig.js), so "yds" on the hole info is always the true distance to the pin. An overshoot finishes
+// past the pin on the same line (2D calcNewBallState) and the next shot plays back. No backspin: the ball never rolls back.
+const PIN = new THREE.Vector2(pinX, pinZ), TEE = new THREE.Vector2(centreX(0), 0)
+const centre = y => { const z=-y*YD; return new THREE.Vector2(centreX(z), z) }   // hole centreline (map labels only)
+const ydsLeft = () => pos.distanceTo(PIN)/YD
+let pos = TEE.clone(), onTee = true, strokes=0, flight=null
+function placeBall(p){ const h=heightAt(p.x,p.y); ball.position.set(p.x, h + (onTee?0.05:0)+BALL_R, p.y); teePeg.visible = onTee; teePeg.position.set(p.x,h+0.025,p.y) }
+placeBall(pos)
+// camera: behind the ball on a heading locked per shot (camera-rig.js), facing the pin between shots
+const rig = createCameraRig({ camera, heightAt, ballR:BALL_R, params }); window.__rig = rig
+rig.address(ball.position, PIN, { snap:true })
+let shotId=0; window.__shots=[]
+const onGreen = (x,z) => surf(x,z).green < 0
 function shoot(yards){
   if (flight) return
   strokes++
-  const from=along, to=Math.min(hole.distance+40, along+yards)
-  flight={from,to,t:0,dur:1.4 + yards/220,apex:Math.min(32, yards*0.1)}
+  const a = aimAtPin({ pos, pin:PIN, yards, YD, onGreen })
+  const shot = makeShot({ from: ball.position.clone(), aim:a.rest, yards, heightAt, ballR:BALL_R, roll:a.roll })
+  const land = shot.at(shot.landT).pos
+  // per-shot record: rollback = how far the ball ever moves back along the shot line after its furthest point (must be 0)
+  const rec = { shot:strokes, yards, leftBefore:+a.left.toFixed(2), holed:a.holed, landOnGreen:onGreen(land.x,land.z), rollM:+a.roll.toFixed(2), sMax:-1e9, rollbackM:0, maxLineOffsetM:0 }
+  window.__shots.push(rec)
+  flight = { shot, t:0, from:pos.clone(), to:a.rest, dir:a.dir, yards, rec, id:++shotId }; onTee = false
+  rig.startShot(shot.heading)                                                  // heading locked here for the whole shot
 }
+function trackLine(f){ const r=f.rec, dx=ball.position.x-f.from.x, dz=ball.position.z-f.from.y
+  const s=dx*f.dir.x+dz*f.dir.y; r.sMax=Math.max(r.sMax,s); r.rollbackM=Math.max(r.rollbackM, r.sMax-s)
+  r.maxLineOffsetM=Math.max(r.maxLineOffsetM, Math.abs(dx*f.dir.y-dz*f.dir.x)) }
+function finishRec(f){ const r=f.rec, P=f.from, d=f.dir, dx=pos.x-P.x, dz=pos.y-P.y
+  r.finalLineOffsetM=+Math.abs(dx*d.y-dz*d.x).toFixed(4); r.rollbackM=+r.rollbackM.toFixed(4); r.maxLineOffsetM=+r.maxLineOffsetM.toFixed(4)
+  r.leftAfterTrue=+ydsLeft().toFixed(2); r.leftExpected=r.holed?0:+Math.abs(r.leftBefore-r.yards).toFixed(2)
+  r.pastPin=(pos.x-PIN.x)*d.x+(pos.y-PIN.y)*d.y > 0.01; r.restOnGreen=onGreen(pos.x,pos.y); delete r.sMax }
 const $=id=>document.getElementById(id)
-const SHOTS=[{y:288,picks:[['Luis Su\u00e1rez',157],['Sergio Ag\u00fcero',131]]},{y:60,picks:[['Philippe Coutinho',41],['Roberto Firmino',19]]}]
-let shotN=0, lastShot=null
-function takeShot(){ const s=SHOTS[Math.min(shotN,SHOTS.length-1)]; lastShot=s; shotN++
-  $('panel').classList.add('gone'); $('fly').style.display='flex'; $('flyn').textContent=shotN; shoot(s.y) }
-function showResult(){ $('fly').style.display='none'; const s=lastShot, left=Math.max(0,hole.distance-along)
-  $('rbig').textContent = left===0 ? 'In the hole' : s.y+' yds'; $('rsub').textContent = left===0 ? 'Birdie' : left+' yds remaining'
-  $('r1').textContent=s.picks[0][1]; $('r2').textContent=s.picks[1][1]; $('rt').textContent=s.y+' yds'
-  document.querySelectorAll('#result .br span')[0].textContent=s.picks[0][0]; document.querySelectorAll('#result .br span')[1].textContent=s.picks[1][0]
+
+// ---------- quiz: real names and stats from the game's own API ----------
+// data/player-names.json = localhost:3000/api/football-golf?names=1 (5,794 names), data/player-stats.json = ?data=1 trimmed to
+// [goals, assists, games, nationality]. Search is the 2D game's: normSearch, includes(), first 8, list order (FootballGolf.tsx:1832).
+status('Loading players\u2026')
+const [NAMES, STATS] = await Promise.all([fetch('data/player-names.json').then(r=>r.json()).then(j=>j.playerNames), fetch('data/player-stats.json').then(r=>r.json())])
+const normSearch = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/['\u2018\u2019`]/g,'').toLowerCase()
+const NORM = NAMES.map(normSearch)
+const QS = [
+  { html:'<b>Goals + Assists</b> <span>by Brazilian players</span>', nat:'BRA', val:s=>s[0]+s[1], max:300 },
+  { html:'<b>Goals</b> <span>by Brazilian players</span>', nat:'BRA', val:s=>s[0], max:150 },
+  { html:'<b>Assists</b> <span>by Brazilian players</span>', nat:'BRA', val:s=>s[1], max:60 },
+  { html:'<b>Goals</b> <span>by Argentine players</span>', nat:'ARG', val:s=>s[0], max:40 },
+]
+let shotN=0, picks=[null,null,null], active=-1, hi=0, lastShot=null
+const q = () => QS[Math.min(shotN, QS.length-1)]
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+function renderInfo(){ const left=Math.round(ydsLeft()), line=`Shot ${shotN+1} &middot; ${left} yds`
+  $('shotline').innerHTML=line; $('tshot').innerHTML=line; $('maxline').textContent=$('tmax').textContent=`Max ${q().max} yds`; $('cat').innerHTML=q().html }
+function renderRows(){
+  $('rows').innerHTML = [0,1,2].map(i => `<div class="prow${picks[i]?' done':''}" data-i="${i}"><span class="tick">&#x2713;</span>
+    <input autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Player ${i+1}" placeholder="Player ${i+1}${i?' (optional)':''}" value="${picks[i]?esc(picks[i]):''}">
+    <button class="clr" aria-label="Clear">&times;</button><div class="list" role="listbox"></div></div>`).join('')
+  $('rows').querySelectorAll('.prow').forEach(row => { const i=+row.dataset.i, inp=row.querySelector('input')
+    inp.addEventListener('focus', () => setActive(i))
+    inp.addEventListener('input', () => { picks[i]=null; row.classList.remove('done'); hi=0; renderList(i) })
+    inp.addEventListener('keydown', e => { const n=row.querySelectorAll('.list div[data-n]').length
+      if (e.key==='ArrowDown'&&n){ hi=(hi+1)%n; paintHi(row); e.preventDefault() } else if (e.key==='ArrowUp'&&n){ hi=(hi-1+n)%n; paintHi(row); e.preventDefault() }
+      else if (e.key==='Enter'){ const el=row.querySelectorAll('.list div[data-n]')[hi]; if (el) choose(i, el.dataset.n); else closeKeyboard(); e.preventDefault() } })
+    row.querySelector('.clr').addEventListener('pointerdown', e => { e.preventDefault(); picks[i]=null; renderRows(); renderChips(); $('rows').querySelectorAll('input')[i].focus() })
+  })
+}
+function renderChips(){ const c=$('chips'), on=picks.map((p,i)=>[p,i]).filter(([p,i])=>p && i!==active)
+  c.classList.toggle('has', on.length>0)
+  c.innerHTML = on.map(([p,i]) => `<div class="chip"><span class="t">&#x2713;</span><span class="n">${esc(p)}</span><button data-i="${i}" aria-label="Remove ${esc(p)}">&times;</button></div>`).join('')
+  c.querySelectorAll('button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); flip(() => { picks[+b.dataset.i]=null; renderRows(); renderChips(); $('rows').querySelectorAll('input')[active>=0?active:0]?.focus() }) })) }
+function renderList(i){ const row=$('rows').children[i], list=row.querySelector('.list'), v=row.querySelector('input').value
+  if (v.trim().length<2){ list.innerHTML=''; return }
+  const n=normSearch(v.trim()), m=[]; for (let k=0;k<NAMES.length && m.length<8;k++) if (NORM[k].includes(n)) m.push(k)
+  if (!m.length){ list.innerHTML='<div class="none">No players match</div>'; return }
+  list.innerHTML = m.map((k,j) => { const nm=NAMES[k], at=NORM[k].indexOf(n)
+    return `<div role="option" data-n="${esc(nm)}" class="${j===hi?'hi':''}">${esc(nm.slice(0,at))}<b>${esc(nm.slice(at,at+n.length))}</b>${esc(nm.slice(at+n.length))}</div>` }).join('')
+  list.querySelectorAll('div[data-n]').forEach((el,j) => {
+    el.addEventListener('pointerdown', e => { e.preventDefault(); hi=j; paintHi(row) })            // highlight on touch-down, keep focus
+    el.addEventListener('pointerup', () => choose(i, el.dataset.n)) })                              // pick on release
+}
+function paintHi(row){ row.querySelectorAll('.list div[data-n]').forEach((el,j)=>el.classList.toggle('hi', j===hi)); row.querySelectorAll('.list div[data-n]')[hi]?.scrollIntoView({block:'nearest'}) }
+function choose(i, name){ flip(() => { picks[i]=name; hi=0
+  const next=[i+1,i+2,0,1].map(k=>k%3).find(k=>!picks[k] && k!==i)
+  renderRows()
+  if (next===undefined || picks.every(Boolean)){ active=-1; document.body.classList.remove('typing'); renderChips(); document.activeElement?.blur?.(); layout() }
+  else { active=next; renderChips(); setRowActive(); $('rows').querySelectorAll('input')[next].focus({preventScroll:true}) } }) }
+function setRowActive(){ $('rows').querySelectorAll('.prow').forEach((r,k)=>r.classList.toggle('active', k===active)) }
+function setActive(i){ if (active===i && document.body.classList.contains('typing')) return
+  flip(() => { active=i; hi=0; document.body.classList.add('typing'); setRowActive(); renderChips(); renderList(i); layout() }) }
+function closeKeyboard(){ if (!document.body.classList.contains('typing')) return
+  flip(() => { active=-1; document.body.classList.remove('typing'); setRowActive(); renderChips(); document.activeElement?.blur?.(); layout() }) }
+// panel bottom = keyboard top - 8, from visualViewport on a phone, from the stand-in in recordings (?kb=sim)
+const KB_SIM = params.get('kb')==='sim'; if (KB_SIM) document.body.classList.add('kbsim')
+function kbHeight(){ const typing=document.body.classList.contains('typing')
+  if (KB_SIM) return typing ? 380 : 0
+  const vv=window.visualViewport; return vv ? Math.max(0, innerHeight-(vv.height+vv.offsetTop)) : 0 }
+function layout(){ const typing=document.body.classList.contains('typing'); $('panel').style.bottom = typing ? `${kbHeight()+8}px` : '' }
+window.visualViewport?.addEventListener('resize', ()=>flip(layout)); window.visualViewport?.addEventListener('scroll', layout)
+// motion: critically damped spring (response 0.3 s, no bounce) from the current on-screen value, so it can be interrupted
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, pS={x:0,v:0}; let pRaf=0
+function flip(change){ const P=$('panel'), t0=P.getBoundingClientRect().top; change(); const t1=P.getBoundingClientRect().top
+  if (reduce || P.classList.contains('gone')) { pS.x=0; P.style.translate=''; return }
+  pS.x += t0-t1; P.style.translate=`0 ${pS.x}px`
+  if (!pRaf){ let last=performance.now(); const step=now=>{ const dt=Math.min(0.05,(now-last)/1000); last=now
+    spring(pS, 0, 2*Math.PI/0.3, dt); P.style.translate=`0 ${pS.x.toFixed(2)}px`
+    if (Math.abs(pS.x)<0.3 && Math.abs(pS.v)<2){ pS.x=0; pS.v=0; P.style.translate=''; pRaf=0 } else pRaf=requestAnimationFrame(step) }
+    pRaf=requestAnimationFrame(step) } }
+// tap outside the panel closes the keyboard (Done does too)
+document.addEventListener('pointerdown', e => { if (document.body.classList.contains('typing') && !e.target.closest('#panel') && !e.target.closest('#kb')) closeKeyboard() })
+$('kbdone').addEventListener('pointerdown', e => { e.preventDefault(); closeKeyboard() })
+// stand-in keyboard: real key layout, the key flashes when a letter is typed
+document.querySelectorAll('#kb .r').forEach((r,ri) => { const t=r.textContent; r.textContent=''
+  const keys = ri===3 ? ['123','\u263a','space','return'] : [...t]
+  for (const k of keys){ const d=document.createElement('div'); d.className='k'+(k.length>1||'\u21e7\u232b'.includes(k)?' w':'')+(k==='space'?' sp':''); d.textContent=k; d.dataset.k=k; r.append(d) } })
+document.addEventListener('keydown', e => { const k=e.key===' '?'space':e.key==='Backspace'?'\u232b':e.key.toLowerCase(), el=document.querySelector(`#kb .k[data-k="${CSS.escape(k)}"]`)
+  if (el){ el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),130) } })
+
+function takeShot(){ if (flight || !picks.some(Boolean)) return
+  closeKeyboard()
+  const Q0=q(), br=picks.filter(Boolean).map(n => { const s=STATS[n]; return [n, s && s[3]===Q0.nat ? Q0.val(s) : 0] })
+  const total=br.reduce((a,b)=>a+b[1],0); lastShot={br,total,over:total>Q0.max,max:Q0.max}; shotN++
+  $('panel').classList.add('gone')
+  if (lastShot.over){ strokes+=1; setTimeout(showResult, 300); return }                  // 2D: over the club max = penalty, ball stays
+  $('fly').style.display='flex'; $('flyn').textContent=shotN; shoot(total) }
+const scoreName=()=>({'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double bogey'})[strokes-hole.par]||((strokes-hole.par>0?'+':'')+(strokes-hole.par))
+function showResult(){ $('fly').style.display='none'; const s=lastShot, left=Math.round(ydsLeft()); renderInfo()
+  const past = window.__shots.at(-1)?.pastPin
+  $('rbig').textContent = s.over ? 'Over the max' : left===0 ? 'In the hole' : s.total+' yds'
+  $('rsub').textContent = s.over ? `${s.total} yds is over the ${s.max} yd max: penalty, ball stays` : left===0 ? scoreName() : left+' yds '+(past?'past the pin':'to the pin')
+  $('rbr').innerHTML = s.br.map(([n,v])=>`<div class="br"><span>${esc(n)}</span><b>${v}</b></div>`).join('') + `<div class="br tot"><span>Total</span><b>${s.total} yds</b></div>`
   $('next').textContent = left===0 ? 'Finish hole' : 'Next Shot'; $('result').classList.remove('gone') }
-function nextShot(){ $('result').classList.add('gone'); const left=Math.max(0,hole.distance-along)
-  if (left===0){ $('pop').classList.add('on'); $('sc1').innerHTML='<span class="bird">3</span>'; $('ov').textContent='-1'; $('ov').style.color='var(--success)'; setTimeout(()=>$('pop').classList.remove('on'),3000); return }
-  $('shotline').innerHTML='Shot '+(shotN+1)+' &middot; '+left+' yds'; $('maxline').textContent='Max 150 yds'
-  $('cat').innerHTML='Assists <span>by Brazilian players</span>'
-  const p=document.querySelectorAll('#panel .pick'); p[0].innerHTML='Philippe Coutinho<i>LIV</i><em>41</em>'; p[1].innerHTML='Roberto Firmino<i>LIV</i><em>19</em>'
-  $('panel').classList.remove('gone') }
+function nextShot(){ $('result').classList.add('gone'); const left=Math.round(ydsLeft())
+  if (left===0){ const d=strokes-hole.par; $('pop').querySelector('b').textContent=scoreName(); $('pop').querySelector('div:last-child').textContent=d>0?'+'+d:d===0?'E':d; $('pop').classList.add('on'); $('sc1').innerHTML=d<0?'<span class="bird">'+strokes+'</span>':strokes; $('ov').textContent=d>0?'+'+d:d===0?'E':d; $('ov').style.color=d<0?'var(--success)':''; setTimeout(()=>$('pop').classList.remove('on'),3000); return }
+  picks=[null,null,null]; renderInfo(); renderRows(); renderChips(); $('panel').classList.remove('gone') }
+renderInfo(); renderRows(); renderChips()
 $('take').onclick=takeShot; $('next').onclick=nextShot
 $('mapwrap').onclick=()=>$('mapwrap').classList.toggle('big')
 if (params.get('noblur')) document.body.classList.add('noblur')
 if (params.get('debug')) document.body.classList.add('debug')
-window.__take=takeShot; window.__next=nextShot
-window.__shoot = shoot
+window.__next=nextShot; window.__shoot = shoot; window.__dbg = { pin, ball, camera, PIN, G }
+window.__take = y => { picks=[null,null,null]; lastShot={br:[['scripted',y]],total:y,max:999}; shotN++; $('panel').classList.add('gone'); $('fly').style.display='flex'; shoot(y) }
+window.__state = () => ({ left:+ydsLeft().toFixed(2), shotN, picks:[...picks], active, typing:document.body.classList.contains('typing'), q:q() && {max:q().max, nat:q().nat} })
 
 // ---------- map: render the 3D hole top-down once, mask it like the 2D course art ----------
 const MAPW=Number(params.get('mapw')||480)
-const span = { x0: Math.min(-60, BEND-60) , x1: Math.max(60, BEND+60), z0: -D-48, z1: 30 }
+const span = { x0: Math.min(-80, BEND-80) , x1: Math.max(80, BEND+80), z0: -D-70, z1: 34 }
 span.x0 = Math.min(span.x0, pond.x-pond.rx-12); span.x1 = Math.max(span.x1, pond.x+pond.rx+12)
 const MW=span.x1-span.x0, MH=span.z1-span.z0, MAPH=Math.round(MAPW*MH/MW)
 const toMap=(x,z)=>[(x-span.x0)/MW, (z-span.z0)/MH]
 function courseDist(x,z){ // <0 inside the playable footprint (fairway + rough band + green surround + tee box)
   const along=-z, dx=Math.abs(x-centreX(z)), wob=(fbm(x*0.05,z*0.05)-0.5)*14
-  const band = fwHalf(z)+24+wob
+  const band = fwHalf(z)+46+wob
   let d = along<-14 ? 99 : along>D+6 ? 99 : dx-band
-  d = Math.min(d, Math.hypot(x-G.x,z-G.z)-(G.r+24+wob))
+  d = Math.min(d, Math.hypot(x-G.x,z-G.z)-(G.r+40+wob))
   d = Math.min(d, Math.max(dx-14-wob*.4, Math.abs(along+2)-14))
-  d = Math.min(d, blob(x,z,pond,0.12)*Math.min(pond.rx,pond.rz)-6)
+  d = Math.min(d, blob(x,z,pond,0.12)*Math.min(pond.rx,pond.rz)-14)
   return d }
 function bakeMap(){
   const t0=performance.now()
@@ -476,15 +633,15 @@ function bakeMap(){
   oc.position.set(span.x0+MW/2, 600, span.z0+MH/2); oc.up.set(0,0,-1); oc.lookAt(span.x0+MW/2, 0, span.z0+MH/2); oc.updateMatrixWorld()
   // whole-hole shadow frustum for the bake, sun higher so tree shadows read like the 2D art
   const sc=sun.shadow.camera, keep={l:sc.left,r:sc.right,t:sc.top,b:sc.bottom}
-  const ext=Math.max(MW,MH)/2+20; Object.assign(sc,{left:-ext,right:ext,top:ext,bottom:-ext}); sc.updateProjectionMatrix()
+  const ext=Math.max(MW,MH)*0.85, keepFar=sc.far; Object.assign(sc,{left:-ext,right:ext,top:ext,bottom:-ext,far:2000}); sc.updateProjectionMatrix()
   const mid=new THREE.Vector3(span.x0+MW/2,0,span.z0+MH/2); sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(new THREE.Vector3(sunDir.x,sunDir.y*1.6,sunDir.z).normalize(),400)
   sun.target.updateMatrixWorld(); sun.updateMatrixWorld()
   const bg=scene.background, fog=scene.fog; scene.background=null; scene.fog=null; blades.visible=false
   const rt = new THREE.WebGLRenderTarget(MAPW, MAPH, { type:THREE.HalfFloatType, samples:4 })
   // same post chain for colour parity: tone map + grade through a small composer
   const mc = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType }); mc.autoRenderToScreen=false
-  mc.addPass(new RenderPass(scene, oc)); mc.addPass(new EffectPass(oc, new ToneMappingEffect({mode:ToneMappingMode.AGX}), new HueSaturationEffect({saturation:0.38}), new BrightnessContrastEffect({brightness:0.03,contrast:0.14})))
-  mc.setSize(MAPW, MAPH); renderer.setPixelRatio(1)
+  mc.addPass(new RenderPass(scene, oc)); mc.addPass(new EffectPass(oc, new ToneMappingEffect({mode:ToneMappingMode.AGX}), new HueSaturationEffect({saturation:0.62}), new BrightnessContrastEffect({brightness:0.05,contrast:0.2})))
+  mc.setSize(MAPW, MAPH, false); renderer.setPixelRatio(1)
   // render straight into rt: final pass draws to the composer's output buffer, read it back
   const pass = mc.passes[mc.passes.length-1]; pass.renderToScreen=false
   mc.render(0)
@@ -500,7 +657,7 @@ function bakeMap(){
   renderer.setRenderTarget(rt8); renderer.render(qs,qc); renderer.readRenderTargetPixels(rt8,0,0,MAPW,MAPH,px); renderer.setRenderTarget(null)
   // restore
   renderer.setPixelRatio(Math.min(devicePixelRatio, TIER.dpr)); renderer.setSize(innerWidth, innerHeight, false)
-  Object.assign(sc,{left:keep.l,right:keep.r,top:keep.t,bottom:keep.b}); sc.updateProjectionMatrix()
+  Object.assign(sc,{left:keep.l,right:keep.r,top:keep.t,bottom:keep.b,far:keepFar}); sc.updateProjectionMatrix()
   scene.background=bg; scene.fog=fog; blades.visible=true; mc.dispose(); rt.dispose(); rt8.dispose()
   // mask: feathered course footprint + pale rim, like public/holes/*.jpg
   const cv=document.createElement('canvas'); cv.width=MAPW; cv.height=MAPH; const cx2=cv.getContext('2d'); const img=cx2.createImageData(MAPW,MAPH)
@@ -508,8 +665,14 @@ function bakeMap(){
     const wx=span.x0+(x+.5)/MAPW*MW, wz=span.z0+(y+.5)/MAPH*MH, d=courseDist(wx,wz)
     const a=THREE.MathUtils.smoothstep(-d,-3,3), rim=Math.max(0,1-Math.abs(d+1.5)/4)
     const si=((MAPH-1-y)*MAPW+x)*4, di=(y*MAPW+x)*4  // GL rows are bottom-up
+    let r=px[si], g=px[si+1], bl=px[si+2]
+    const sf=surf(wx,wz), tree = g<r*1.05+8 && r+g+bl<200   // dark canopy pixels: keep
+    if (!tree && sf.sand<0.6){ const m=THREE.MathUtils.smoothstep(-sf.sand,-0.6,0.6), n=0.92+0.08*vnoise(wx*1.7,wz*1.7), lip=Math.max(0,1-Math.abs(sf.sand+0.5)/0.8)*0.25
+      r=r*(1-m)+238*n*(1-lip)*m; g=g*(1-m)+226*n*(1-lip)*m; bl=bl*(1-m)+196*n*(1-lip)*m }
+    if (!tree && sf.water<0.8){ const m=THREE.MathUtils.smoothstep(-sf.water,-0.8,0.8), deep=THREE.MathUtils.clamp(-sf.water/14,0,1), n=vnoise(wx*0.4,wz*0.9)*0.08
+      r=r*(1-m)+(70-40*deep+255*n)*m; g=g*(1-m)+(140-40*deep+255*n)*m; bl=bl*(1-m)+(190-25*deep+255*n)*m }
     const k=rim*0.55
-    img.data[di]=px[si]*(1-k)+232*k; img.data[di+1]=px[si+1]*(1-k)+240*k; img.data[di+2]=px[si+2]*(1-k)+226*k; img.data[di+3]=255*a }
+    img.data[di]=r*(1-k)+232*k; img.data[di+1]=g*(1-k)+240*k; img.data[di+2]=bl*(1-k)+226*k; img.data[di+3]=255*a }
   cx2.putImageData(img,0,0)
   console.log('map baked', MAPW+'x'+MAPH, Math.round(performance.now()-t0)+'ms')
   window.__mapMs=Math.round(performance.now()-t0)
@@ -523,12 +686,13 @@ function pill(x,y,text,bg,fg,bd){ mx.font=`800 ${Math.max(10,mc.width*0.06)}px I
 function drawMap(){ const W=mc.width, H=mc.height; mx.clearRect(0,0,W,H); mx.drawImage(mapImg,0,0,W,H)
   const P=(x,z)=>{ const [u,v]=toMap(x,z); return [u*W,v*H] }
   const [bx,by]=P(ball.position.x,ball.position.z), [gx,gy]=P(pinX,pinZ)
-  // dashed ball-to-pin line along the hole's centre line, like the 2D game
-  mx.setLineDash([W*0.035,W*0.03]); mx.strokeStyle='rgba(255,255,255,.75)'; mx.lineWidth=Math.max(1.5,W*0.012); mx.beginPath()
-  const a0=Math.min(hole.distance,Math.max(0,(-ball.position.z)/YD)); for (let a=a0;a<=hole.distance;a+=4){ const c=centre(a); const [px,py]=P(c.x,c.y); a===a0?mx.moveTo(bx,by):mx.lineTo(px,py) } mx.lineTo(gx,gy); mx.stroke(); mx.setLineDash([])
-  // club max line (orange, as in the 2D game)
-  if (!flight && along<hole.distance){ const mY=Math.min(hole.distance,along+(along===0?300:150)), c=centre(mY), [mxp,myp]=P(c.x,c.y)
-    mx.strokeStyle='#f97316'; mx.lineWidth=Math.max(2,W*0.014); mx.beginPath(); mx.moveTo(mxp-W*0.16,myp); mx.lineTo(mxp+W*0.16,myp); mx.stroke() }
+  // dashed ball-to-pin line: the shot line, straight at the pin (every shot aims at the pin)
+  mx.setLineDash([W*0.035,W*0.03]); mx.strokeStyle='rgba(255,255,255,.75)'; mx.lineWidth=Math.max(1.5,W*0.012); mx.beginPath(); mx.moveTo(bx,by); mx.lineTo(gx,gy); mx.stroke(); mx.setLineDash([])
+  // club max line (orange, as in the 2D game): across the shot line at the max distance, if the pin is further than that
+  const maxY=q().max, leftY=ydsLeft()
+  if (!flight && leftY > maxY){ const m=pos.clone().addScaledVector(new THREE.Vector2().subVectors(PIN,pos).normalize(), maxY*YD), [mxp,myp]=P(m.x,m.y)
+    const L=Math.hypot(gx-bx,gy-by)||1, px=-(gy-by)/L*W*0.16, py=(gx-bx)/L*W*0.16       // perpendicular to the shot line, in map pixels
+    mx.strokeStyle='#f97316'; mx.lineWidth=Math.max(2,W*0.014); mx.beginPath(); mx.moveTo(mxp-px,myp-py); mx.lineTo(mxp+px,myp+py); mx.stroke() }
   // flag
   mx.strokeStyle='#fff'; mx.lineWidth=Math.max(1.5,W*0.01); mx.beginPath(); mx.moveTo(gx,gy); mx.lineTo(gx,gy-W*0.12); mx.stroke()
   mx.fillStyle='#E3232C'; mx.beginPath(); mx.moveTo(gx,gy-W*0.12); mx.lineTo(gx+W*0.09,gy-W*0.095); mx.lineTo(gx,gy-W*0.07); mx.fill()
@@ -545,12 +709,15 @@ if (params.get('mapshot')){ document.body.innerHTML=''; mapImg.style.cssText='he
 // ---------- framing: ball at address sits ~40px above the panel top ----------
 const _v=new THREE.Vector3(); let viewShift=0
 function frameAbovePanel(){
+  if (params.get('shift')==='0'){ camera.clearViewOffset(); _v.copy(ball.position).project(camera); window.__ball={by:Math.round((1-_v.y)/2*innerHeight)}; return }
+  if (document.body.classList.contains('typing')){ if (viewShift>0.5) camera.setViewOffset(innerWidth, innerHeight, 0, viewShift, innerWidth, innerHeight); return } // 021: camera doesn't move for the keyboard
   const panel = $('panel').classList.contains('gone') ? $('result') : $('panel')
   const top = panel.classList.contains('gone') ? innerHeight : panel.getBoundingClientRect().top
   camera.clearViewOffset(); _v.copy(ball.position).project(camera)
   const by=(1-_v.y)/2*innerHeight
-  const want = flight ? 0 : THREE.MathUtils.clamp(by-(top-48), 0, innerHeight*0.42)
+  const want = flight ? 0 : THREE.MathUtils.clamp(by-(top-36), 0, innerHeight*0.24)
   viewShift += (want-viewShift)*0.12
+  window.__ball={by:Math.round(by),top:Math.round(top),shift:Math.round(viewShift),vis:Math.round(by-viewShift)}
   if (viewShift>0.5) camera.setViewOffset(innerWidth, innerHeight, 0, viewShift, innerWidth, innerHeight)
 }
 // ---------- loop ----------
@@ -558,14 +725,12 @@ const clock = new THREE.Timer(); let frames=0, acc=0; window.__fps=[]
 const shadowFocus = new THREE.Vector3(), fwd = new THREE.Vector3()
 function frame(){
   clock.update(); const dt=Math.min(clock.getDelta(),0.05); wind.uTime.value += dt
-  if (flight){ flight.t+=dt/flight.dur; const t=Math.min(1,flight.t), e=1-(1-t)*(1-t)
-    const y=flight.from+(flight.to-flight.from)*e; const c=centre(Math.min(y,hole.distance+40)); const g=heightAt(c.x,c.y)
-    ball.position.set(c.x, g+BALL_R+flight.apex*4*t*(1-t), c.y); teePeg.visible=false
-    const desired=new THREE.Vector3(c.x+2, Math.max(g+2.5, ball.position.y*0.55+4), c.y+16)
-    camera.position.lerp(desired, 1-Math.pow(0.03,dt)); camera.lookAt(ball.position)
-    $('flyd').textContent=Math.round((flight.to-flight.from)*e)
-    if (t>=1){ along=Math.min(flight.to,hole.distance); if (hole.distance-along<5) along=hole.distance; flight=null; placeBall(along); setTimeout(()=>{ cam=teeCam(); showResult() },700) } }
-  else { camera.position.lerp(cam.pos, 1-Math.pow(0.04,dt)); camera.lookAt(cam.look) }
+  if (flight){ flight.t+=dt; const r=flight.shot.at(flight.t); ball.position.copy(r.pos); teePeg.visible=false; window.__phase=r.phase
+    $('flyd').textContent=Math.round(Math.max(0,Math.min(flight.shot.dist,r.s))/Math.max(0.01,flight.shot.dist)*flight.yards)
+    trackLine(flight)
+    if (r.done){ const f=flight, id=f.id; pos=f.to.clone(); flight=null; placeBall(pos); finishRec(f); window.__phase='rest'
+      setTimeout(()=>{ if (id===shotId && !flight) rig.address(ball.position, PIN); showResult() },700) } }
+  rig.update(dt, ball.position)
     if (water.material.uniforms?.time) water.material.uniforms.time.value += dt*0.35
   else if (water.material.normalMap) water.material.normalMap.offset.x += dt*0.004
   // shadow frustum follows the view: centred ~45% of its radius ahead of the camera, snapped to texels
@@ -574,9 +739,10 @@ function frame(){
   const texel = 2*R/TIER.shadow; shadowFocus.x=Math.round(shadowFocus.x/texel)*texel; shadowFocus.z=Math.round(shadowFocus.z/texel)*texel
   sun.target.position.copy(shadowFocus); sun.position.copy(shadowFocus).addScaledVector(sunDir, 300)
   frameAbovePanel()
+  const camOk = rig.check(ball.position, dt, window.__phase||'rest'); window.__camOk = camOk
   composer.render(dt); drawMap()
   frames++; acc+=dt; if(acc>=1){ const ri=renderer.info.render
-    document.getElementById('fps').textContent=`${frames} fps · ${Q} · ${ri.calls} calls · ${(ri.triangles/1e6).toFixed(2)}M tris`
+    document.getElementById('fps').textContent=`${frames} fps · ${Q} · cam ${rig.checkLog.frames-Object.values(rig.checkLog.fail).reduce((a,b)=>a+b,0)===rig.checkLog.frames?'ok':'FAIL'} · ${ri.calls} calls · ${(ri.triangles/1e6).toFixed(2)}M tris`
     window.__fps.push(frames); window.__info={calls:ri.calls,tris:ri.triangles,blades:blades.count,trees:treeSpots.length,treeTris, tier:Q}; frames=0; acc=0 }
 }
 renderer.info.autoReset = false

@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>rig dt test</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<script type="module">
+// Steps camera-rig.js at fixed dt (1/30, 1/60, 1/144) through a drive, an approach that lands short and rolls forward to the pin,
+// a chip past the pin and a putt back. Every shot aims at the pin (aimAtPin). Also measures rollback (must be 0) and line offset.
+import * as THREE from 'three'
+import { createCameraRig, makeShot, aimAtPin } from './camera-rig.js'
+const heightAt = (x,z) => 2*Math.sin(z*0.02) + 0.6*Math.sin(x*0.05)   // rolling ground
+const YD=0.9144, BEND=20, D=352*YD, centre = y => { const z=-y*YD; return new THREE.Vector2(BEND*Math.sin(Math.PI*Math.min(1,Math.max(0,-z/D))), z) }
+const PIN = centre(352).add(new THREE.Vector2(4,-3)), onGreen = (x,z) => Math.hypot(x-centre(352).x, z-centre(352).y) < 15
+function run(dt){
+  const camera = new THREE.PerspectiveCamera(50, 390/844, 0.05, 4000)
+  const rig = createCameraRig({ camera, heightAt, ballR:0.0427 })
+  const ball = new THREE.Vector3(); let pos = centre(0); const put = p => ball.set(p.x, heightAt(p.x,p.y)+0.0427, p.y); put(pos)
+  rig.address(ball, PIN, {snap:true})
+  let lag=null, rollback=0, maxOff=0
+  const plan = [() => 250, L => L-8, L => L+13, L => L]
+  for (const f of plan){
+    const yards = Math.round(f(pos.distanceTo(PIN)/YD))
+    const a = aimAtPin({ pos, pin:PIN, yards, YD, onGreen })
+    const shot = makeShot({ from:ball.clone(), aim:a.rest, yards, heightAt, ballR:0.0427, roll:a.roll }); rig.startShot(shot.heading)
+    let sMax = -1e9
+    for (let t=0; t<=shot.dur+dt; t+=dt){ const r=shot.at(t); ball.copy(r.pos); rig.update(dt, ball); rig.check(ball, dt, r.phase)
+      const s=(ball.x-pos.x)*a.dir.x+(ball.z-pos.y)*a.dir.y; sMax=Math.max(sMax,s); rollback=Math.max(rollback,sMax-s)
+      maxOff=Math.max(maxOff, Math.abs((ball.x-pos.x)*a.dir.y-(ball.z-pos.y)*a.dir.x))
+      if (yards>=200 && lag===null && t>=1.5) lag=+camera.position.distanceTo(ball).toFixed(2) }
+    pos = a.rest.clone(); put(pos)
+    for (let t=0; t<0.7; t+=dt){ rig.update(dt, ball); rig.check(ball, dt, 'rest') }
+    rig.address(ball, PIN)
+    for (let t=0; t<3; t+=dt){ rig.update(dt, ball); rig.check(ball, dt, 'ease') }
+  }
+  const C=rig.checkLog; return { dt:+dt.toFixed(4), frames:C.frames, fail:C.fail, minBehind:+C.minBehind.toFixed(2), maxPitchDeg:+C.maxPitchDeg.toFixed(1), maxYawRateDeg:Math.round(C.maxYawRateDeg), maxShotHeadingDevDeg:+C.maxShotHeadingDevDeg.toFixed(1), camToBallAt1500ms:lag, rollbackM:+rollback.toFixed(4), maxLineOffsetM:+maxOff.toFixed(4) }
+}
+window.__result = [run(1/30), run(1/60), run(1/144)]
+</script>

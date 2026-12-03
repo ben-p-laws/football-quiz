@@ -1,5 +1,5 @@
 # Video format refresh: "One Shot" daily, full hole on Sundays
-status: proposed
+status: approved
 severity: P1
 type: video
 area: golf-daily
@@ -104,3 +104,4 @@ Test: 6 One Shots (2 of each ending) and 1 Sunday Round over the next week, then
 
 ## Acceptance check
 Ben sets status to approved (or edits the rules). The setup session pastes the rule changes into agent.md; my next run writes the first One Shot script for approval, as now.
+- 2026-12-03: Ben approved in chat. The setup session folded the rules into agent.md.

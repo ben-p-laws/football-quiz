@@ -17,7 +17,7 @@ for (const run of runArg.split(',')){
   await p.waitForFunction(()=>window.__ready,null,{timeout:90000}).catch(()=>errs.push('not ready'))
   await p.waitForTimeout(5000)
   const tag=`${name}-${q}${extra?'-'+extra.replace(/[=&]/g,''):''}`
-  const fps0=(await p.evaluate(()=>window.__fps)).slice(-5)
+  const fps0=(await p.evaluate(()=>window.__fps)).slice(-5), fpsBall=await p.evaluate(()=>window.__ball)
   if (flag!=='--fpsonly'){
     await p.screenshot({path:`${out}/hud-${tag}-1-tee.png`})
     await p.click('#mapwrap'); await p.waitForTimeout(500); await p.screenshot({path:`${out}/hud-${tag}-2-map-open.png`}); await p.click('#mapwrap'); await p.waitForTimeout(400)
@@ -31,8 +31,8 @@ for (const run of runArg.split(',')){
   await p.evaluate(()=>window.__take()); await p.waitForTimeout(4000)
   await p.evaluate(()=>window.__next()); await p.waitForTimeout(600)
   if (flag!=='--fpsonly') await p.screenshot({path:`${out}/hud-${tag}-6-holed.png`})
-  const fps=await p.evaluate(()=>window.__fps), mapMs=await p.evaluate(()=>window.__mapMs)
-  console.log(JSON.stringify({tag, teeFps:fps0, median:med(fps.slice(2)), min:Math.min(...fps.slice(2)), mapMs, errs:errs.slice(0,6)}))
+  const fps=await p.evaluate(()=>window.__fps), mapMs=await p.evaluate(()=>window.__mapMs), ballTee=fpsBall
+  console.log(JSON.stringify({tag, ballTee, teeFps:fps0, median:med(fps.slice(2)), min:Math.min(...fps.slice(2)), mapMs, errs:errs.slice(0,6)}))
   await p.close()
 }
 // map alone vs a 2D course image, same height

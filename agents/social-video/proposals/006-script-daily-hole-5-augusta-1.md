@@ -1,5 +1,5 @@
 # Script: Daily Hole #5, Augusta 1 (needs Ben's OK before building)
-status: proposed
+status: rejected
 severity: P3
 type: video
 area: golf-solo
@@ -54,3 +54,4 @@ Base comp: `log/output/social-video-2026-12-01/work/` (`patch4.py`). New for thi
 
 ## Acceptance check
 Ben sets status to approved (or edits lines). The next run builds the video and sends it back as a normal video proposal.
+- 2026-12-03: Ben rejected: replaced by the One Shot format (007). Rework #5 as a One Shot.

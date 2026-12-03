@@ -4,13 +4,14 @@ Rewritten 2026-12-02 19:13 by the PM (task 004) for Ben's new focus (`agents/sha
 
 ## Focus
 
-Nothing here is approved yet, so there is nothing to build right now.
+Updated 2026-12-03 by the setup session from Ben's answers in chat. Build top down.
 
 | rank | path | severity | why (one line) |
 |---|---|---|---|
-| F1 | game-designer 3D golf stack proposal (`NNN-3d-golf-stack.md`, task 005, being written now) | P1 | 3D golf: stack, packages, skills and perf budget. Install and scaffold `/football-golf/3d` only after Ben approves it. |
-| F2 | game-designer 3D golf build brief milestones (task 006, after F1 is approved) | P1 | 3D golf: build in the milestone order the brief sets. The PM will list each milestone here as its own row when the brief lands. |
-| F3 | social-video format refresh proposal (task 006, being written now) | P1 | social video: if it asks for site work (a `?ref=` landing link, a matching daily hole page), that part lands here once Ben approves it. |
+| F1 | ui-reviewer/proposals/019-leaderboard-name-filter.md | P1 | share: offensive names top leaderboards on screens we ask players to share; Ben unpaused it. Touches `app/api`, so Ben merges. |
+| F2 | game-designer/proposals/014-3d-golf-m1-playable-hole.md | P1 | 3D golf stage 1: playable random hole on `/football-golf/3d`, not linked. Stack per 013 (approved). |
+| F3 | game-designer/proposals/015-3d-golf-m2-hud-and-map.md | P1 | 3D golf stage 2: the 2D game's panels over 3D (ui 021, approved) and the baked map. On top of F2. |
+| F4 | game-designer/proposals/016-3d-golf-m3-feel-and-launch.md | P1 | 3D golf stage 3: camera, ball trail, sound, loading. Lobby link only once the map matches the course art. On top of F3. |
 
 3D golf guardrail: own route, never changes the 2D game or anything in `agents/protected.md`. Shared logic goes in new files, not edits to protected symbols.
 
@@ -25,7 +26,6 @@ Kept with their old rank from the 06:40 queue so they can come back in order. Al
 | old rank | path | severity | note |
 |---|---|---|---|
 | 0 | game-designer/proposals/001-route-map.md | P2 | Built on `agent/game-designer-001-route-map` (not merged). Two data bugs to fix in the build script before Ben merges. |
-| 1 | ui-reviewer/proposals/019-leaderboard-name-filter.md | P1 | PM asked Ben to un-pause: offensive names top the golf 18-hole board, which 3D golf will share. Ben's call. |
 | 2 | ui-reviewer/proposals/020-grid-play-and-result.md | P2 | Grid clipped at 390, no Share. |
 | 3 | game-designer/proposals/006-scouts-map.md | P3 | After Route Map. |
 | 4 | game-designer/proposals/009-born-here.md | P3 | After Scout's Map. |

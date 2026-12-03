@@ -33,3 +33,4 @@ Free, no dependency, no data deletion.
 
 ## Updates
 - 2026-12-02 (PM): Not a duplicate. Covers the UX Tester's golf 18-hole profanity flag (ux 016 Updates), which had no proposal. Severity P1 agreed: the names show on the share screens. Suggested queue rank 1 once approved. Touches app/api, so Ben merges. If 004 (name gate) is built later, it keeps this error message.
+- 2026-12-03: Ben unpaused it in chat: build it alongside the 3D work.
