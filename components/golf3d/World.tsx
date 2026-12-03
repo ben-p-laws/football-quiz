@@ -7,9 +7,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { Course } from './course'
 import { TIERS, type TierName } from './QualityTier'
-import { buildSky } from './Sky'
+import { buildSky, upgradeSky } from './Sky'
 import { buildTerrain } from './Terrain'
-import { buildWater } from './Water'
+import { buildWater, WATER_Y } from './Water'
 import { buildGrass } from './Grass'
 import { buildTrees } from './Trees'
 import { buildPin } from './Pin'
@@ -19,6 +19,7 @@ import { createCameraRig, type CameraRig } from './CameraRig'
 import { bakeMap, drawMap, type BakedMap } from './MiniMap'
 import { aimAtPin, makeShot, type ShotPath } from '@/lib/golf/shotPath'
 import { YD } from './course'
+import { createFx, type Fx, type Surface } from './Fx'
 
 export type FlightOpts = { yards: number; holed?: boolean; noRoll?: boolean }
 export type WorldApi = {
@@ -28,26 +29,30 @@ export type WorldApi = {
   place: (remaining: number, pastPin: boolean, onTee?: boolean) => void
   setTier: (t: TierName) => void
 }
+/** M3 (016) shot events for sound and the HUD */
+export type WorldEvent = { type: 'strike'; yards: number; flight: number } | { type: 'land'; surface: Surface; strength: number } | { type: 'cup' }
 export type HudLive = { flying: boolean; maxYds: number; remaining: number; pastPin: boolean; typing: boolean; flyYds: number; settled?: boolean }
 
 type Dbg = { fps: number[]; info?: { calls: number; tris: number; blades: number; trees: number; tier: string }; camOk: boolean; check?: CameraRig['checkLog']; phase: string; ball?: { by: number; top: number; shift: number; flagMid: number }; mapMs?: number }
 declare global { interface Window { __g3d?: Dbg & { ready?: boolean } } }
 
-export default function World({ course, tier, api, hud, panelRef, mapRefs, start, onStatus, onReady }: {
+export default function World({ course, tier, api, hud, panelRef, mapRefs, start, onStatus, onReady, onEvent, reducedMotion = false }: {
   course: Course; tier: TierName
   api: MutableRefObject<WorldApi | null>; hud: MutableRefObject<HudLive>
   panelRef: RefObject<HTMLElement | null>; mapRefs: RefObject<HTMLCanvasElement | null>[]
   /** where the ball is when the scene (re)loads: the tee, or the current spot after a lost WebGL context */
   start: { remaining: number; pastPin: boolean; onTee: boolean }
   onStatus: (s: string, pct: number) => void; onReady: () => void
+  onEvent?: (e: WorldEvent) => void; reducedMotion?: boolean
 }) {
   const { gl, scene, camera, size, setDpr } = useThree()
   const w = useRef<{
     sun: THREE.DirectionalLight; sunDir: THREE.Vector3; R: number; shadowRes: number
     composer: ReturnType<typeof buildPostFX>['composer']; ao: ReturnType<typeof buildPostFX>['ao']
     ball: THREE.Mesh; teePeg: THREE.Mesh; blades: THREE.InstancedMesh; bladesPlaced: number
-    rig: CameraRig; map: BakedMap; waterTick: (dt: number) => void
-    flight: { shot: ShotPath; t: number; yards: number; holed: boolean; done: () => void } | null
+    rig: CameraRig; map: BakedMap; waterTick: (dt: number) => void; fx: Fx; pin: THREE.Group
+    flight: { shot: ShotPath; t: number; yards: number; holed: boolean; done: () => void; landed: boolean } | null
+    drop: number
     wind: { uTime: { value: number } }; viewShift: number; frames: number; acc: number
   } | null>(null)
 
@@ -75,8 +80,7 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
       await step('Planting trees…', 66)
       const trees = await buildTrees(course, T.trees, wind)
       trees.meshes.forEach(m => scene.add(m))
-      water.skipInReflection([blades, ...trees.meshes.filter(m => m.userData.lite)])
-      const { pin, markers } = buildPin(course, wind)
+            const { pin, markers } = buildPin(course, wind)
       const { ball, teePeg } = buildBall()
       scene.add(pin, markers, ball, teePeg)
       if (dead) return
@@ -85,8 +89,12 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
       const map = bakeMap(gl, scene, sun, sunDir, [blades, water.water], course)
       const mapMs = Math.round(performance.now() - t0)
       const { composer, ao } = buildPostFX(gl, scene, cam, T, size.width, size.height)
-      const rig = createCameraRig({ camera: cam, heightAt: course.heightAt, ballR: BALL_R })
-      w.current = { sun, sunDir, R: T.shadowR, shadowRes: T.shadow, composer, ao, ball, teePeg, blades, bladesPlaced: placed, rig, map, waterTick: water.tick, flight: null, wind, viewShift: 0, frames: 0, acc: 0 }
+      // camera floor: never under the pond surface (016: lie view never from inside water)
+      const camFloor = (x: number, z: number) => { const h = course.heightAt(x, z); return course.surf(x, z).water < 3 ? Math.max(h, WATER_Y) : h }
+      const rig = createCameraRig({ camera: cam, heightAt: camFloor, ballR: BALL_R })
+      const fx = createFx(scene, cam, { reducedMotion })
+      water.skipInReflection([blades, ...fx.objects])
+      w.current = { sun, sunDir, R: T.shadowR, shadowRes: T.shadow, composer, ao, ball, teePeg, blades, bladesPlaced: placed, rig, map, waterTick: water.tick, fx, pin, drop: -1, flight: null, wind, viewShift: 0, frames: 0, acc: 0 }
       window.__g3d = { fps: [], camOk: true, phase: 'rest', mapMs, ready: false }
       api.current = {
         place(remaining, pastPin, onTee = false) {
@@ -94,7 +102,9 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
           s.ball.visible = true
           s.ball.position.set(spot.x, h + (onTee ? 0.05 : 0) + BALL_R, spot.y)
           s.teePeg.visible = onTee; s.teePeg.position.set(spot.x, h + 0.025, spot.y)
-          s.rig.address(s.ball.position, course.PIN)
+          s.drop = -1
+          // reduced motion: cut to the new lie instead of orbiting round to it
+          s.rig.address(s.ball.position, course.PIN, { snap: reducedMotion })
         },
         shoot({ yards, holed = false, noRoll = false }) {
           const s = w.current!
@@ -102,7 +112,8 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
           const a = aimAtPin({ pos, pin: course.PIN, yards, YD, onGreen: course.onGreen, holed })
           const shot = makeShot({ from: s.ball.position.clone(), aim: a.rest, yards, heightAt: course.heightAt, ballR: BALL_R, roll: a.roll, noRoll })
           s.rig.startShot(shot.heading) // heading locked here for the whole shot
-          return new Promise<void>(done => { s.flight = { shot, t: 0, yards, holed, done } })
+          onEvent?.({ type: 'strike', yards, flight: shot.landT })
+          return new Promise<void>(done => { s.flight = { shot, t: 0, yards, holed, done, landed: false } })
         },
         setTier(t) {
           const s = w.current; if (!s) return
@@ -123,6 +134,14 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
       onStatus('Ready', 100)
       gl.info.autoReset = false
       if (!dead) { window.__g3d.ready = true; window.__g3d.info = { calls: 0, tris: 0, blades: placed, trees: trees.count, tier }; onReady() }
+      // streaming (016 point 4): after the first frame, the far trees and (High) the 2k sky
+      await new Promise(r => setTimeout(r, 400))
+      if (dead) return
+      const far = await trees.loadFar()
+      if (dead) return
+      far.forEach(m => scene.add(m))
+      water.skipInReflection(far)
+      if (T.hdr !== 'sky_1k.hdr') await upgradeSky(scene, T.hdr).catch(() => {})
     })().catch(e => { console.error(e); onStatus('Could not load the course. Reload to try again.', -1) })
     return () => { dead = true }
     // built once per course; tier changes after load go through api.setTier
@@ -144,13 +163,26 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
       const f = s.flight; f.t += dt
       const r = f.shot.at(f.t); s.ball.position.copy(r.pos); s.teePeg.visible = false; dbg.phase = r.phase
       h.flyYds = Math.round(Math.max(0, Math.min(f.shot.dist, r.s)) / Math.max(0.01, f.shot.dist) * f.yards)
+      if (!f.landed && f.t >= f.shot.landT) {
+        f.landed = true
+        const p = r.pos, su = course.surf(p.x, p.z)
+        const surface: Surface = su.water < 0 ? 'water' : su.sand < 0 ? 'sand' : su.green < 0 ? 'green' : 'grass'
+        const strength = Math.min(1, 0.3 + f.yards / 250)
+        s.fx.land(surface, p, f.shot.heading, strength, WATER_Y)
+        onEvent?.({ type: 'land', surface, strength })
+        if (surface === 'water') s.ball.visible = false
+      }
       if (r.done) {
-        if (f.holed) { s.ball.position.y -= 0.06 }
+        if (f.holed) { s.drop = 0; s.fx.holeOut(); onEvent?.({ type: 'cup' }) }
+        else if (s.ball.position.distanceTo(s.pin.position) < 1.2) s.fx.flagNudge()
         const done = f.done; s.flight = null; dbg.phase = 'rest'
-        setTimeout(done, 700)
+        setTimeout(done, f.holed ? 1100 : 700)
       }
     }
     h.flying = !!s.flight
+    // hole-out: the ball drops into the cup over 0.15 s (it used to jump 6 cm in one frame)
+    if (s.drop >= 0 && s.drop < 0.15) { const k = Math.min(dt, 0.15 - s.drop); s.ball.position.y -= 0.06 * k / 0.15; s.drop += k }
+    s.fx.update(dt, s.ball.position, !!s.flight && !s.flight.landed, s.pin)
     s.rig.update(dt, s.ball.position)
     h.settled = !s.flight && s.rig.settled()
     s.waterTick(dt)
@@ -198,6 +230,7 @@ export default function World({ course, tier, api, hud, panelRef, mapRefs, start
       }
     }
     dbg.camOk = s.rig.check(s.ball.position, dt); dbg.check = s.rig.checkLog
+    s.fx.shake(dt, cam) // after the behind-the-ball check: shake is a visual offset only
     s.composer.render(dt)
     for (const r of mapRefs) {
       const mc = r.current; if (!mc || !mc.clientWidth) continue

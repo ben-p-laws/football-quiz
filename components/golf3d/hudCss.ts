@@ -16,9 +16,11 @@ export const HUD_CSS = `
 /* top bar: Leave, 2D scorecard, Overall + ? */
 .g3d .top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));height:88px;box-sizing:border-box;border-radius:18px;padding:0 16px 0 12px;display:flex;align-items:center;gap:4px;transition:transform .22s var(--ease),opacity .22s}
 .g3d .leave{width:44px;height:44px;flex:none;border:0;background:transparent;color:var(--color-ink-2);font-size:22px;line-height:1;border-radius:12px;cursor:pointer;display:grid;place-items:center;font-family:inherit}
-.g3d .overall{flex:none;width:120px;display:flex;align-items:flex-start;justify-content:flex-end;gap:12px}
+.g3d .overall{flex:none;min-width:120px;display:flex;align-items:flex-start;justify-content:flex-end;gap:12px}
 .g3d .overall .ov{display:flex;flex-direction:column;align-items:center}
 .g3d .overall .ov b{font-size:28px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;margin-top:2px}
+.g3d .soundbtn{margin-right:-6px}
+.g3d .soundbtn[aria-pressed=true] span{color:var(--color-accent-2);border-color:currentColor}
 .g3d .rulesbtn{background:transparent;border:0;padding:0;margin:-11px -11px 0 0;width:44px;height:44px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit}
 .g3d .rulesbtn span{border:1px solid rgb(255 255 255 / .16);color:var(--color-muted);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;box-sizing:border-box}
 
