@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -102,10 +103,11 @@ export async function GET(req: Request) {
     .eq('date', date)
     .order('distance_from_pin', { ascending: true, nullsFirst: false })
   if (clubDeviceIds !== null) q = q.in('device_id', clubDeviceIds)
-  const { data: entries } = await q
+  const { data } = await q
+  const entries = allowedRows(data, 'player_name')
 
-  const onGreen = (entries ?? []).filter((e: { is_oob: boolean }) => !e.is_oob)
-  const oob     = (entries ?? []).filter((e: { is_oob: boolean }) =>  e.is_oob)
+  const onGreen = entries.filter((e: { is_oob: boolean }) => !e.is_oob)
+  const oob     = entries.filter((e: { is_oob: boolean }) =>  e.is_oob)
   const leaderboard = [...onGreen, ...oob]
 
   return NextResponse.json({ date, distance, category, leaderboard })
@@ -115,6 +117,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { date, playerName, deviceId, distanceFromPin, isOob } = await req.json()
   if (!date || !playerName || !deviceId) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
+  if (!isNameAllowed(String(playerName))) return NextResponse.json({ error: 'name' }, { status: 400 })
 
   const db = getClient()
 
@@ -138,13 +141,14 @@ export async function POST(req: Request) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const { data: entries } = await db
+  const { data: rows } = await db
     .from('golf_daily_entries')
     .select('player_name, distance_from_pin, is_oob')
     .eq('date', date)
     .order('distance_from_pin', { ascending: true, nullsFirst: false })
+  const entries = allowedRows(rows, 'player_name')
 
-  const onGreen = (entries ?? []).filter(e => !e.is_oob)
-  const oob     = (entries ?? []).filter(e =>  e.is_oob)
+  const onGreen = entries.filter(e => !e.is_oob)
+  const oob     = entries.filter(e =>  e.is_oob)
   return NextResponse.json({ leaderboard: [...onGreen, ...oob] })
 }

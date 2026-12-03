@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
 
     type HcpEntry = { device_id: string; handicap_index: number }
     type RankEntry = { name: string; code: string; avg_handicap: number; member_count: number }
-    const ranked: RankEntry[] = ((allClubs ?? []).map((club: { id: string; name: string; code: string }) => {
+    const ranked: RankEntry[] = (allowedRows(allClubs, 'name').map((club: { id: string; name: string; code: string }) => {
       const memberIds = (allMembers ?? [])
         .filter((m: { club_id: string }) => m.club_id === club.id)
         .map((m: { device_id: string }) => m.device_id)
@@ -79,7 +80,7 @@ export async function GET(req: Request) {
       .eq('club_id', club.id)
       .order('joined_at', { ascending: true })
 
-    if (!lobby) return NextResponse.json({ club, members: members ?? [] })
+    if (!lobby) return NextResponse.json({ club, members: allowedRows(members, 'username') })
 
     // Lobby: enrich with handicap data
     const deviceIds = (members ?? []).map((m: { device_id: string }) => m.device_id)
@@ -118,7 +119,7 @@ export async function GET(req: Request) {
       ? Math.round(withHandicap.reduce((s, m) => s + m.handicap_index, 0) / withHandicap.length * 10) / 10
       : null
 
-    return NextResponse.json({ club: { ...club, avg_handicap: avgHandicap }, members: enriched })
+    return NextResponse.json({ club: { ...club, avg_handicap: avgHandicap }, members: allowedRows(enriched as EnrichedMember[], 'username') })
   }
 
   return NextResponse.json({ error: 'Missing deviceId or code' }, { status: 400 })
@@ -131,6 +132,7 @@ export async function POST(req: Request) {
   if (body.action === 'create') {
     const { name, deviceId, username } = body
     if (!name?.trim() || !deviceId) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
+    if (!isNameAllowed(name) || (username && !isNameAllowed(String(username)))) return NextResponse.json({ error: 'name' }, { status: 400 })
     let code = genCode()
     for (let i = 0; i < 5; i++) {
       const { data } = await db.from('golf_clubs').select('id').eq('code', code).maybeSingle()
@@ -150,6 +152,7 @@ export async function POST(req: Request) {
   if (body.action === 'join') {
     const { code, deviceId, username } = body
     if (!code || !deviceId) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
+    if (username && !isNameAllowed(String(username))) return NextResponse.json({ error: 'name' }, { status: 400 })
     const { data: club } = await db
       .from('golf_clubs')
       .select('id, name, code')

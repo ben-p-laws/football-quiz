@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ async function buildLeaderboard() {
   const { data } = await getClient().from('bingo_leaderboard').select('username,mode')
 
   const userLevels: Record<string, Record<string, number>> = {}
-  for (const row of data ?? []) {
+  for (const row of allowedRows(data, 'username')) {
     if (!userLevels[row.username]) userLevels[row.username] = {}
     userLevels[row.username][row.mode] = (userLevels[row.username][row.mode] || 0) + 1
   }
@@ -45,6 +46,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const { username, level } = await req.json()
   if (!username || !level) return NextResponse.json({ error: 'Missing params' }, { status: 400 })
+  if (!isNameAllowed(String(username))) return NextResponse.json({ error: 'name' }, { status: 400 })
   await getClient().from('bingo_leaderboard').insert({ username, mode: level })
   return NextResponse.json({ leaderboard: await buildLeaderboard() })
 }

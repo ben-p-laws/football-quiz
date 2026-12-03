@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ async function fetchLeaderboard(holes: number) {
     .limit(500)
   if (error) throw new Error(error.message)
   const seen = new Set<string>()
-  const deduped = (data ?? []).filter(row => {
+  const deduped = allowedRows(data, 'username').filter(row => {
     if (seen.has(row.username)) return false
     seen.add(row.username)
     return true
@@ -42,6 +43,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { username, holes, strokes, vs_par } = await req.json()
   if (!username || !holes) return NextResponse.json({ error: 'Missing params' }, { status: 400 })
+  if (!isNameAllowed(String(username))) return NextResponse.json({ error: 'name' }, { status: 400 })
   // Reject rounds whose numbers can't belong to that hole count (e.g. an 18-hole round filed as 3 holes).
   // Every hole is par 3 to 5 and takes at least one stroke.
   const par = strokes - vs_par
