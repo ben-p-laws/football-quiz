@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import NavBar from './NavBar'
+import { isNameAllowed } from '@/lib/name-filter'
 
 const LOADING_HINTS = [
   "Alan Shearer scored 260 PL goals — the all-time record",
@@ -155,6 +156,7 @@ export default function BingoPageClient() {
   const [gameOver, setGameOver]       = useState(false)
   const [score, setScore]             = useState(0)
   const [userName, setUserName]       = useState('')
+  const [nameError, setNameError]     = useState(false)
   const [usernameSet, setUsernameSet] = useState(false)
   const [leaderboard, setLeaderboard] = useState<any[]>([])
   const [level, setLevel]             = useState<Level>('easy')
@@ -192,6 +194,7 @@ export default function BingoPageClient() {
 
   function saveUsername() {
     if (!userName.trim()) return
+    if (!isNameAllowed(userName.trim())) { setNameError(true); return }
     localStorage.setItem(STORAGE_KEY_USERNAME, userName.trim())
     setUsernameSet(true)
   }
@@ -228,7 +231,7 @@ export default function BingoPageClient() {
           body: JSON.stringify({ username: name, level: lv }),
         })
         const data = await res.json()
-        setLeaderboard(data.leaderboard || [])
+        if (data.leaderboard) setLeaderboard(data.leaderboard)
       } catch {}
     }
   }
@@ -456,8 +459,9 @@ export default function BingoPageClient() {
           <input
             style={{ background: '#0a0f1e', border: '1px solid #1e2d4a', borderRadius: 10, padding: '12px 16px', fontSize: 16, color: 'white', outline: 'none', width: '100%', fontFamily: 'inherit', boxSizing: 'border-box' }}
             placeholder="Enter your name" value={userName}
-            onChange={e => setUserName(e.target.value)}
+            onChange={e => { setUserName(e.target.value); setNameError(false) }}
             onKeyDown={e => e.key === 'Enter' && saveUsername()} autoFocus />
+          {nameError && <div data-testid="name-error" style={{ fontSize: 12, color: 'var(--color-error)', marginTop: 6 }}>Pick a different name</div>}
           <p style={{ fontSize: 11, color: '#4a5568', margin: '8px 0 0' }}>Saved across all TopBins games</p>
         </div>
         <button onClick={saveUsername} style={{ background: '#dc2626', border: 'none', borderRadius: 10, padding: '14px', fontSize: 15, fontWeight: 700, color: 'white', cursor: 'pointer', width: '100%' }}>

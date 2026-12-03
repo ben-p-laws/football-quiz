@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import NavBar from '@/components/NavBar'
 import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
+import { isNameAllowed } from '@/lib/name-filter'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
 
 // ── Categories ───────────────────────────────────────────────────────────────
@@ -5837,7 +5838,7 @@ function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
     const res=await fetch('/api/golf-club',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({action:'create',name,deviceId:getDeviceId(),username:getSavedUsername()})}).then(r=>r.json())
     setLoading(false)
-    if(res.error){setMsg(res.error);return}
+    if(res.error){setMsg(res.error==='name'?'Pick a different name':res.error);return}
     const updated=[...clubs,res.club]; saveMyClubs(updated); setClubs(updated)
     setActiveClubCode(res.club.code); setActiveCodeState(res.club.code)
     setCreateName(''); setMode('view'); setMsg(`Created! Share code: ${res.club.code}`)
@@ -5849,7 +5850,7 @@ function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
     const res=await fetch('/api/golf-club',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({action:'join',code,deviceId:getDeviceId(),username:getSavedUsername()})}).then(r=>r.json())
     setLoading(false)
-    if(res.error){setMsg(res.error);return}
+    if(res.error){setMsg(res.error==='name'?'Pick a different name':res.error);return}
     if(!clubs.find(c=>c.id===res.club.id)){
       const updated=[...clubs,res.club]; saveMyClubs(updated); setClubs(updated)
     }
@@ -6364,10 +6365,12 @@ function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,
 }){
   const [name,setName] = useState(getSavedUsername)
   const [loading,setLoading] = useState(false)
+  const [nameError,setNameError] = useState(false)
   const todayLabel = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
   function submit(){
     const n=name.trim()
     if(!n) return
+    if(!isNameAllowed(n)){ setNameError(true); return }
     setSavedUsername(n)
     setLoading(true)
     onPlay(n)
@@ -6385,11 +6388,12 @@ function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,
         </div>
         <div className="gs-lbl">Your name</div>
         <input className="gs-field" data-testid="daily-setup-name"
-          value={name} onChange={e=>setName(e.target.value)}
+          value={name} onChange={e=>{ setName(e.target.value); setNameError(false) }}
           onKeyDown={e=>e.key==='Enter'&&submit()}
           placeholder="Enter your name"
-          style={{marginBottom:24}}
+          style={{marginBottom:nameError?6:24}}
         />
+        {nameError&&<div data-testid="name-error" style={{fontSize:12,color:'var(--color-error)',marginBottom:18}}>Pick a different name</div>}
         {alreadyPlayed
           ? <button className="gs-cta2" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'View Leaderboard →'}</button>
           : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'Tee Off →'}</button>}
@@ -6792,7 +6796,7 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
               <div style={{display:'flex',gap:8}}>
                 <label htmlFor="golf-done-name" style={{position:'absolute',width:1,height:1,overflow:'hidden',clip:'rect(0 0 0 0)'}}>Your name</label>
                 <input id="golf-done-name"
-                  value={name} onChange={e=>setName(e.target.value)}
+                  value={name} onChange={e=>{ setName(e.target.value); if(saveError==='name') setSaveError('') }}
                   onKeyDown={e=>e.key==='Enter'&&saveScore()}
                   placeholder="Your name"
                   maxLength={20}
@@ -6806,7 +6810,9 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
             ) : (
               <div style={{display:'flex',alignItems:'center',gap:6,fontSize:14,fontWeight:600,color:'var(--color-success)'}}>{check}Saved as {name.trim()}</div>
             )}
-            {saveError&&<div style={{fontSize:13,fontWeight:500,color:'var(--color-error)'}}>Couldn’t save your score. <button onClick={saveScore} style={textBtn}>Try again</button></div>}
+            {saveError==='name'
+              ? <div data-testid="name-error" style={{fontSize:12,color:'var(--color-error)'}}>Pick a different name</div>
+              : saveError&&<div style={{fontSize:13,fontWeight:500,color:'var(--color-error)'}}>Couldn’t save your score. <button onClick={saveScore} style={textBtn}>Try again</button></div>}
           </div>
 
           {/* Leaderboard */}

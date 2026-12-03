@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,8 +16,8 @@ export async function GET() {
     .from('roulette_leaderboard')
     .select('name, score, created_at')
     .order('score', { ascending: false })
-    .limit(10)
-  return NextResponse.json(data ?? [])
+    .limit(30)
+  return NextResponse.json(allowedRows(data, 'name').slice(0, 10))
 }
 
 export async function POST(req: Request) {
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
   if (!name || typeof score !== 'number') {
     return NextResponse.json({ error: 'invalid' }, { status: 400 })
   }
+  if (!isNameAllowed(String(name))) return NextResponse.json({ error: 'name' }, { status: 400 })
   const { error } = await getClient()
     .from('roulette_leaderboard')
     .insert({ name: String(name).slice(0, 20), score })
@@ -32,6 +34,6 @@ export async function POST(req: Request) {
     .from('roulette_leaderboard')
     .select('name, score')
     .order('score', { ascending: false })
-    .limit(10)
-  return NextResponse.json(data ?? [])
+    .limit(30)
+  return NextResponse.json(allowedRows(data, 'name').slice(0, 10))
 }

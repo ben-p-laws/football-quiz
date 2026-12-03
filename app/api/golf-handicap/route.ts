@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,17 +48,18 @@ export async function GET(req: Request) {
     .from('golf_handicap')
     .select('username, handicap_index, tier, total_rounds')
     .order('handicap_index', { ascending: false })
-    .limit(limit)
+    .limit(limit + 20)
   if (clubDeviceIds !== null) q = q.in('device_id', clubDeviceIds)
   const { data } = await q
 
-  return NextResponse.json({ leaderboard: data ?? [] })
+  return NextResponse.json({ leaderboard: allowedRows(data, 'username').slice(0, limit) })
 }
 
 // POST { deviceId, username, handicapIndex, tier, totalRounds, rounds? }
 export async function POST(req: Request) {
   const { deviceId, username, handicapIndex, tier, totalRounds, rounds, streak } = await req.json()
   if (!deviceId || !username) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
+  if (!isNameAllowed(String(username))) return NextResponse.json({ error: 'name' }, { status: 400 })
 
   const db = getClient()
   const payload: Record<string, unknown> = {

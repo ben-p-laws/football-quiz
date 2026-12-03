@@ -404,6 +404,7 @@ export default function Roulette() {
 
   const [showInstructions, setShowInstructions] = useState(false)
   const [lbName, setLbName]         = useState('')
+  const [lbNameError, setLbNameError] = useState(false)
   const [lbSubmitted, setLbSubmitted] = useState(false)
   const [lbEntries, setLbEntries]   = useState<LbEntry[]>([])
 
@@ -520,7 +521,7 @@ export default function Roulette() {
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               value={lbName}
-              onChange={e => setLbName(e.target.value.slice(0, 20))}
+              onChange={e => { setLbName(e.target.value.slice(0, 20)); setLbNameError(false) }}
               placeholder="Enter your name"
               style={{ flex: 1, background: '#0d1424', border: '1px solid #1e3a5f', borderRadius: 8, color: 'white', fontSize: 14, padding: '10px 12px', outline: 'none' }}
             />
@@ -531,7 +532,8 @@ export default function Roulette() {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ name: lbName.trim(), score: winnings }),
-                }).then(r => r.json()).then((data: LbEntry[]) => {
+                }).then(r => r.json()).then((data: LbEntry[] | { error: string }) => {
+                  if (!Array.isArray(data)) { if (data.error === 'name') setLbNameError(true); return }
                   setLbSubmitted(true)
                   setLbEntries(data)
                 })
@@ -546,6 +548,7 @@ export default function Roulette() {
               SUBMIT
             </button>
           </div>
+          {lbNameError && <div data-testid="name-error" style={{ fontSize: 12, color: 'var(--color-error)', marginTop: 6 }}>Pick a different name</div>}
         </div>
       ) : (
         <div style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid #22c55e', borderRadius: 10, padding: '10px 16px', marginBottom: 16, fontSize: 13, color: '#22c55e', textAlign: 'center' }}>
