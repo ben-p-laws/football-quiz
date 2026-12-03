@@ -1,86 +1,110 @@
-// HUD styles for the 3D mode: the 2D game's blocks (ui 007-010) as prototyped in hud.html, scoped to .g3d.
-// M1 is a plain port; M2 (015 / ui 021) finishes them.
+// HUD layout for the 3D mode (ui-reviewer 021, game-designer 015). The panels inside are the 2D
+// game's (HudParts.tsx, PICK_CSS, RESULT_CSS); this file only places them over the canvas and puts
+// them on one glass surface. Phone layout below 960 px, desktop from 960.
 export const HUD_CSS = `
-.g3d{position:fixed;inset:0;background:#0a0f1e;overflow:hidden;color:var(--color-ink);font-family:var(--font-inter),Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;--glass:rgb(10 15 30 / var(--a,.72));overscroll-behavior:none}
+.g3d{position:fixed;inset:0;background:var(--color-paper);overflow:hidden;color:var(--color-ink);font-family:var(--font-inter),Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none;--ease:cubic-bezier(.22,1,.36,1)}
 .g3d canvas{touch-action:none}
-.g3d .glass{background:var(--glass);backdrop-filter:blur(14px) saturate(1.15);-webkit-backdrop-filter:blur(14px) saturate(1.15);border:1px solid rgba(255,255,255,.10);box-shadow:0 20px 44px -18px rgb(0 0 0/.55)}
-.g3d.noblur .glass{backdrop-filter:none;-webkit-backdrop-filter:none;--a:.86}
-.g3d .lbl{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--color-ink-2)}
-.g3d .top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;border-radius:16px;padding:8px 10px;display:flex;align-items:center;gap:10px;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s;z-index:2}
-.g3d .back{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--color-ink-2);font-size:18px;text-decoration:none;flex:none}
-.g3d table.sc{border-collapse:collapse;font-variant-numeric:tabular-nums}
-.g3d table.sc th{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--color-ink-2);text-align:right;padding:2px 8px 2px 0}
-.g3d table.sc td{width:28px;text-align:center;font-size:13px;font-weight:700;padding:2px 0;border-left:1px solid rgba(255,255,255,.08)}
-.g3d table.sc td.cur{background:rgba(255,255,255,.08);box-shadow:inset 0 2px 0 var(--color-accent-2);border-radius:4px 4px 0 0;font-weight:800}
-.g3d table.sc td .dot{color:var(--color-muted)}
-.g3d table.sc td .bird{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#22c55e;color:#06210f;font-weight:800;font-size:12px}
-.g3d table.sc td .bog{display:inline-grid;place-items:center;width:20px;height:20px;border:1.5px solid var(--color-warning);color:var(--color-ink);font-size:12px}
-.g3d .overall{margin-left:auto;text-align:center;min-width:56px}
-.g3d .overall b{display:block;font-size:26px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
-.g3d .mapwrap{position:fixed;right:8px;top:calc(96px + env(safe-area-inset-top));width:100px;border-radius:16px;padding:4px;transition:all .22s cubic-bezier(.2,.8,.2,1);z-index:3;cursor:pointer;border:0;color:inherit;font:inherit}
-.g3d .mapwrap canvas{display:block;width:100%;border-radius:12px}
-.g3d .mapwrap.big{right:50%;transform:translateX(50%);width:min(300px,78vw);top:calc(70px + env(safe-area-inset-top))}
-.g3d .mapexp{position:absolute;right:8px;bottom:8px;width:20px;height:20px;border-radius:6px;background:rgba(10,15,30,.7);display:grid;place-items:center;font-size:11px;color:var(--color-ink-2)}
-.g3d .info{position:fixed;left:8px;top:calc(104px + env(safe-area-inset-top));max-width:56%;border-radius:14px;padding:10px 14px;z-index:2}
-.g3d .shot{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:2px 0 0;font-variant-numeric:tabular-nums}
-.g3d .max{color:var(--color-warning);font-weight:700;font-size:13px;margin-top:2px}
-.g3d .panel{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));border-radius:20px;padding:12px 12px 10px;max-width:520px;margin:0 auto;--a:.80;z-index:4;transition:bottom .22s cubic-bezier(.2,.8,.2,1)}
-.g3d .rule{height:1px;background:rgba(255,255,255,.1);margin:8px 0}
-.g3d .cat{font-size:17px;font-weight:800;letter-spacing:-.01em;line-height:1.25}
-.g3d .take{margin-top:10px;width:100%;height:48px;border-radius:999px;background:#22c55e;color:#06210f;border:0;display:grid;place-items:center;font-weight:800;font-size:16px;cursor:pointer;font-family:inherit}
-.g3d .take:disabled{opacity:.45;cursor:default}
-.g3d .pickl{margin-top:10px}
-.g3d .prow{position:relative;margin-top:8px}
-.g3d .prow input{width:100%;box-sizing:border-box;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:var(--color-paper-3);color:var(--color-ink);font:600 16px var(--font-inter),Inter,system-ui,sans-serif;padding:0 44px 0 14px;outline:none;-webkit-appearance:none;appearance:none}
-.g3d .prow input::placeholder{color:rgba(255,255,255,.45)}
-.g3d .prow input:focus{border-color:var(--color-accent-2);box-shadow:0 0 0 2px rgb(214 245 75 / .22)}
-.g3d .prow.done input{border-color:rgba(34,197,94,.7);background:rgba(6,40,24,.85);padding-left:36px;font-weight:700}
-.g3d .prow .tick{position:absolute;left:13px;top:13px;color:var(--color-success);font-weight:800;pointer-events:none}
-.g3d .prow .clr{position:absolute;right:3px;top:3px;width:40px;height:40px;border:0;background:none;color:var(--color-ink-2);font-size:20px;cursor:pointer}
-.g3d .list{margin-top:6px;max-height:132px;overflow-y:auto;border-radius:12px;background:var(--color-paper-3);border:1px solid rgba(255,255,255,.1);transform-origin:top;animation:g3ddrop .16s cubic-bezier(.2,.8,.2,1)}
-@keyframes g3ddrop{from{transform:scaleY(.7);opacity:0}to{transform:none;opacity:1}}
-.g3d .list div{min-height:44px;display:flex;align-items:center;padding:0 14px;font-size:15px;color:var(--color-ink-2);border-left:3px solid transparent;cursor:pointer;box-sizing:border-box;-webkit-user-select:none;user-select:none}
-.g3d .list div b{color:var(--color-ink);font-weight:800}
-.g3d .list div.hi{background:rgba(255,255,255,.07);border-left-color:var(--color-accent-2);color:var(--color-ink)}
-.g3d .list div.none{color:var(--color-muted);cursor:default}
-.g3d .target{display:none;gap:8px;font-size:13px;font-weight:700;color:var(--color-ink-2);margin-bottom:4px}
-.g3d .target .m{color:var(--color-warning)}
-.g3d .chips{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:8px}
-.g3d .chip{height:32px;border-radius:999px;background:rgba(6,40,24,.85);border:1px solid rgba(34,197,94,.6);display:flex;align-items:center;font-size:13px;font-weight:700;padding-left:9px;min-width:0}
-.g3d .chip .t{color:var(--color-success);flex:none}
+.g3d .hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+.g3d .hud > *{pointer-events:auto}
+.g3d .glass{background:var(--hud-glass,rgb(10 15 30 / .90));backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);border:1px solid rgb(255 255 255 / .12);box-shadow:0 24px 50px -16px rgb(0 0 0 / .6)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.g3d .glass{background:rgb(10 15 30 / .96)}}
+/* Low tier, or after the quality monitor steps down: no blur, a little more solid (015 point 1) */
+.g3d.noblur .glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(10 15 30 / .96)}
+.g3d .lbl{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--color-muted)}
+.g3d button:focus-visible,.g3d a:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+
+/* top bar: Leave, 2D scorecard, Overall + ? */
+.g3d .top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));height:88px;box-sizing:border-box;border-radius:18px;padding:0 16px 0 12px;display:flex;align-items:center;gap:4px;transition:transform .22s var(--ease),opacity .22s}
+.g3d .leave{width:44px;height:44px;flex:none;border:0;background:transparent;color:var(--color-ink-2);font-size:22px;line-height:1;border-radius:12px;cursor:pointer;display:grid;place-items:center;font-family:inherit}
+.g3d .overall{flex:none;width:120px;display:flex;align-items:flex-start;justify-content:flex-end;gap:12px}
+.g3d .overall .ov{display:flex;flex-direction:column;align-items:center}
+.g3d .overall .ov b{font-size:28px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;margin-top:2px}
+.g3d .rulesbtn{background:transparent;border:0;padding:0;margin:-11px -11px 0 0;width:44px;height:44px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit}
+.g3d .rulesbtn span{border:1px solid rgb(255 255 255 / .16);color:var(--color-muted);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;box-sizing:border-box}
+
+/* hole info chip: the 2D hole info block */
+.g3d .info{position:fixed;left:calc(8px + env(safe-area-inset-left));top:calc(104px + env(safe-area-inset-top));max-width:56%;box-sizing:border-box;border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;gap:4px}
+.g3d .info .shot{font-size:22px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--color-ink);line-height:1}
+.g3d .info .max{font-size:12px;font-weight:700;color:var(--color-warning)}
+
+/* map slot (021 point 4): 96 x 300, 6 px padding, art 84 x 288; lighter surface, no body text */
+.g3d .mapslot{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(104px + env(safe-area-inset-top));width:96px;height:300px;box-sizing:border-box;padding:6px;border-radius:14px;background:rgb(10 15 30 / .45);cursor:pointer;color:inherit;font:inherit}
+.g3d .mapslot canvas{display:block;width:84px;height:288px}
+
+/* question / result panel */
+.g3d .panel{position:fixed;left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;border-radius:20px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:10px;transition:bottom .3s var(--ease),transform .22s var(--ease);animation:g3d-up .22s var(--ease) both}
+@keyframes g3d-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.g3d .panel .fg-res{background:transparent}
+.g3d .qblock{padding:4px 0 8px;border-bottom:1px solid var(--color-rule);font-size:17px;line-height:1.3}
+.g3d .hud-target{display:none;gap:8px;font-size:13px;font-weight:700;color:var(--color-ink-2);margin-bottom:4px;font-variant-numeric:tabular-nums}
+.g3d .hud-target .m{color:var(--color-warning)}
+.g3d .picks{display:flex;flex-direction:column;gap:6px}
+.g3d .picks .pickl{padding-bottom:6px;border-bottom:1px solid var(--color-rule)}
+.g3d .picks .sep{height:1px;background:var(--color-rule);margin:0}
+.g3d .take{width:100%;border:none;border-radius:100px;padding:12px 0;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;background:var(--color-accent-2);color:var(--color-accent-ink)}
+.g3d .take:disabled{background:rgb(255 255 255 / .08);color:var(--color-muted);cursor:default}
+.g3d .fg-pick-list.g3d-inline{position:static;margin-top:6px;max-height:132px;box-shadow:none;transform-origin:top;animation:g3d-drop .18s var(--ease) both}
+@keyframes g3d-drop{from{transform:scaleY(.6);opacity:0}to{transform:none;opacity:1}}
+.g3d .chips{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.g3d .chip{position:relative;height:32px;border-radius:999px;background:rgb(255 255 255 / .05);border:1px solid rgb(255 255 255 / .08);display:flex;align-items:center;font-size:13px;font-weight:700;padding-left:9px;min-width:0;box-sizing:border-box}
+.g3d .chip svg{flex:none}
 .g3d .chip .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;margin-left:5px}
-.g3d .chip button{width:32px;height:32px;border:0;background:none;color:var(--color-ink-2);font-size:16px;flex:none;cursor:pointer}
-.g3d.typing .top{transform:translateY(-140%);opacity:0;pointer-events:none}
-.g3d.typing .info,.g3d.typing .mapwrap,.g3d.typing .pickl,.g3d.typing .take{display:none}
-.g3d.typing .target{display:flex}
-.g3d.typing .chips.has{display:grid}
-.g3d.typing .prow:not(.active){display:none}
-.g3d.typing .prow.active{min-height:calc(46px + 6px + 132px)}
-.g3d .res{text-align:center}
-.g3d .res .head{font-size:30px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;justify-content:center;gap:8px}
-.g3d .res[data-tone=success] .head{color:var(--color-success)}
-.g3d .res[data-tone=warning] .head{color:var(--color-warning)}
-.g3d .res[data-tone=error] .head{color:var(--color-error)}
-.g3d .res .sub{color:var(--color-ink-2);font-size:14px;margin-top:2px}
-.g3d .br{display:flex;justify-content:space-between;font-size:15px;padding:4px;text-align:left}
-.g3d .br b{font-variant-numeric:tabular-nums}
-.g3d .br b.zero{color:var(--color-muted)}
-.g3d .tot{border-top:1px solid rgba(255,255,255,.12);margin-top:6px;padding-top:8px;font-weight:800}
-.g3d .next{margin-top:10px;width:100%;height:48px;border-radius:999px;background:var(--color-accent-2);color:#0a0f1e;border:0;display:grid;place-items:center;font-weight:800;font-size:17px;cursor:pointer;font-family:inherit}
-.g3d .opts{display:grid;gap:8px;margin-top:10px}
-.g3d .opt{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:var(--color-ink);font:700 15px inherit;font-family:inherit;cursor:pointer}
-.g3d .q{font-size:16px;font-weight:700;margin-top:8px;line-height:1.3}
-.g3d .pop{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);border-radius:20px;border:2px solid var(--hr,var(--color-success));padding:16px 34px;text-align:center;--a:.86;z-index:5}
-.g3d .pop b{display:block;color:var(--hr,var(--color-success));font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
-.g3d .fly{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);border-radius:999px;padding:8px 18px;display:flex;align-items:baseline;gap:8px;z-index:4}
-.g3d .fly b{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
-.g3d .load{position:fixed;inset:0;display:grid;place-items:center;color:#fff;font-weight:600;background:#0a0f1e;transition:opacity .6s;z-index:30}
-.g3d .dbg{position:fixed;left:8px;bottom:2px;color:#fff;background:#0008;padding:2px 6px;border-radius:6px;font:10px monospace;white-space:pre;z-index:9;pointer-events:none}
-@media (min-width:960px){
-  .g3d .top{left:24px;right:auto;width:420px}
-  .g3d .mapwrap{right:24px;top:24px;width:200px}
-  .g3d .panel{left:24px;right:auto;bottom:24px;width:400px}
-  .g3d .info{left:24px;top:110px}
+.g3d .chip button{width:32px;height:32px;border:0;background:none;color:var(--color-muted);font-size:16px;flex:none;cursor:pointer;font-family:inherit}
+
+/* in-flight readout: the 2D one, on glass */
+.g3d .fly{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);border-radius:14px;padding:8px 16px;min-width:100px;box-sizing:border-box}
+.g3d .fly .l{font-size:10px;font-weight:800;color:rgba(255,255,255,0.35);text-transform:uppercase;letter-spacing:.1em;margin-bottom:2px}
+.g3d .fly b{display:block;font-size:40px;font-weight:900;color:white;line-height:1;font-variant-numeric:tabular-nums}
+.g3d .fly .p{font-size:11px;font-weight:700;color:rgba(255,255,255,0.4);margin-top:3px}
+.g3d .fly .p span{color:rgba(255,255,255,0.25)}
+
+/* hole result pop (ui 010). Phone: in the panel slot, clear of the map (Ben, 015 Updates 2026-12-03). */
+.g3d .popwrap{position:fixed;left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
+.g3d .popwrap .fg-hole-pop{pointer-events:auto;width:100%;box-sizing:border-box;animation:g3d-up .22s var(--ease) both}
+
+/* map sheet (phone): Dialog standard, 80% height */
+.g3d .scrim{position:fixed;inset:0;background:rgb(0 0 0 / .6);z-index:20;display:flex;align-items:flex-end;justify-content:center;animation:g3d-fade .22s var(--ease) both}
+@keyframes g3d-fade{from{opacity:0}to{opacity:1}}
+.g3d .sheet{width:100%;height:80%;box-sizing:border-box;background:var(--color-paper-2);border-top:1px solid var(--color-rule);border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;animation:g3d-up .22s var(--ease) both}
+.g3d .sheet .art{flex:1;min-height:0;display:flex;justify-content:center}
+.g3d .sheet canvas{width:100%;height:100%;display:block}
+.g3d .btn2{width:100%;min-height:48px;border-radius:999px;background:transparent;border:1px solid rgb(255 255 255 / .16);color:var(--color-ink);font-size:15px;font-weight:800;font-family:inherit;cursor:pointer}
+.g3d .dlg{width:320px;max-width:calc(100% - 32px);margin:auto;box-sizing:border-box;background:var(--color-paper-2);border:1px solid var(--color-rule);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.g3d .dlg h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.03em}
+.g3d .dlg p{margin:0 0 6px;font-size:15px;color:var(--color-ink-2);line-height:1.4}
+.g3d .scrim.center{align-items:center}
+
+/* loading (021 point 7) */
+.g3d .load{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:radial-gradient(700px 360px at 50% -80px, oklch(55% .14 150 / .16), transparent 70%),var(--color-paper);text-align:center;padding:24px;box-sizing:border-box}
+.g3d .load h1{margin:0 0 8px;font-size:28px;font-weight:800;letter-spacing:-.03em}
+.g3d .load .bar{width:220px;height:6px;border-radius:999px;background:rgb(255 255 255 / .08);overflow:hidden}
+.g3d .load .bar i{display:block;height:100%;background:var(--color-accent-2);border-radius:999px;transition:width .3s var(--ease)}
+.g3d .load .st{font-size:12px;color:var(--color-muted)}
+.g3d .load a{color:var(--color-ink);font-size:14px;font-weight:700;margin-top:8px}
+.g3d .dbg{position:fixed;left:8px;bottom:2px;color:#fff;background:#0008;padding:2px 6px;border-radius:6px;font:10px monospace;white-space:pre;z-index:40;pointer-events:none}
+
+/* phone, keyboard open (021 point 3): question pinned, chips, field, suggestions under it */
+@media (max-width:959px){
+  .g3d.typing .top{transform:translateY(-140%);opacity:0;pointer-events:none}
+  .g3d.typing .info,.g3d.typing .mapslot,.g3d.typing .picks .pickl,.g3d.typing .take,.g3d.typing .picks .sep{display:none}
+  .g3d.typing .hud-target{display:flex}
+  .g3d.typing .chips.has{display:grid}
+  .g3d.typing .g3d-prow:not(.active){display:none}
+  .g3d.typing .g3d-prow.active{min-height:calc(42px + 6px + 132px)}
+  .g3d.typing.tight .g3d-prow.active{min-height:calc(42px + 6px + 88px)}
+  .g3d.typing.tight .fg-pick-list.g3d-inline{max-height:88px}
 }
-@media (prefers-reduced-motion:reduce){.g3d *{transition:none!important;animation:none!important}}
+@media (min-width:960px){
+  .g3d .top{top:24px;left:24px;right:auto;width:452px;padding:0 16px 0 28px}
+  .g3d .leave{margin-left:-16px}
+  .g3d .info{top:124px;left:24px}
+  .g3d .mapslot{top:24px;right:24px;width:190px;height:600px;cursor:default}
+  .g3d .mapslot canvas{width:178px;height:588px}
+  .g3d .panel{left:24px;right:auto;bottom:24px;width:400px;padding:16px 16px 14px}
+  .g3d .fg-pick-list.g3d-inline{max-height:176px}
+  .g3d .g3d-prow.active{min-height:calc(42px + 6px + 176px)}
+  .g3d .popwrap{left:50%;right:auto;bottom:auto;top:38%;transform:translate(-50%,-50%)}
+  .g3d .popwrap .fg-hole-pop{width:auto}
+}
+@media (prefers-reduced-motion:reduce){.g3d *{transition:opacity .15s!important;animation-name:g3d-fade!important;animation-duration:.15s!important}}
 `

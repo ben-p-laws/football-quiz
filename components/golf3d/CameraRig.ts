@@ -75,6 +75,8 @@ export function createCameraRig({ camera, heightAt, ballR }: { camera: THREE.Per
       }
     },
     startShot(heading: THREE.Vector3) { shotHeading = heading.clone(); targetYaw = yawOf(heading.x, heading.z); mixTarget = 1 },
+    /** true once every spring has come to rest (the address ease after a shot is ~2 s) */
+    settled() { return Math.abs(st.yaw.v) < 0.002 && Math.abs(st.mix.v) < 0.002 && Math.abs(st.ah.v) < 0.05 && Math.abs(wrap(targetYaw - st.yaw.x)) < 0.002 },
     get heading() { return shotHeading ? shotHeading : dirOf(st.yaw.x) },
     update,
     /** Per-frame behind-the-ball check; call after the final camera matrices (view offset included). */
