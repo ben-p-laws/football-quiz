@@ -89,9 +89,12 @@ export function buildCourse(hole: GolfHole, seed: number) {
   function ballSpot(remaining: number, pastPin: boolean) { return PIN.clone().addScaledVector(toTee, remaining * YD * (pastPin ? -1 : 1)) }
   /** Map footprint: <0 inside the course art (fairway + rough band + green surround + tee box + pond). */
   function courseDist(x: number, z: number) {
-    const along = -z, dx = Math.abs(x - centreX(z)), wob = (fbm(x * 0.05, z * 0.05) - 0.5) * 14
+    const along = -z, dx = Math.abs(x - centreX(z)), wob = (fbm(x * 0.05, z * 0.05) - 0.5) * 14 + (fbm(x * 0.012 + 3, z * 0.012) - 0.5) * 26
     const band = fwHalf(z) + 46 + wob
-    let d = along < -14 ? 99 : along > D + 6 ? 99 : dx - band
+    // rounded ends (015 map gap 4): a capsule-like footprint, no straight cut at the tee or behind the green
+    const side = dx - band, end = Math.max(-14 - along, along - (D + 6))
+    const r = 30, sr = side + r, er = end + r
+    let d = Math.hypot(Math.max(sr, 0), Math.max(er, 0)) + Math.min(Math.max(sr, er), 0) - r
     d = Math.min(d, Math.hypot(x - G.x, z - G.z) - (G.r + 40 + wob))
     d = Math.min(d, Math.max(dx - 14 - wob * 0.4, Math.abs(along + 2) - 14))
     d = Math.min(d, blob(x, z, pond, 0.12) * Math.min(pond.rx, pond.rz) - 14)

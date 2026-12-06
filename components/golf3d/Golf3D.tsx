@@ -1,30 +1,28 @@
 'use client'
-// 3D Football Golf, M1 (agents/game-designer/proposals/014-3d-golf-m1-playable-hole.md):
-// one seeded random hole, the photoreal scene, the 2D game's question flow and scoring, a score.
-// Scoring is the 2D rules copied into lib/golf; the 3D scene only shows the result.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Link from 'next/link'
+// 3D Football Golf. M1 (game-designer 014): one seeded random hole, the photoreal scene, the 2D game's
+// question flow and scoring. M2 (game-designer 015, ui-reviewer 021): the 2D game's own HUD pieces
+// (HudParts.tsx) on one glass surface over the canvas, the keyboard-open layout where the question is
+// never covered, the baked course-art map in its slot (phone sheet, desktop always on), loading,
+// lost-context and leave dialogs. Scoring is the 2D rules copied into lib/golf; the scene only shows it.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
 import World, { type WorldApi, type HudLive } from './World'
 import { buildCourse } from './course'
 import { chooseTier, lowerTier, type TierName } from './QualityTier'
 import { HUD_CSS } from './hudCss'
+import { Scorecard, ShotResultPanel, BunkerPanel, LieResultPanel, CategoryLine, PlayerInputRow, PICK_CSS, RESULT_CSS } from './HudParts'
+import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { generateHole } from '@/lib/golf/holeGen'
-import { scoreShot, calcNewBallState, strokesAfter, finishStrokes, clubMax, scoreName, type ShotResult } from '@/lib/golf/shot'
+import { scoreShot, calcNewBallState, strokesAfter, finishStrokes, clubMax, getClub, scoreName, type ShotResult } from '@/lib/golf/shot'
 import {
   nextCategory, pickBadLieCategory, playerValue, searchNames, normSearch, bunkerQuestion, parseMeta, newMemory,
   EMPTY_META, BAD_LIE_SEASONS, type Category, type GolfMeta, type PlayerData, type SeasonData, type BunkerQ,
 } from '@/lib/golf/questions'
 
 type Stage = 'aim' | 'flying' | 'result' | 'bunker' | 'lie' | 'done'
-
-function splitMatch(name: string, value: string): [string, string, string] {
-  const at = normSearch(name).indexOf(normSearch(value.trim()))
-  if (at < 0 || !value.trim()) return [name, '', '']
-  const n = value.trim().length
-  return [name.slice(0, at), name.slice(at, at + n), name.slice(at + n)]
-}
+// ?kb=sim: an iOS keyboard stand-in for recordings, keys + QuickType + Safari form bar as 021 measured it (380 at 390x844, 304 at 375x667)
+const simKbHeight = () => (typeof window !== 'undefined' && window.innerHeight >= 800 ? 380 : 304)
 
 export default function Golf3D() {
   const params = useMemo(() => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search), [])
@@ -33,6 +31,7 @@ export default function Golf3D() {
   const course = useMemo(() => buildCourse(hole, seed), [hole, seed])
   const debug = params.get('debug')          // any value: test hook; 1: also the fps/camera overlay
   const overlay = debug === '1'
+  const simKb = params.get('kb') === 'sim'
 
   // data, as the 2D game loads it
   const [names, setNames] = useState<string[]>([])
@@ -56,17 +55,25 @@ export default function Golf3D() {
   }, [])
 
   // 3D
+  const [noGL] = useState(() => { try { const c = document.createElement('canvas'); return !(c.getContext('webgl2') || c.getContext('webgl')) } catch { return true } })
   const [tier, setTier] = useState<TierName | null>(null)
+  const [stepped, setStepped] = useState(false)
   const [worldReady, setWorldReady] = useState(false)
-  const [status, setStatus] = useState('Loading course…')
+  const [status, setStatus] = useState({ text: 'Loading course…', pct: 0 })
+  const [slowAt, setSlowAt] = useState(-2)
+  const [ctxLost, setCtxLost] = useState(false)
+  const [canvasKey, setCanvasKey] = useState(0)
   const api = useRef<WorldApi | null>(null)
   const hud = useRef<HudLive>({ flying: false, maxYds: 300, remaining: hole.distance, pastPin: false, typing: false, flyYds: 0 })
   const panelRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<HTMLCanvasElement | null>(null)
-  useEffect(() => { chooseTier(params.get('q')).then(setTier) }, [params])
+  const sheetMapRef = useRef<HTMLCanvasElement | null>(null)
+  const mapRefs = useMemo(() => [mapRef, sheetMapRef], [])
+  useEffect(() => { if (!noGL) chooseTier(params.get('q')).then(setTier) }, [params, noGL])
   const onDecline = useCallback(() => {
-    setTier(t => { const n = t ? lowerTier(t) : null; if (!n || params.get('q')) return t; api.current?.setTier(n); return n })
+    setTier(t => { const n = t ? lowerTier(t) : null; if (!n || params.get('q')) return t; api.current?.setTier(n); setStepped(true); return n })
   }, [params])
+  const onStatus = useCallback((text: string, pct: number) => setStatus({ text, pct }), [])
 
   // game state, in the 2D game's terms
   const [remaining, setRemaining] = useState(hole.distance)
@@ -76,52 +83,89 @@ export default function Golf3D() {
   const [inputs, setInputs] = useState(['', '', ''])
   const [picks, setPicks] = useState<(string | null)[]>([null, null, null])
   const [active, setActive] = useState(-1)
-  const [hi, setHi] = useState(0)
   const [stage, setStage] = useState<Stage>('aim')
   const [result, setResult] = useState<ShotResult | null>(null)
   const [bunkerQ, setBunkerQ] = useState<BunkerQ | null>(null)
   const [lie, setLie] = useState<'good' | 'bad' | null>(null)
   const [final, setFinal] = useState<number | null>(null)
-  const [mapBig, setMapBig] = useState(false)
-  const [kb, setKb] = useState(0)
+  const [shotFrom, setShotFrom] = useState(hole.distance)
   const [flyYds, setFlyYds] = useState(0)
+  // HUD state
+  const [kb, setKb] = useState(0)
+  const [wide, setWide] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const [rules, setRules] = useState(false)
+  const [leave, setLeave] = useState(false)
+  const [frozen, setFrozen] = useState(false)
+  const [tight, setTight] = useState(false)
+  // where the ball is if the scene has to reload (lost WebGL context): set when the canvas mounts
+  const [start, setStart] = useState({ remaining: hole.distance, pastPin: false, onTee: true })
 
   const ready = worldReady && !!meta && !!players && names.length > 0
   useEffect(() => { if (meta && !question) setQuestion(nextCategory(hole.distance, mem.current, meta)) }, [meta, question, hole.distance])
 
   const max = clubMax(remaining)
-  const typing = active >= 0
+  const driver = getClub(remaining) === 'driver'
+  const typing = active >= 0 && stage === 'aim'
   useEffect(() => { Object.assign(hud.current, { maxYds: max, remaining, pastPin, typing }) }, [max, remaining, pastPin, typing])
 
-  // keyboard: panel bottom = keyboard top + 8 (visualViewport)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 960px)'); const on = () => setWide(mq.matches); on()
+    mq.addEventListener('change', on); return () => mq.removeEventListener('change', on)
+  }, [])
+  // keyboard: panel bottom = visual viewport bottom - 8 (021 point 3); ?kb=sim draws a stand-in instead
   useEffect(() => {
     const vv = window.visualViewport; if (!vv) return
     const on = () => setKb(Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)))
     vv.addEventListener('resize', on); vv.addEventListener('scroll', on)
     return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on) }
   }, [])
+  const kbH = typing && !wide ? (simKb ? simKbHeight() : kb) : 0
+  // too tall for the space above the keyboard (3-line category on a small phone): the list drops to 2 rows, the question never gives
+  useLayoutEffect(() => {
+    if (!typing || wide) return
+    const el = panelRef.current; if (!el) return
+    const vvTop = window.visualViewport?.offsetTop ?? 0
+    const h = el.getBoundingClientRect().height
+    const top = window.innerHeight - kbH - 8 - h
+    // measured layout decides the class, so this is the layout-effect case React documents
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!tight && top < vvTop + 8) setTight(true)
+  }, [typing, wide, kbH, active, picks, question, tight])
+  // while typing, once the camera has settled, stop rendering every frame (021 point 3, 015 Updates)
+  useEffect(() => {
+    if (!typing) return
+    let raf = 0; const tick = () => { const s = !!hud.current.settled; setFrozen(s); if (!s) raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf)
+  }, [typing])
   // flight yards counter
   useEffect(() => {
     if (stage !== 'flying') return
     let raf = 0; const tick = () => { setFlyYds(hud.current.flyYds); raf = requestAnimationFrame(tick) }
     raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf)
   }, [stage])
+  // loading: after 15 s with no progress, offer the 2D game
+  useEffect(() => { if (ready) return; const t = setTimeout(() => setSlowAt(status.pct), 15000); return () => clearTimeout(t) }, [status.pct, ready])
+  const slow = slowAt === status.pct && !ready
+
   function onInput(i: number, v: string) {
     setInputs(p => { const n = [...p]; n[i] = v; return n })
     setPicks(p => { const n = [...p]; n[i] = null; return n })
-    setHi(0)
   }
+  function focusPick(i: number) { requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-testid="g3d-pick-${i}"]`)?.focus({ preventScroll: true })) }
   function choose(i: number, name: string) {
     const np = [...picks]; np[i] = name
-    setPicks(np); setInputs(p => { const n = [...p]; n[i] = name; return n }); setHi(0)
+    setPicks(np); setInputs(p => { const n = [...p]; n[i] = name; return n })
     const next = [i + 1, i + 2].map(k => k % 3).find(k => !np[k])
-    if (next === undefined) { setActive(-1); (document.activeElement as HTMLElement | null)?.blur?.() }
-    else { setActive(next); requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-testid="g3d-pick-${next}"]`)?.focus({ preventScroll: true })) }
+    if (next === undefined) closeKeyboard()
+    else { setActive(next); focusPick(next) }
   }
   function clearPick(i: number) {
     setPicks(p => { const n = [...p]; n[i] = null; return n }); setInputs(p => { const n = [...p]; n[i] = ''; return n })
   }
-  function closeKeyboard() { setActive(-1); (document.activeElement as HTMLElement | null)?.blur?.() }
+  function closeKeyboard() { setActive(-1); setTight(false); (document.activeElement as HTMLElement | null)?.blur?.() }
+  // iOS "Done" blurs the field: leave the typing layout unless focus moved to another pick field
+  function onPickBlur() { setTimeout(() => { if (!(document.activeElement as HTMLElement | null)?.dataset?.testid?.startsWith('g3d-pick-')) setActive(-1) }, 0) }
 
   async function takeShot() {
     if (!question || !players || stage !== 'aim') return
@@ -130,7 +174,7 @@ export default function Golf3D() {
     closeKeyboard()
     const breakdown = named.map(name => ({ name, value: playerValue(name, question, players, season.current.data) }))
     const r = scoreShot({ breakdown, remaining, pastPin, hole })
-    setResult(r)
+    setResult(r); setShotFrom(remaining)
     if (r.oobKind === 'club-max') { setStage('result'); return } // 2D: over the club max is a penalty, the ball stays
     setStage('flying'); setFlyYds(0)
     await api.current?.shoot({ yards: r.total, holed: r.isHoled, noRoll: r.oobKind === 'water' })
@@ -153,12 +197,16 @@ export default function Golf3D() {
     advance(result, null)
   }
   function answerBunker(i: number) { if (!bunkerQ) return; setLie(i === bunkerQ.a ? 'good' : 'bad'); setStage('lie') }
+  function reloadCourse() {
+    setStart({ remaining, pastPin, onTee: strokes === 0 && remaining === hole.distance })
+    setCtxLost(false); setWorldReady(false); setStatus({ text: 'Loading course…', pct: 0 }); api.current = null; setCanvasKey(k => k + 1)
+  }
 
   const diff = final != null ? final - hole.par : 0
   const vsPar = final == null ? 'E' : diff === 0 ? 'E' : diff > 0 ? `+${diff}` : String(diff)
-  const left = remaining
   const named = picks.filter(Boolean).length
-  const suggestions = active >= 0 ? searchNames(names, norm, inputs[active]) : []
+  const suggestions = active >= 0 && !picks[active] ? searchNames(names, norm, inputs[active]) : []
+  const inBunker = !pastPin && hole.bunkers.some(b => hole.distance - remaining >= b.start && hole.distance - remaining <= b.end)
 
   // test hook (any ?debug=): the current question's yards for a name, so scripts can pick real players
   useEffect(() => {
@@ -174,142 +222,185 @@ export default function Golf3D() {
     const id = setInterval(() => {
       const d = window.__g3d; if (!d) return
       const c = d.check, fails = c ? Object.values(c.fail).reduce((a, b) => a + b, 0) : 0
-      setDbgText(`${d.fps.at(-1) ?? '--'} fps · ${d.info?.tier ?? tier} · ${d.info?.calls ?? 0} calls · ${((d.info?.tris ?? 0) / 1e6).toFixed(2)}M tris · cam ${c ? (fails ? `FAIL ${fails}` : 'ok') : '--'}`)
+      setDbgText(`${d.fps.at(-1) ?? '--'} fps · ${d.info?.tier ?? tier} · ${d.info?.calls ?? 0} calls · ${((d.info?.tris ?? 0) / 1e6).toFixed(2)}M tris · cam ${c ? (fails ? `FAIL ${fails}` : 'ok') : '--'} · map ${d.mapMs ?? '--'} ms`)
     }, 500)
     return () => clearInterval(id)
   }, [overlay, tier])
 
-  const shotLine = `Shot ${strokes + 1} · ${left} yds`
-  const resTone = result ? (result.isOOB && result.oobKind !== 'water' ? 'error' : (result.oobKind === 'water' || result.isInBunker) ? 'warning' : (result.isHoled || result.isGimme) ? 'success' : 'normal') : 'normal'
-  const overshoot = result ? result.total - remaining : 0
-  const resHead = !result ? '' : result.oobKind === 'water' ? 'Water hazard' : result.isOOB ? 'Out of bounds' : result.isInBunker ? 'In the bunker'
-    : result.isHoled ? 'In the hole' : result.isGimme ? 'Gimme' : overshoot > 0 ? `${result.total} yds, past the flag` : `${result.total} yds`
-  const resSub = !result ? '' : result.isOOB ? result.penaltyReason : result.isInBunker ? 'Ball in the sand. Answer a question to play on.'
-    : result.isHoled ? 'Holed out.' : result.isGimme ? `${Math.abs(overshoot)} yds away, tap-in conceded` : overshoot > 0 ? `${overshoot} yds past the flag, playing back from the other side` : `${remaining - result.total} yds remaining`
-  const resBtn = !result ? '' : result.oobKind === 'water' ? 'Take Drop' : result.isOOB ? 'Retake Shot' : result.isInBunker ? 'Answer the bunker question' : (result.isHoled || result.isGimme) ? 'Finish Hole' : 'Next Shot'
+  const shotLine = `Shot ${strokes + 1} · ${remaining} yds`
   const hr = diff <= -1 ? 'var(--color-success)' : diff === 0 ? 'var(--color-ink)' : diff === 1 ? 'var(--color-warning)' : 'var(--color-error)'
+  const noblur = tier === 'low' || stepped || !!params.get('noblur')
+  const loadPct = !worldReady ? Math.max(0, status.pct) : ready ? 100 : 95
+  const loadText = !worldReady ? status.text : 'Loading players…'
+  const playAgain = () => { window.location.href = window.location.pathname + window.location.search.replace(/([?&])seed=\d+&?/, '$1').replace(/[?&]$/, '') }
 
   return (
-    <div className={`g3d${typing ? ' typing' : ''}${params.get('noblur') ? ' noblur' : ''}`}>
-      <style>{HUD_CSS}</style>
+    <div className={`g3d${typing ? ' typing' : ''}${tight && typing && !wide ? ' tight' : ''}${noblur ? ' noblur' : ''}`}>
+      <style>{HUD_CSS + PICK_CSS + RESULT_CSS}</style>
       {tier && (
-        <Canvas flat shadows="percentage" dpr={Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio, tier === 'high' ? 2 : tier === 'med' ? 1.5 : 1)}
+        <Canvas key={canvasKey} flat shadows="percentage" frameloop={typing && frozen && !ctxLost ? 'demand' : 'always'}
+          dpr={Math.min(typeof window === 'undefined' ? 1 : window.devicePixelRatio, tier === 'high' ? 2 : tier === 'med' ? 1.5 : 1)}
           gl={{ antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' }}
-          camera={{ fov: 50, near: 0.05, far: 4000, position: [0, 2, 5] }} style={{ position: 'fixed', inset: 0 }}>
-          <World course={course} tier={tier} api={api} hud={hud} panelRef={panelRef} mapRef={mapRef} onStatus={setStatus} onReady={() => setWorldReady(true)} />
+          camera={{ fov: 50, near: 0.05, far: 4000, position: [0, 2, 5] }} style={{ position: 'fixed', inset: 0 }}
+          onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); setCtxLost(true) })}>
+          <World course={course} tier={tier} api={api} hud={hud} panelRef={panelRef} mapRefs={mapRefs} start={start} onStatus={onStatus} onReady={() => setWorldReady(true)} />
           {ready && !params.get('q') && <PerformanceMonitor ms={300} iterations={10} bounds={() => [50, 1000]} onDecline={onDecline} />}
         </Canvas>
       )}
 
-      <div className="top glass">
-        <Link className="back" href="/football-golf" aria-label="Back to Football Golf">&larr;</Link>
-        <table className="sc" aria-label="Scorecard"><tbody>
-          <tr><th>HOLE</th><td className="cur">1</td><td>2</td><td>3</td></tr>
-          <tr><th>PAR</th><td className="cur">{hole.par}</td><td>&ndash;</td><td>&ndash;</td></tr>
-          <tr><th>SCORE</th><td className="cur" data-testid="g3d-score">{final == null ? <span className="dot">&bull;</span> : diff < 0 ? <span className="bird">{final}</span> : diff > 0 ? <span className="bog">{final}</span> : final}</td><td><span className="dot">&bull;</span></td><td><span className="dot">&bull;</span></td></tr>
-        </tbody></table>
-        <div className="overall"><div className="lbl">Overall</div><b data-testid="g3d-overall" style={{ color: final != null && diff < 0 ? 'var(--color-success)' : undefined }}>{vsPar}</b></div>
+      <div className="hud">
+        {typing && <div style={{ position: 'fixed', inset: 0 }} onPointerDown={closeKeyboard} aria-hidden="true" />}
+
+        <div className="top glass" role="region" aria-label="Scorecard">
+          <button type="button" className="leave" aria-label="Leave round" onClick={() => setLeave(true)}>&larr;</button>
+          <Scorecard holes={[{ number: 1, par: hole.par }]} scores={[final]} currentIdx={0} showLogo={false} />
+          <div className="overall">
+            <div className="ov">
+              <div className="lbl">Overall</div>
+              <b data-testid="g3d-overall" style={{ color: final == null || diff === 0 ? 'var(--color-ink)' : diff < 0 ? 'var(--color-success)' : 'var(--color-error)' }}>{vsPar}</b>
+            </div>
+            <button type="button" className="rulesbtn" aria-label="How to play" onClick={() => setRules(true)}><span aria-hidden="true">?</span></button>
+          </div>
+        </div>
+
+        {stage !== 'done' && (
+          <div className="info glass" role="region" aria-label="Shot">
+            <div className="lbl">Hole 1 &middot; Par {hole.par}</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+              <span className="shot" data-testid="g3d-shotline">{shotLine}</span>
+              {inBunker && <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-warning)' }}>In bunker</span>}
+            </div>
+            {driver && <div className="max">Max {max} yds</div>}
+          </div>
+        )}
+
+        {wide ? (
+          <div className="mapslot glass" role="img" aria-label="Hole map" data-testid="g3d-map"><canvas ref={mapRef} /></div>
+        ) : (
+          <button type="button" className="mapslot glass" aria-label="Hole map, open" data-testid="g3d-map" onClick={() => setSheet(true)}><canvas ref={mapRef} /></button>
+        )}
+
+        {stage === 'aim' && question && (
+          <div ref={panelRef} className="panel glass" role="region" aria-label="Question" data-testid="g3d-panel" style={kbH ? { bottom: kbH + 8 } : undefined}>
+            <div className="qblock">
+              <div className="hud-target" data-testid="g3d-target"><span>{shotLine}</span>{driver && <span className="m">Max {max} yds</span>}</div>
+              <CategoryLine label={question.label} statLabel={question.statLabel} />
+            </div>
+            <div className="picks">
+              <div className="lbl pickl">Pick up to 3 players</div>
+              <div className={`chips${picks.some((p, i) => p && i !== active) ? ' has' : ''}`} data-testid="g3d-chips">
+                {picks.map((p, i) => p && i !== active ? (
+                  <div className="chip" key={i}>
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--color-success)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    <span className="n">{p}</span>
+                    <button type="button" aria-label={`Remove ${p}`} onPointerDown={e => e.preventDefault()} onClick={() => clearPick(i)}>&times;</button>
+                  </div>
+                ) : null)}
+              </div>
+              {[0, 1, 2].map(i => (
+                <div key={i} style={{ display: 'contents' }}>
+                  {i > 0 && <div className="sep" />}
+                  <PlayerInputRow idx={i} value={inputs[i]} confirmed={!!picks[i]} suggestions={active === i ? suggestions : []} loading={names.length === 0}
+                    active={i === 0 || !!picks[i - 1]} focused={active === i}
+                    onFocus={() => setActive(i)} onBlur={onPickBlur} onChange={v => onInput(i, v)} onConfirm={n => choose(i, n)} onClear={() => clearPick(i)} onDone={closeKeyboard} />
+                </div>
+              ))}
+            </div>
+            <button type="button" className="take" data-testid="g3d-take" disabled={!named || !ready} onClick={takeShot}>Take Shot</button>
+          </div>
+        )}
+
+        {stage === 'flying' && (
+          <div className="fly glass" aria-live="polite">
+            <div className="l">Shot</div>
+            <b data-testid="g3d-fly">{flyYds}</b>
+            <div className="p"><span>pin </span>{shotFrom} yds</div>
+          </div>
+        )}
+
+        {stage === 'result' && result && (
+          <div ref={panelRef} className="panel glass" role="region" aria-label="Shot result">
+            {question && <div className="qblock"><CategoryLine label={question.label} statLabel={question.statLabel} /></div>}
+            <ShotResultPanel result={result} remaining={shotFrom} onContinue={onContinue} />
+          </div>
+        )}
+        {stage === 'bunker' && bunkerQ && (
+          <div ref={panelRef} className="panel glass" role="region" aria-label="Bunker question"><BunkerPanel q={bunkerQ.q} opts={bunkerQ.opts} onAnswer={answerBunker} /></div>
+        )}
+        {stage === 'lie' && lie && result && (
+          <div ref={panelRef} className="panel glass" role="region" aria-label="Lie"><LieResultPanel result={lie} onContinue={() => advance(result, lie)} /></div>
+        )}
+
+        {stage === 'done' && final != null && (
+          <div className="popwrap">
+            <div className="fg-hole-pop" style={{ ['--hr' as string]: hr }} data-testid="g3d-hole-result" role="status">
+              <div className="fg-hole-eyebrow">Hole 1 &middot; Par {hole.par}</div>
+              <div className="fg-hole-label" data-testid="g3d-hole-label">{scoreName(diff)}</div>
+              <div className="fg-hole-diff">{final} {final === 1 ? 'shot' : 'shots'} &middot; {vsPar}</div>
+              <button type="button" className="fg-hole-btn" autoFocus onClick={playAgain}>Play another hole</button>
+            </div>
+          </div>
+        )}
       </div>
 
-      <button type="button" className={`mapwrap glass${mapBig ? ' big' : ''}`} onClick={() => setMapBig(b => !b)} aria-label={mapBig ? 'Shrink map' : 'Enlarge map'} data-testid="g3d-map">
-        <canvas ref={mapRef} /><span className="mapexp" aria-hidden="true">&#x2922;</span>
-      </button>
+      {simKb && kbH > 0 && <div aria-hidden="true" data-testid="g3d-kb-sim" style={{ position: 'fixed', left: 0, right: 0, bottom: 0, height: kbH, background: 'linear-gradient(#2b2d33,#1d1e22)', zIndex: 15, borderTop: '1px solid #3a3c42', display: 'grid', placeItems: 'center', color: '#8a8d94', font: '600 13px system-ui' }}>keyboard</div>}
 
-      {stage !== 'done' && (
-        <div className="info glass" role="region" aria-label="Shot">
-          <div className="lbl">Hole 1 &middot; Par {hole.par}</div>
-          <div className="shot" data-testid="g3d-shotline">{shotLine}</div>
-          <div className="max">Max {max} yds</div>
-        </div>
-      )}
-
-      {stage === 'aim' && question && (
-        <div ref={panelRef} className="panel glass" role="region" aria-label="Question" data-testid="g3d-panel" style={typing && kb > 0 ? { bottom: kb + 8 } : undefined}>
-          <div className="target"><span>{shotLine}</span><span className="m">Max {max} yds</span></div>
-          <div className="cat" data-testid="g3d-cat">{question.label}</div>
-          <div className="rule" />
-          <div className="lbl pickl">Pick up to 3 players</div>
-          <div className={`chips${picks.some((p, i) => p && i !== active) ? ' has' : ''}`}>
-            {picks.map((p, i) => p && i !== active ? (
-              <div className="chip" key={i}><span className="t">&#x2713;</span><span className="n">{p}</span>
-                <button type="button" aria-label={`Remove ${p}`} onPointerDown={e => { e.preventDefault(); clearPick(i) }}>&times;</button></div>
-            ) : null)}
+      {sheet && !wide && ( /* the sheet is phone only; widening the window just hides it */
+        <div className="scrim" onPointerDown={e => { if (e.target === e.currentTarget) setSheet(false) }} onKeyDown={e => { if (e.key === 'Escape') setSheet(false) }}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Hole map" data-testid="g3d-map-sheet">
+            <div className="lbl">Hole 1 &middot; Par {hole.par} &middot; {remaining} yds to the pin</div>
+            <div className="art"><canvas ref={sheetMapRef} /></div>
+            <button type="button" className="btn2" autoFocus data-testid="g3d-map-close" onClick={() => setSheet(false)}>Back to the hole</button>
           </div>
-          {[0, 1, 2].map(i => (
-            <div key={i} className={`prow${picks[i] ? ' done' : ''}${active === i ? ' active' : ''}`}>
-              {picks[i] && <span className="tick">&#x2713;</span>}
-              <input data-testid={`g3d-pick-${i}`} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" aria-label={`Player ${i + 1}`}
-                placeholder={i === 0 ? 'Player 1 (required)' : `Player ${i + 1} (optional)`} value={inputs[i]}
-                onFocus={() => { setActive(i); setHi(0) }}
-                onChange={e => onInput(i, e.target.value)}
-                onKeyDown={e => {
-                  const n = suggestions.length
-                  if (e.key === 'ArrowDown' && n) { setHi(h => (h + 1) % n); e.preventDefault() }
-                  else if (e.key === 'ArrowUp' && n) { setHi(h => (h - 1 + n) % n); e.preventDefault() }
-                  else if (e.key === 'Enter') { if (n && !picks[i]) choose(i, suggestions[Math.min(hi, n - 1)]); else closeKeyboard(); e.preventDefault() }
-                  else if (e.key === 'Escape') closeKeyboard()
-                }} />
-              {(inputs[i] || picks[i]) && <button type="button" className="clr" aria-label={`Clear player ${i + 1}`} onPointerDown={e => { e.preventDefault(); clearPick(i) }}>&times;</button>}
-              {active === i && !picks[i] && inputs[i].trim().length >= 2 && (
-                <div className="list" role="listbox" data-testid="g3d-pick-list">
-                  {suggestions.length ? suggestions.map((n, j) => { const [a, m, b] = splitMatch(n, inputs[i]); return (
-                    <div key={n} role="option" aria-selected={j === hi} className={j === hi ? 'hi' : ''} data-testid="g3d-pick-opt"
-                      onPointerDown={e => { e.preventDefault(); setHi(j) }} onPointerUp={() => choose(i, n)}>
-                      <span style={{ whiteSpace: 'pre' }}>{a}<b>{m}</b>{b}</span></div>) }) : <div className="none">No players match</div>}
-                </div>
-              )}
-            </div>
-          ))}
-          <button type="button" className="take" data-testid="g3d-take" disabled={!named || !ready} onClick={takeShot}>&#x26F3; Take Shot</button>
         </div>
       )}
-      {typing && <div style={{ position: 'fixed', inset: 0, zIndex: 3 }} onPointerDown={closeKeyboard} aria-hidden="true" />}
 
-      {stage === 'flying' && (
-        <div className="fly glass" aria-live="polite"><span className="lbl">Shot {strokes + 1}</span><b data-testid="g3d-fly">{flyYds}</b><span className="lbl">yds</span></div>
-      )}
+      {rules && <GolfRulesDialog onClose={() => setRules(false)} />}
 
-      {stage === 'result' && result && (
-        <div ref={panelRef} className="panel glass res" role="status" data-tone={resTone} data-testid="g3d-result">
-          <div className="head">{resHead}</div>
-          <div className="sub">{resSub}</div>
-          <div style={{ marginTop: 8 }}>
-            {result.breakdown.map(b => <div className="br" key={b.name}><span>{b.name}</span><b className={b.value === 0 ? 'zero' : undefined}>{b.value}</b></div>)}
-            <div className="br tot"><span>Total</span><b>{result.total} yds</b></div>
+      {leave && (
+        <div className="scrim center" onPointerDown={e => { if (e.target === e.currentTarget) setLeave(false) }} onKeyDown={e => { if (e.key === 'Escape') setLeave(false) }}>
+          <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="g3d-leave-t">
+            <div className="lbl">Football Golf 3D</div>
+            <h2 id="g3d-leave-t">Leave this round?</h2>
+            <p>Your score on this hole won&rsquo;t be saved.</p>
+            <button type="button" className="fg-res-btn" onClick={() => { window.location.href = '/football-golf' }}>Leave round</button>
+            <button type="button" className="btn2" autoFocus onClick={() => setLeave(false)}>Keep playing</button>
           </div>
-          <button type="button" className="next" data-testid="g3d-next" autoFocus onClick={onContinue}>{resBtn}</button>
         </div>
       )}
 
-      {stage === 'bunker' && bunkerQ && (
-        <div ref={panelRef} className="panel glass res" data-tone="warning" data-testid="g3d-bunker">
-          <div className="lbl">Sand trap &middot; Answer to play on</div>
-          <div className="q">{bunkerQ.q}</div>
-          <div className="sub">Wrong answer means a bad lie next shot</div>
-          <div className="opts">{bunkerQ.opts.map((o, i) => <button type="button" key={i} className="opt" data-testid="g3d-bunker-opt" onClick={() => answerBunker(i)}>{o}</button>)}</div>
+      {ctxLost && (
+        <div className="scrim center">
+          <div className="dlg" role="alertdialog" aria-modal="true" aria-labelledby="g3d-ctx-t">
+            <div className="lbl">Display paused</div>
+            <h2 id="g3d-ctx-t">The 3D view stopped</h2>
+            <p>Your round is saved. Reload the course to carry on from shot {strokes + 1}.</p>
+            <button type="button" className="fg-res-btn" autoFocus onClick={reloadCourse}>Reload course</button>
+          </div>
         </div>
       )}
 
-      {stage === 'lie' && lie && result && (
-        <div ref={panelRef} className="panel glass res" data-tone={lie === 'good' ? 'success' : 'warning'} data-testid="g3d-lie">
-          <div className="head">{lie === 'good' ? 'Good lie' : 'Bad lie'}</div>
-          <div className="sub">{lie === 'good' ? 'Correct answer. Your next shot plays normally from the sand.' : 'Wrong answer. Bad lie: next category is harder.'}</div>
-          <button type="button" className="next" autoFocus onClick={() => advance(result, lie)}>Play from the bunker</button>
-        </div>
-      )}
-
-      {stage === 'done' && final != null && (
-        <div className="pop glass" style={{ ['--hr' as string]: hr }} data-testid="g3d-hole-result" role="status">
-          <div className="lbl">Hole 1 &middot; Par {hole.par}</div>
-          <b>{scoreName(diff)}</b>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>{final} {final === 1 ? 'shot' : 'shots'} &middot; {vsPar}</div>
-          <button type="button" className="next" style={{ marginTop: 14, whiteSpace: 'nowrap', padding: '0 22px' }} onClick={() => { window.location.href = window.location.pathname + window.location.search.replace(/([?&])seed=\d+&?/, '$1').replace(/[?&]$/, '') }}>Play another hole</button>
-        </div>
-      )}
-
-      {!ready && (
+      {(!ready || noGL) && (
         <div className="load" data-testid="g3d-loading" role="status">
-          {dataError ? <div style={{ textAlign: 'center' }}>Couldn&rsquo;t load player stats.<br /><button type="button" className="next" style={{ width: 200, marginTop: 12 }} onClick={() => window.location.reload()}>Retry</button></div> : status}
+          <div className="lbl">Football Golf 3D</div>
+          <h1>Hole 1 &middot; Par {hole.par}</h1>
+          {noGL ? (
+            <>
+              <div className="st" style={{ fontSize: 15, color: 'var(--color-ink-2)' }}>3D isn&rsquo;t supported on this device</div>
+              <a href="/football-golf" className="fg-res-btn" style={{ width: 220, textDecoration: 'none', display: 'block' }}>Play Football Golf</a>
+            </>
+          ) : dataError ? (
+            <>
+              <div className="st">Couldn&rsquo;t load player stats.</div>
+              <button type="button" className="fg-res-btn" style={{ width: 220 }} onClick={() => window.location.reload()}>Retry</button>
+            </>
+          ) : (
+            <>
+              <div className="bar"><i style={{ width: `${loadPct}%` }} /></div>
+              <div className="st">{status.pct < 0 ? status.text : `${loadText} ${loadPct}%`}</div>
+              {slow && <><div className="st">Taking longer than usual</div><a href="/football-golf">Play the 2D version</a></>}
+            </>
+          )}
         </div>
       )}
       {overlay && <div className="dbg">{dbgText}</div>}

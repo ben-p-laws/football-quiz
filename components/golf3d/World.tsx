@@ -28,16 +28,18 @@ export type WorldApi = {
   place: (remaining: number, pastPin: boolean, onTee?: boolean) => void
   setTier: (t: TierName) => void
 }
-export type HudLive = { flying: boolean; maxYds: number; remaining: number; pastPin: boolean; typing: boolean; flyYds: number }
+export type HudLive = { flying: boolean; maxYds: number; remaining: number; pastPin: boolean; typing: boolean; flyYds: number; settled?: boolean }
 
-type Dbg = { fps: number[]; info?: { calls: number; tris: number; blades: number; trees: number; tier: string }; camOk: boolean; check?: CameraRig['checkLog']; phase: string; ball?: { by: number; top: number; shift: number }; mapMs?: number }
+type Dbg = { fps: number[]; info?: { calls: number; tris: number; blades: number; trees: number; tier: string }; camOk: boolean; check?: CameraRig['checkLog']; phase: string; ball?: { by: number; top: number; shift: number; flagMid: number }; mapMs?: number }
 declare global { interface Window { __g3d?: Dbg & { ready?: boolean } } }
 
-export default function World({ course, tier, api, hud, panelRef, mapRef, onStatus, onReady }: {
+export default function World({ course, tier, api, hud, panelRef, mapRefs, start, onStatus, onReady }: {
   course: Course; tier: TierName
   api: MutableRefObject<WorldApi | null>; hud: MutableRefObject<HudLive>
-  panelRef: RefObject<HTMLElement | null>; mapRef: RefObject<HTMLCanvasElement | null>
-  onStatus: (s: string) => void; onReady: () => void
+  panelRef: RefObject<HTMLElement | null>; mapRefs: RefObject<HTMLCanvasElement | null>[]
+  /** where the ball is when the scene (re)loads: the tee, or the current spot after a lost WebGL context */
+  start: { remaining: number; pastPin: boolean; onTee: boolean }
+  onStatus: (s: string, pct: number) => void; onReady: () => void
 }) {
   const { gl, scene, camera, size, setDpr } = useThree()
   const w = useRef<{
@@ -53,24 +55,24 @@ export default function World({ course, tier, api, hud, panelRef, mapRef, onStat
     let dead = false
     const cam = camera as THREE.PerspectiveCamera
     const T = TIERS[tier]
-    const step = (s: string) => { onStatus(s); return new Promise(r => setTimeout(r, 0)) }
+    const step = (s: string, pct: number) => { onStatus(s, pct); return new Promise(r => setTimeout(r, 0)) }
     ;(async () => {
       gl.shadowMap.type = THREE.PCFShadowMap
       cam.fov = 50; cam.near = 0.05; cam.far = 4000; cam.updateProjectionMatrix()
       const wind = { uTime: { value: 0 } }
-      await step('Loading sky…')
+      await step('Loading sky…', 10)
       const { sun, sunDir } = await buildSky(scene, T)
       if (dead) return
-      await step('Loading turf…')
+      await step('Loading turf…', 30)
       const { terrain, farGround } = await buildTerrain(course, T)
       scene.add(terrain, farGround)
-      await step('Filling the water…')
+      await step('Filling the water…', 48)
       const water = await buildWater(course, T, sunDir)
       scene.add(water.water)
-      await step('Growing grass…')
+      await step('Growing grass…', 58)
       const { blades, placed } = buildGrass(course, T.blades, wind)
       scene.add(blades)
-      await step('Planting trees…')
+      await step('Planting trees…', 66)
       const trees = await buildTrees(course, T.trees, wind)
       trees.meshes.forEach(m => scene.add(m))
       water.skipInReflection([blades, ...trees.meshes.filter(m => m.userData.lite)])
@@ -78,9 +80,9 @@ export default function World({ course, tier, api, hud, panelRef, mapRef, onStat
       const { ball, teePeg } = buildBall()
       scene.add(pin, markers, ball, teePeg)
       if (dead) return
-      await step('Drawing the map…')
+      await step('Drawing the map…', 88)
       const t0 = performance.now()
-      const map = bakeMap(gl, scene, sun, sunDir, [blades], course)
+      const map = bakeMap(gl, scene, sun, sunDir, [blades, water.water], course)
       const mapMs = Math.round(performance.now() - t0)
       const { composer, ao } = buildPostFX(gl, scene, cam, T, size.width, size.height)
       const rig = createCameraRig({ camera: cam, heightAt: course.heightAt, ballR: BALL_R })
@@ -116,11 +118,12 @@ export default function World({ course, tier, api, hud, panelRef, mapRef, onStat
           if (window.__g3d?.info) window.__g3d.info.tier = t
         },
       }
-      api.current.place(course.hole.distance, false, true)
+      api.current.place(start.remaining, start.pastPin, start.onTee)
       rig.address(ball.position, course.PIN, { snap: true })
+      onStatus('Ready', 100)
       gl.info.autoReset = false
       if (!dead) { window.__g3d.ready = true; window.__g3d.info = { calls: 0, tris: 0, blades: placed, trees: trees.count, tier }; onReady() }
-    })().catch(e => { console.error(e); onStatus('Could not load the course. Reload to try again.') })
+    })().catch(e => { console.error(e); onStatus('Could not load the course. Reload to try again.', -1) })
     return () => { dead = true }
     // built once per course; tier changes after load go through api.setTier
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,6 +131,7 @@ export default function World({ course, tier, api, hud, panelRef, mapRef, onStat
 
   useEffect(() => { w.current?.composer.setSize(size.width, size.height, false) }, [size.width, size.height])
 
+  const preview = useRef(new THREE.PerspectiveCamera()), pv = useRef(new THREE.Vector3()), fv = useRef(new THREE.Vector3())
   const v = useRef(new THREE.Vector3()), fwd = useRef(new THREE.Vector3()), focus = useRef(new THREE.Vector3())
   useFrame((state, delta) => {
     const s = w.current; if (!s) return
@@ -148,6 +152,7 @@ export default function World({ course, tier, api, hud, panelRef, mapRef, onStat
     }
     h.flying = !!s.flight
     s.rig.update(dt, s.ball.position)
+    h.settled = !s.flight && s.rig.settled()
     s.waterTick(dt)
     // shadow frustum follows the view, centred ahead of the camera, snapped to texels
     cam.getWorldDirection(fwd.current); fwd.current.y = 0; fwd.current.normalize()
@@ -161,17 +166,45 @@ export default function World({ course, tier, api, hud, panelRef, mapRef, onStat
       const top = panelRef.current ? panelRef.current.getBoundingClientRect().top : H
       cam.clearViewOffset(); v.current.copy(s.ball.position).project(cam)
       const by = (1 - v.current.y) / 2 * H
-      // cap 30% (021 said 24%): off the tee the ball sits 5 cm lower and 24% left it behind the panel at Low and on desktop
-      const want = s.flight ? 0 : THREE.MathUtils.clamp(by - (top - 36), 0, H * 0.30)
+      // target 40 px above the panel (021). Cap 45%: 30% left the ball behind the panel at 375x667 with a
+      // 2-line category, and 13 px above it on approach shots at 390x844 (UX Tester 015, 2026-12-03)
+      const want = s.flight ? 0 : THREE.MathUtils.clamp(by - (top - 40), 0, H * 0.45)
       s.viewShift += (want - s.viewShift) * (1 - Math.exp(-dt * 7.6))
-      dbg.ball = { by: Math.round(by - s.viewShift), top: Math.round(top), shift: Math.round(s.viewShift) }
+      v.current.set(course.PIN.x, course.heightAt(course.PIN.x, course.PIN.y) + 1.1, course.PIN.y).project(cam)
+      dbg.ball = { by: Math.round(by - s.viewShift), top: Math.round(top), shift: Math.round(s.viewShift), flagMid: Math.round((1 - v.current.y) / 2 * H - s.viewShift) }
       if (s.viewShift > 0.5) cam.setViewOffset(W, H, 0, s.viewShift, W, H)
+      // phone map slot ends 8 px above the panel (UX Tester 015 point 1: at 375x667 the panel covered its bottom)
+      const slot = mapRefs[0].current?.parentElement
+      if (slot) {
+        const slotTop = slot.getBoundingClientRect().top
+        const css = W < 960 ? `${Math.max(120, Math.min(300, Math.floor(top - slotTop - 8)))}px` : ''
+        if (slot.style.height !== css) slot.style.height = css
+        // the bigger shift above can push the flag up under the top bar and hole chip on short phones. Step the
+        // camera back and down (rig compact) just enough that, at rest, the ball sits 40 px above the panel and the
+        // middle of the flag 6 px below the chip. Worked out from the rest pose, not fed back, so it can't oscillate.
+        if (W < 960 && !s.flight) {
+          const chip = (slot.parentElement?.querySelector('.info') as HTMLElement | null)?.getBoundingClientRect()
+          const room = (top - 40) - ((chip ? chip.bottom : slotTop - 8) + 6)
+          const pc = preview.current; pc.fov = cam.fov; pc.aspect = cam.aspect; pc.near = cam.near; pc.updateProjectionMatrix()
+          const flag = pv.current.set(course.PIN.x, course.heightAt(course.PIN.x, course.PIN.y) + 1.1, course.PIN.y)
+          let c = 1
+          for (const k of [0, 0.25, 0.5, 0.75]) {
+            s.rig.previewAddress(pc, s.ball.position, k)
+            const yb = v.current.copy(s.ball.position).project(pc).y, yf = fv.current.copy(flag).project(pc).y
+            if ((yf - yb) / 2 * H <= room) { c = k; break }
+          }
+          s.rig.setCompact(c)
+        } else if (W >= 960) s.rig.setCompact(0)
+      }
     }
     dbg.camOk = s.rig.check(s.ball.position, dt); dbg.check = s.rig.checkLog
     s.composer.render(dt)
-    const mc = mapRef.current
-    if (mc) { const mw = Math.round(mc.clientWidth * 2) || 200, mh = Math.round(mw * s.map.aspect); if (mc.width !== mw || mc.height !== mh) { mc.width = mw; mc.height = mh } }
-    if (mc) drawMap(mc, s.map, course, s.ball.position, { flying: !!s.flight, maxYds: h.maxYds, remaining: h.remaining, pastPin: h.pastPin })
+    for (const r of mapRefs) {
+      const mc = r.current; if (!mc || !mc.clientWidth) continue
+      const dpr = Math.min(2, window.devicePixelRatio || 1), mw = Math.round(mc.clientWidth * dpr), mh = Math.round(mc.clientHeight * dpr)
+      if (mc.width !== mw || mc.height !== mh) { mc.width = mw; mc.height = mh }
+      drawMap(mc, s.map, course, s.ball.position, { flying: !!s.flight, maxYds: h.maxYds, remaining: h.remaining, pastPin: h.pastPin }, dpr)
+    }
     s.frames++; s.acc += delta
     if (s.acc >= 1) { const ri = gl.info.render; dbg.fps.push(s.frames); if (dbg.info) { dbg.info.calls = ri.calls; dbg.info.tris = ri.triangles }; s.frames = 0; s.acc = 0 }
     void state
