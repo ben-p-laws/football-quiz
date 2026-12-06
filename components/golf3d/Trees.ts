@@ -23,9 +23,11 @@ export async function buildTrees(c: Course, density: number, wind: { uTime: { va
     const a = (rng() - 0.5) * 2.4, d = c.G.r + 26 + rng() * 40
     spots.push({ x: c.G.x + Math.sin(a) * d, z: c.G.z - Math.cos(a) * d, v: (rng() * VARIANTS.length) | 0, s: 0.9 + rng() * 0.4, r: rng() * 7 })
   }
+  // M3 (016): near trees build before the first frame; the far, lighter trees stream in after it (loadFar)
+  const build = (lites: boolean[]) => {
   const meshes: THREE.InstancedMesh[] = []
   VARIANTS.forEach(([preset, scale], vi) => {
-    for (const lite of [false, true]) {
+    for (const lite of lites) {
       const t = new Tree(); t.loadPreset(preset as never); t.options.seed = 100 + vi * 17
       t.options.leaves.size *= lite ? 3.0 : 2.2; t.options.leaves.alphaTest = 0.35
       if (lite) { t.options.leaves.count = Math.max(3, Math.round(t.options.leaves.count * 0.45)); t.options.branch.levels = Math.max(1, t.options.branch.levels - 1) }
@@ -55,5 +57,9 @@ export async function buildTrees(c: Course, density: number, wind: { uTime: { va
       }
     }
   })
-  return { meshes, count: spots.length }
+  return meshes
+  }
+  const meshes = build([false])
+  const loadFar = () => new Promise<THREE.InstancedMesh[]>(r => setTimeout(() => r(build([true])), 0))
+  return { meshes, loadFar, count: spots.length }
 }

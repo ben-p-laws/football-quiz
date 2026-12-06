@@ -5,6 +5,9 @@ import { blob, type Course } from './course'
 import type { Tier } from './QualityTier'
 import { loadTex } from './Terrain'
 
+/** the pond surface height, also used by the camera floor and the splash */
+export const WATER_Y = -0.55
+
 export async function buildWater(c: Course, tier: Tier, sunDir: THREE.Vector3) {
   const wn = await loadTex('/golf3d/waternormals.jpg', false, tier.aniso)
   const pond = c.pond
@@ -33,7 +36,7 @@ export async function buildWater(c: Course, tier: Tier, sunDir: THREE.Vector3) {
     wn.repeat.set(0.05, 0.05)
     water = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: '#1d3c3c', roughness: 0.06, metalness: 0, normalMap: wn, normalScale: new THREE.Vector2(0.25, 0.25), envMapIntensity: 1.2 }))
   }
-  water.position.set(pond.x, -0.55, pond.z)
+  water.position.set(pond.x, WATER_Y, pond.z)
   /** Skip grass and far trees in the reflection pass (prototype). */
   function skipInReflection(hide: THREE.Object3D[]) {
     if (!(water instanceof Water)) return

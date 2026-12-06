@@ -10,3 +10,7 @@
 | Trees | generated in the browser by `@dgreenheck/ez-tree@1.1.0` (bark/leaf textures ship inside the package) | MIT |
 
 Copied from the prototype (`agents/game-designer/log/prototypes/3d-hole-real/assets/LICENSES.md`).
+
+## M3 (game-designer 016)
+- Sounds: none shipped as files. Strike, whoosh, landings (grass, sand, water), cup rattle, crowd, wind and birds are synthesised in the browser with the Web Audio API (`components/golf3d/Sound.ts`) from generated noise and oscillators. Nothing to license.
+- Turf and sand JPGs above re-encoded smaller (same sources and licences): colour q70, normals q65, roughness resized to 512 px.

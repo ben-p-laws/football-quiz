@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { PerformanceMonitor } from '@react-three/drei'
-import World, { type WorldApi, type HudLive } from './World'
+import World, { type WorldApi, type HudLive, type WorldEvent } from './World'
+import { createSound, soundPref } from './Sound'
 import { buildCourse } from './course'
 import { chooseTier, lowerTier, type TierName } from './QualityTier'
 import { HUD_CSS } from './hudCss'
@@ -74,6 +75,27 @@ export default function Golf3D() {
     setTier(t => { const n = t ? lowerTier(t) : null; if (!n || params.get('q')) return t; api.current?.setTier(n); setStepped(true); return n })
   }, [params])
   const onStatus = useCallback((text: string, pct: number) => setStatus({ text, pct }), [])
+
+  // M3 (016): sound, off until the player turns it on; the choice is kept on this device
+  const sound = useMemo(() => (typeof window === 'undefined' ? null : createSound()), [])
+  const [soundOn, setSoundOn] = useState(false)
+  const [wantSound] = useState(() => typeof window !== 'undefined' && soundPref())
+  useEffect(() => () => sound?.dispose(), [sound])
+  // a returning player who turned sound on: start it on their first tap (browsers need a gesture)
+  useEffect(() => {
+    if (!wantSound || !sound) return
+    const go = (e: PointerEvent) => { if ((e.target as HTMLElement | null)?.closest?.('[data-testid=g3d-sound]')) return; if (!sound.on) { sound.set(true); setSoundOn(true) } }
+    window.addEventListener('pointerdown', go, { once: true, capture: true })
+    return () => window.removeEventListener('pointerdown', go, { capture: true })
+  }, [wantSound, sound])
+  const toggleSound = () => { if (!sound) return; const v = !sound.on; sound.set(v); setSoundOn(v); sound.tick() }
+  const onEvent = useCallback((e: WorldEvent) => {
+    if (!sound) return
+    if (e.type === 'strike') sound.strike(e.yards, e.flight)
+    else if (e.type === 'land') sound.land(e.surface, e.strength)
+    else sound.cup()
+  }, [sound])
+  const [reducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
   // game state, in the 2D game's terms
   const [remaining, setRemaining] = useState(hole.distance)
@@ -182,7 +204,11 @@ export default function Golf3D() {
   }
 
   function advance(r: ShotResult, lieNow: 'good' | 'bad' | null) {
-    if (r.isHoled || r.isGimme) { setFinal(finishStrokes(strokes, r)); setStage('done'); return }
+    if (r.isHoled || r.isGimme) {
+      const f = finishStrokes(strokes, r); setFinal(f); setStage('done')
+      if (f - hole.par <= -1) sound?.crowd(f - hole.par <= -2) // light crowd for birdie or better
+      return
+    }
     const ns = calcNewBallState(r, remaining, pastPin)
     const keepBadLie = lieNow === 'bad' || (r.isOOB && !!question?.seasonFilter)
     setStrokes(strokesAfter(strokes, r)); setRemaining(ns.remaining); setPastPin(ns.pastPin)
@@ -243,7 +269,7 @@ export default function Golf3D() {
           gl={{ antialias: false, stencil: false, depth: true, powerPreference: 'high-performance' }}
           camera={{ fov: 50, near: 0.05, far: 4000, position: [0, 2, 5] }} style={{ position: 'fixed', inset: 0 }}
           onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); setCtxLost(true) })}>
-          <World course={course} tier={tier} api={api} hud={hud} panelRef={panelRef} mapRefs={mapRefs} start={start} onStatus={onStatus} onReady={() => setWorldReady(true)} />
+          <World course={course} tier={tier} api={api} hud={hud} panelRef={panelRef} mapRefs={mapRefs} start={start} onStatus={onStatus} onReady={() => setWorldReady(true)} onEvent={onEvent} reducedMotion={reducedMotion} />
           {ready && !params.get('q') && <PerformanceMonitor ms={300} iterations={10} bounds={() => [50, 1000]} onDecline={onDecline} />}
         </Canvas>
       )}
@@ -259,6 +285,14 @@ export default function Golf3D() {
               <div className="lbl">Overall</div>
               <b data-testid="g3d-overall" style={{ color: final == null || diff === 0 ? 'var(--color-ink)' : diff < 0 ? 'var(--color-success)' : 'var(--color-error)' }}>{vsPar}</b>
             </div>
+            <button type="button" className="rulesbtn soundbtn" data-testid="g3d-sound" aria-pressed={soundOn} aria-label={soundOn ? 'Sound on, turn off' : 'Sound off, turn on'} onClick={toggleSound}>
+              <span aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+                  {soundOn ? <><path d="M16.5 8.5a5 5 0 0 1 0 7" /><path d="M19 6a8.5 8.5 0 0 1 0 12" /></> : <path d="M17 9l5 6M22 9l-5 6" />}
+                </svg>
+              </span>
+            </button>
             <button type="button" className="rulesbtn" aria-label="How to play" onClick={() => setRules(true)}><span aria-hidden="true">?</span></button>
           </div>
         </div>

@@ -4,7 +4,8 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import type { Tier } from './QualityTier'
 
 export async function buildSky(scene: THREE.Scene, tier: Tier) {
-  const hdr = await new HDRLoader().loadAsync('/golf3d/' + tier.hdr)
+  // M3 (016): always start on the 1k sky; High swaps in the 2k one after the first frame (upgradeSky)
+  const hdr = await new HDRLoader().loadAsync('/golf3d/sky_1k.hdr')
   hdr.mapping = THREE.EquirectangularReflectionMapping
   const { data, width: hw, height: hh } = hdr.image as { data: Float32Array | Uint16Array; width: number; height: number }
   let best = 0, bu = 0, bv = 0, hn = 0
@@ -34,4 +35,13 @@ export async function buildSky(scene: THREE.Scene, tier: Tier) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3
   scene.add(sun, sun.target)
   return { hdr, sun, sunDir }
+}
+
+/** Swap the sky and image light for a sharper HDRI once the hole is showing (High tier). Keeps the rotation. */
+export async function upgradeSky(scene: THREE.Scene, file: string) {
+  const hdr = await new HDRLoader().loadAsync('/golf3d/' + file)
+  hdr.mapping = THREE.EquirectangularReflectionMapping
+  const old = scene.background as THREE.Texture | null
+  scene.background = hdr; scene.environment = hdr
+  if (old && old !== hdr) old.dispose()
 }
