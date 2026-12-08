@@ -69,3 +69,6 @@ agents/social-video/tools/kokoro/models/
 agents/social-video/tools/kokoro/samples/
 agents/*/log/prototypes/**/assets/
 !agents/*/log/prototypes/**/assets/LICENSES.md
+
+# saved FBref pages (large, used by scripts/split-multicomp.mjs)
+data/top 5 fbref/
