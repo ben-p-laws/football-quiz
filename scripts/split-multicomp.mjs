@@ -16,7 +16,9 @@
  *
  * Premier League parts are not inserted: PL stats come from player_seasons.
  * A combined row is only replaced when the page rows add up to its games and goals exactly.
- * The page has no clean sheets, so a keeper's split rows have gk_clean_sheets = null (reported).
+ * The page has no clean sheets: a keeper's split rows get them only when certain (total 0, or one non-PL club,
+ * where it's the total minus their PL clean sheets); otherwise gk_clean_sheets = null (reported).
+ * --write saves the deleted combined rows to a JSON backup in the input folder first.
  *
  * Needs SUPABASE_URL and SUPABASE_SERVICE_KEY in .env
  */
@@ -127,7 +129,7 @@ const { data: maxRow, error: maxErr } = await db.from(TABLE).select('id').order(
 if (maxErr) throw maxErr
 let nextId = (maxRow[0]?.id ?? 0) + 1
 
-const report = { seasons: [], inserts: [], deletes: [], mismatches: [], notFound: [], renamed: [], keepers: [] }
+const report = { seasons: [], inserts: [], deletes: [], mismatches: [], notFound: [], renamed: [], keepers: [], backup: [] }
 
 for (const file of files) {
   const season = basename(file).match(/(\d{4}-\d{4})/)?.[1]
@@ -170,21 +172,35 @@ for (const file of files) {
         cards_yellow: num(r.cards_yellow), cards_red: num(r.cards_red),
       })
     }
-    if (m.gk_clean_sheets > 0) report.keepers.push(`${season} ${m.name_display} (${m.gk_clean_sheets} CS total)`)
+    // Clean sheets aren't on this page. Derive them where the answer is certain:
+    // total 0 -> 0 everywhere; one non-PL club -> total minus the PL clean sheets already in player_seasons.
+    const mine = report.inserts.filter(r => r.name_display === m.name_display && r.year_id === season)
+    if (m.gk_clean_sheets === 0) mine.forEach(r => { r.gk_clean_sheets = 0 })
+    else if (m.gk_clean_sheets > 0 && mine.length === 1) {
+      const { data: pl, error } = await db.from('player_seasons').select('gk_clean_sheets').eq('name_display', m.name_display).eq('year_id', season)
+      if (error) throw error
+      mine[0].gk_clean_sheets = m.gk_clean_sheets - pl.reduce((s, r) => s + (r.gk_clean_sheets ?? 0), 0)
+    } else if (m.gk_clean_sheets > 0 && mine.length > 1)
+      report.keepers.push(`${season} ${m.name_display} (${m.gk_clean_sheets} CS across ${mine.map(r => r.teams_played_for).join(' + ')}; left null)`)
     report.deletes.push({ id: m.id, name_display: m.name_display, year_id: season, comp_name_abbr: m.comp_name_abbr })
+    report.backup.push(m)
     split++
   }
   report.seasons.push(`${season}: ${split}/${multi.length} combined rows split (${page.length} page rows)`)
 }
 
 const preview = join(tmpdir(), 'split-multicomp-preview.json')
-writeFileSync(preview, JSON.stringify(report, null, 2))
+writeFileSync(preview, JSON.stringify({ ...report, backup: undefined }, null, 2))
 console.log(report.seasons.join('\n'))
 console.log(`\n${report.inserts.length} rows to insert, ${report.deletes.length} combined rows to delete`)
 for (const k of ['mismatches', 'notFound', 'renamed', 'keepers']) if (report[k].length) console.log(`\n${k} (${report[k].length}):\n  ` + report[k].join('\n  '))
 console.log(`\npreview: ${preview}`)
 
 if (WRITE && report.deletes.length) {
+  // Keep the combined rows we delete, so the split can be checked or undone later
+  const backup = join(inputs.find(p => statSync(p).isDirectory()) ?? tmpdir(), `combined-rows-backup-${new Date().toISOString().slice(0, 10)}.json`)
+  writeFileSync(backup, JSON.stringify(report.backup, null, 2))
+  console.log(`backup of combined rows: ${backup}`)
   for (let i = 0; i < report.inserts.length; i += 500) {
     const { error } = await db.from(TABLE).insert(report.inserts.slice(i, i + 500))
     if (error) throw error

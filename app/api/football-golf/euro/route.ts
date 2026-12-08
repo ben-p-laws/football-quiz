@@ -374,7 +374,7 @@ const buildEuroCache = unstable_cache(
     const playerNames = Object.keys(players).sort()
     return { players, playerNames, clubSeasons, clClubSeasons }
   },
-  ['football-golf-euro-data-v5'],
+  ['football-golf-euro-data-v6'],
   { revalidate: 86400 }
 )
 
@@ -552,7 +552,7 @@ const buildEuroMetaCache = unstable_cache(
     const playerNames = Object.keys(players).sort()
     return { clubs, euroClubs: euroClubsFinal, clubComp, clClubs, nations, continents, contClubPairs, top3Cache, letters, top5Competitions, playerNames }
   },
-  ['football-golf-euro-meta-v9'],
+  ['football-golf-euro-meta-v10'],
   { revalidate: 86400 }
 )
 

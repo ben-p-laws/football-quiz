@@ -1227,7 +1227,7 @@ export default function FootballGolf(){
 
   useEffect(()=>{
     const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
-    const ver  = dataMode === 'euro' ? '&v=9' : '&v=15'
+    const ver  = dataMode === 'euro' ? '&v=10' : '&v=15'
     setMetaReady(false)
     top3CacheRef.current = null
     fetch(`${base}?meta=1${ver}`).then(r=>r.json())
