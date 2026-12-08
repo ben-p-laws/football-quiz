@@ -30,6 +30,10 @@ import { basename, join } from 'path'
 dotenv.config({ path: '.env', quiet: true })
 const WRITE = process.argv.includes('--write')
 const TABLE = 'top_5_leagues_player_seasons'
+// FBref names Ligue 1 by its pre-2002 name on old seasons; the table uses one name throughout
+const COMP_NAME = { 'fr Division 1': 'fr Ligue 1' }
+// FBref's short club names on this page -> the names the table already uses
+const TEAM_NAME = { Frankfurt: 'Eintracht Frankfurt', 'Dep. La Coruña': 'Dep La Coruña', 'Paris SG': 'Paris Saint-Germain' }
 const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY)
 
 const inputs = process.argv.slice(2).filter(a => !a.startsWith('--'))
@@ -39,7 +43,6 @@ const files = inputs.flatMap(p => statSync(p).isDirectory()
   : [p])
 
 const decode = s => s.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ')
-const surname = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().split(/\s+/).pop()
 const num = s => { const n = Number(String(s ?? '').replace(/,/g, '')); return Number.isFinite(n) && s !== '' ? n : null }
 
 function parsePage(html) {
@@ -63,6 +66,63 @@ async function fetchMulti(season) {
   return data
 }
 
+const tokens = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\s-]/g, '').split(/[\s-]+/).filter(Boolean)
+const natOf = s => String(s ?? '').trim().split(/\s+/).pop()
+// Same person under another spelling: one name's words all appear in the other (Baba Rahman / Abdul Rahman Baba),
+// or the same surname (Yeremi Pino / Yéremy Pino).
+const similarName = (a, b) => {
+  const ta = tokens(a), tb = tokens(b)
+  const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta]
+  return short.every(t => long.includes(t)) || ta.at(-1) === tb.at(-1)
+}
+const total = (rs, k) => rs.reduce((s, r) => s + (num(r[k]) ?? 0), 0)
+
+// Every set of rows whose games and goals add up to the combined row exactly.
+function exactSubsets(rows, m) {
+  const out = []
+  for (let mask = 1; mask < 1 << rows.length; mask++) {
+    const sub = rows.filter((_, i) => mask & (1 << i))
+    if (total(sub, 'games') === m.games && total(sub, 'goals') === m.goals) out.push(sub)
+  }
+  return out
+}
+
+// Find the page rows that make up a combined DB row. Accept only one unambiguous exact match.
+// Two players can share a name and nationality (Adriano, Diego, Naldo), so rows are narrowed by age
+// and then by which combination of clubs adds up exactly.
+function findParts(m, byName) {
+  const nat = natOf(m.nationality)
+  const natOk = r => !nat || natOf(r.nationality) === nat
+  const ageOk = r => m.age == null || num(String(r.age).split('-')[0]) == null || Math.abs(num(String(r.age).split('-')[0]) - m.age) <= 1
+  const pools = [
+    [[m.name_display, byName.get(m.name_display) ?? []]].map(([n, rs]) => [n, rs.filter(natOk)]),
+    [...byName].filter(([n]) => n !== m.name_display && similarName(n, m.name_display)).map(([n, rs]) => [n, rs.filter(natOk)]),
+    [[m.name_display, byName.get(m.name_display) ?? []]],
+    [...byName].filter(([n]) => n !== m.name_display && similarName(n, m.name_display)),
+  ]
+  for (const [i, pool] of pools.entries()) {
+    const hits = []
+    for (const [name, rs] of pool) {
+      if (!rs.length || rs.length > 10) continue
+      const aged = rs.filter(ageOk)
+      for (const sub of exactSubsets(aged.length ? aged : rs, m)) hits.push({ name, sub })
+    }
+    if (hits.length === 1) {
+      const { name, sub } = hits[0]
+      const notes = []
+      if (name !== m.name_display) notes.push(`matched as ${name}`)
+      if (i >= 2) notes.push(`nationality on FBref is ${natOf(sub[0].nationality)}, db has ${nat}`)
+      return { parts: sub, note: notes.join('; ') }
+    }
+    if (hits.length > 1) return null
+  }
+  // FBref sometimes revises a goal after our import (cf. assists): same name + nationality, games exact, goals off by one
+  const rs = (byName.get(m.name_display) ?? []).filter(natOk)
+  if (rs.length && total(rs, 'games') === m.games && Math.abs(total(rs, 'goals') - m.goals) === 1)
+    return { parts: rs, note: `goals revised on FBref: db ${m.goals}, page ${total(rs, 'goals')}` }
+  return null
+}
+
 const { data: maxRow, error: maxErr } = await db.from(TABLE).select('id').order('id', { ascending: false }).limit(1)
 if (maxErr) throw maxErr
 let nextId = (maxRow[0]?.id ?? 0) + 1
@@ -79,24 +139,16 @@ for (const file of files) {
 
   let split = 0
   for (const m of multi) {
-    const nat = String(m.nationality ?? '').trim().split(/\s+/).pop()
-    const natOk = r => !nat || r.nationality.split(/\s+/).pop() === nat
-    let parts = (byName.get(m.name_display) ?? []).filter(natOk)
-    let sum = k => parts.reduce((s, r) => s + (num(r[k]) ?? 0), 0)
-    if (!parts.length && m.games === 0) continue // played no league games: nothing to split, row adds nothing
-    if (!parts.length) {
-      // FBref sometimes re-spells a name (Yeremi -> Yéremy): same nationality + surname, totals must match exactly
-      const sur = surname(m.name_display)
-      const cands = [...byName.entries()].filter(([n, rs]) => surname(n) === sur && rs.some(natOk))
-      const hit = cands.map(([, rs]) => rs.filter(natOk))
-        .filter(rs => rs.reduce((s, r) => s + num(r.games), 0) === m.games && rs.reduce((s, r) => s + num(r.goals), 0) === m.goals)
-      if (hit.length === 1) { parts = hit[0]; report.renamed.push(`${season} ${m.name_display} = ${parts[0].player}`) }
-    }
-    if (!parts.length) { report.notFound.push(`${season} ${m.name_display}`); continue }
-    if (sum('games') !== m.games || sum('goals') !== m.goals) {
-      report.mismatches.push(`${season} ${m.name_display}: db ${m.games}g/${m.goals}gl, page ${sum('games')}g/${sum('goals')}gl (${parts.map(p => p.team).join(', ')})`)
+    if (m.games === 0) continue // played no league games: nothing to split, row adds nothing
+    const found = findParts(m, byName)
+    if (!found) {
+      const same = byName.get(m.name_display) ?? []
+      if (same.length) report.mismatches.push(`${season} ${m.name_display}: db ${m.games}g/${m.goals}gl, no exact combination in ${same.map(p => `${p.team} ${p.games}g/${p.goals}gl`).join(', ')}`)
+      else report.notFound.push(`${season} ${m.name_display}`)
       continue
     }
+    const parts = found.parts
+    if (found.note) report.renamed.push(`${season} ${m.name_display}: ${found.note}`)
     for (const r of parts) {
       if (r.comp_level.startsWith('eng ')) continue
       const games = num(r.games), starts = num(r.games_starts)
@@ -104,8 +156,8 @@ for (const file of files) {
         id: nextId++,
         name_display: m.name_display,
         year_id: season,
-        teams_played_for: r.team,
-        comp_name_abbr: r.comp_level,
+        teams_played_for: TEAM_NAME[r.team] ?? r.team,
+        comp_name_abbr: COMP_NAME[r.comp_level] ?? r.comp_level,
         age: num(String(r.age).split('-')[0]) ?? m.age,
         nationality: m.nationality,
         pos: r.position || m.pos,
