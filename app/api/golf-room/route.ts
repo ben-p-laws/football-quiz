@@ -285,7 +285,12 @@ export async function POST(req: Request) {
   if (body.action === 'rematch') {
     const { roomId, holes, teeCategories } = body
     await db.from('golf_h2h_shots').delete().eq('room_id', roomId)
-    await db.from('golf_h2h_rooms').update({ holes, tee_categories: teeCategories, status: 'playing', config: {} }).eq('id', roomId)
+    // Keep the room's setup (mode, course, dataset and leagues); drop the last match's SD hole and question previews
+    const { data: room } = await db.from('golf_h2h_rooms').select('config').eq('id', roomId).single()
+    const SETUP_KEYS = ['courseMode', 'selectedCourse', 'tee', 'numHoles', 'gameMode', 'dataMode', 'leagues']
+    const old = (room?.config || {}) as Record<string, unknown>
+    const config = Object.fromEntries(SETUP_KEYS.filter(k => k in old).map(k => [k, old[k]]))
+    await db.from('golf_h2h_rooms').update({ holes, tee_categories: teeCategories, status: 'playing', config }).eq('id', roomId)
     return NextResponse.json({ ok: true })
   }
 

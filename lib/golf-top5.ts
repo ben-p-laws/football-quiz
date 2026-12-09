@@ -233,8 +233,40 @@ const BEFORE_YEARS = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 // With several leagues selected, the share of non-club questions about just one of them
 const SINGLE_LEAGUE_SHARE = 0.85
-const rand = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)]
-const shuffle = <T,>(a: T[]): T[] => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
+// The pickers' random source: Math.random, except while a daily challenge picks with a seeded one
+// (withRandom) so every player gets the same question that day
+let random: () => number = Math.random
+export function withRandom<T>(r: () => number, fn: () => T): T {
+  const prev = random
+  random = r
+  try { return fn() } finally { random = prev }
+}
+// mulberry32, the same generator the daily API routes use
+export function seededRandom(seed: number): () => number {
+  let s = seed
+  return () => {
+    s |= 0; s = s + 0x6D2B79F5 | 0
+    let t = Math.imul(s ^ s >>> 15, 1 | s)
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
+    return ((t ^ t >>> 14) >>> 0) / 4294967296
+  }
+}
+export const dateSeed = (date: string) => parseInt(date.replace(/-/g, ''), 10)
+
+// The daily challenges' leagues: random per day, the same for everyone and for every shot that day.
+// Mostly one or two leagues, sometimes three or four, sometimes all five.
+const DAILY_SIZE_WEIGHTS = [0.4, 0.25, 0.15, 0.05, 0.15]
+export function dailyLeagues(date: string): number[] {
+  const r = seededRandom(dateSeed(date) ^ 0x7f4a7c15)   // its own stream, apart from the course/distance picks
+  let x = r(), size = DAILY_SIZE_WEIGHTS.length
+  for (let i = 0; i < DAILY_SIZE_WEIGHTS.length; i++) { x -= DAILY_SIZE_WEIGHTS[i]; if (x < 0) { size = i + 1; break } }
+  const order = [...ALL_TOP5]
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
+  return order.slice(0, size).sort((a, b) => a - b)
+}
+
+const rand = <T,>(a: T[]): T => a[Math.floor(random() * a.length)]
+const shuffle = <T,>(a: T[]): T[] => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
 
 function pick(ix: Top5Index, s: Top5Spec, n: Namer): Top5Pick {
   return {
@@ -253,7 +285,7 @@ export function pickTop5Category(ix: Top5Index, o: {
   const freshBase = base.filter(s => !recentStats.has(s))
   const kinds = Object.keys(o.probs) as Top5Kind[]
   const total = kinds.reduce((s, k) => s + o.probs[k], 0)
-  const sampleKind = () => { let r = Math.random() * total; for (const k of kinds) { r -= o.probs[k]; if (r <= 0) return k } return 'nat' as Top5Kind }
+  const sampleKind = () => { let r = random() * total; for (const k of kinds) { r -= o.probs[k]; if (r <= 0) return k } return 'nat' as Top5Kind }
 
   // The candidate filters of one kind, as partial specs (league + window are added per stat)
   const candidates = (kind: Top5Kind): Partial<Top5Spec>[] => {
@@ -265,12 +297,12 @@ export function pickTop5Category(ix: Top5Index, o: {
     return ix.continents.flatMap(cont => ix.clubPool.map(club => ({ cont, club })))
   }
 
-  const oneLeague = () => ix.leagues.length > 1 && Math.random() < SINGLE_LEAGUE_SHARE ? [rand(ix.leagues)] : ix.leagues
+  const oneLeague = () => ix.leagues.length > 1 && random() < SINGLE_LEAGUE_SHARE ? [rand(ix.leagues)] : ix.leagues
 
   for (let attempt = 0; attempt < 120; attempt++) {
     const kind = sampleKind()
     const stat = rand(freshBase.length ? freshBase : base)
-    const temporal = (kind === 'nat' || kind === 'cont' || kind === 'all') && (stat === 'goals' || stat === 'goals_assists') && Math.random() < 0.4
+    const temporal = (kind === 'nat' || kind === 'cont' || kind === 'all') && (stat === 'goals' || stat === 'goals_assists') && random() < 0.4
     for (const f of shuffle(candidates(kind)).slice(0, 12)) {
       // A club question counts only the club's own league; other questions are mostly about one of the
       // selected leagues too (like the PL mode), and sometimes all of them together
@@ -278,7 +310,7 @@ export function pickTop5Category(ix: Top5Index, o: {
       const start = statStart(stat, leagues)
       let from = start, to: number | undefined
       if (temporal) {
-        if (Math.random() < 0.5) from = Math.max(start, rand(SINCE_YEARS))
+        if (random() < 0.5) from = Math.max(start, rand(SINCE_YEARS))
         else { to = rand(BEFORE_YEARS); if (to - start < 3) continue }
       }
       const s: Top5Spec = { stat, leagues, from, ...(to ? { to } : {}), ...f }
@@ -297,9 +329,9 @@ export function pickTop5Category(ix: Top5Index, o: {
 export function pickTop5SeasonCategory(ix: Top5Index, namer: Namer): Top5Pick {
   for (let attempt = 0; attempt < 30; attempt++) {
     const stat = rand<Top5Stat>(['goals', 'assists', 'yellow_cards'])
-    const leagues = ix.leagues.length > 1 && Math.random() < SINGLE_LEAGUE_SHARE ? [rand(ix.leagues)] : ix.leagues
+    const leagues = ix.leagues.length > 1 && random() < SINGLE_LEAGUE_SHARE ? [rand(ix.leagues)] : ix.leagues
     const start = statStart(stat, leagues)
-    const y = start + Math.floor(Math.random() * (LAST_SEASON - start + 1))
+    const y = start + Math.floor(random() * (LAST_SEASON - start + 1))
     const s: Top5Spec = { stat, leagues, from: y, to: y + 1 }
     if (top5Top3(ix, s) >= 10) return pick(ix, s, namer)
   }
