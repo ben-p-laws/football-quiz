@@ -3630,7 +3630,7 @@ export default function FootballGolf(){
         {joinDeadEnd?(
           <div data-testid="h2h-join-dead-end" style={{display:'flex',flexDirection:'column',alignItems:'center',gap:10,width:'100%',maxWidth:300}}>
             <div style={{fontSize:14,color:'rgba(255,255,255,0.7)',textAlign:'center'}}>This game is already going.</div>
-            <button data-testid="h2h-start-own" style={{...h2hBtnStyle,width:'100%',padding:'13px 0'}} onClick={()=>leaveDeadJoin('vs-friend')}>Start your own vs Friend game →</button>
+            <button data-testid="h2h-start-own" style={{...h2hBtnStyle,width:'100%',padding:'13px 0'}} onClick={()=>leaveDeadJoin('vs-friend')}>Start your own head to head game →</button>
             <button data-testid="h2h-play-solo" style={{...h2hSecBtnStyle,width:'100%',padding:'13px 0'}} onClick={()=>leaveDeadJoin('solo')}>Play solo</button>
           </div>
         ):(
@@ -5215,6 +5215,19 @@ const RES_ICON_PATHS = {
   check: <><circle cx="12" cy="12" r="8.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></>,
   alert: <><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></>,
 }
+const LOBBY_ICON_PATHS = {
+  users:    <><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18.2 14a6.5 6.5 0 0 1 3.3 6"/></>,
+  trophy:   <><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.6 4"/><path d="M16 6h2.5a2.5 2.5 0 0 1-2.6 4"/><path d="M12 13v4"/><path d="M8.5 20.5h7"/><path d="M10 17h4l.5 3.5h-5z"/></>,
+  target:   <><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9" fill="currentColor"/></>,
+  route:    <><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="8" r="2.2"/><circle cx="18.5" cy="15.5" r="2.2"/><path d="m6.8 16.6 4-6.7M13.4 9.9l3.8 3.8"/></>,
+  trend:    <><path d="M3.5 20h17"/><path d="m4.5 15.5 5-5 3.5 3.5 6.5-6.5"/><path d="M15 7.5h4.5V12"/></>,
+  shield:   <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/>,
+  chevron:  <path d="m9.5 6 6 6-6 6"/>,
+}
+function LobbyIcon({name,size=18}:{name:keyof typeof LOBBY_ICON_PATHS;size?:number}){
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{LOBBY_ICON_PATHS[name]}</svg>
+}
+
 function ResIcon({name}:{name:keyof typeof RES_ICON_PATHS}){
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{RES_ICON_PATHS[name]}</svg>
 }
@@ -5641,38 +5654,6 @@ const TIER_ROWS:[string,string,string][] = [
   ['20+',   'Hacker',   '#ef4444'],
 ]
 
-function HandicapCard({globalRank,expanded,onToggle}:{globalRank:number|null;expanded:boolean;onToggle:()=>void}){
-  const hcp = useMemo(()=>getHandicapData(),[])
-  useEffect(()=>{ upsertHandicap() },[])
-  const rounds:GolfRound[] = typeof window!=='undefined' ? JSON.parse(localStorage.getItem('golf_rounds')?? '[]') : []
-  const streak = getStreak(rounds)
-  const decayDays = getDecayDays(rounds)
-
-  const cardBg = hcp ? `linear-gradient(135deg,${hcp.color}22,${hcp.color}11)` : 'transparent'
-  const cardBorder = hcp ? `1.5px solid ${hcp.color}55` : '1.5px solid rgba(255,255,255,0.07)'
-
-  return(
-    <button onClick={onToggle} style={{width:'100%',background:cardBg,borderRadius:expanded?'12px 12px 0 0':12,border:cardBorder,padding:'10px 12px',display:'flex',alignItems:'center',gap:8,cursor:'pointer',fontFamily:'inherit',textAlign:'left'}}>
-      <div style={{fontSize:16,lineHeight:1}}>🏆</div>
-      <div style={{flex:1}}>
-        {hcp
-          ? <>
-              <div style={{fontSize:12,fontWeight:900,color:'white'}}>Handicap {hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)}</div>
-              <div style={{fontSize:10,fontWeight:700,color:hcp.color,marginTop:1}}>
-                {hcp.tier}{globalRank?<span style={{color:'rgba(255,255,255,0.35)'}}> · #{globalRank}</span>:null}
-              </div>
-            </>
-          : <>
-              <div style={{fontSize:12,fontWeight:900,color:'white'}}>Handicap</div>
-              <div style={{fontSize:10,color:'rgba(255,255,255,0.35)',marginTop:1}}>5 rounds to unlock</div>
-            </>
-        }
-      </div>
-      <div style={{fontSize:10,color:'rgba(255,255,255,0.25)',flexShrink:0}}>{expanded?'▲':'▼'}</div>
-    </button>
-  )
-}
-
 function HandicapExpandedContent({hcp,roundCount}:{hcp:HandicapData|null;roundCount:number}){
   const [linkMode, setLinkMode] = useState<'off'|'generate'|'claim'>('off')
   const [linkCode, setLinkCode] = useState('')
@@ -5722,7 +5703,7 @@ function HandicapExpandedContent({hcp,roundCount}:{hcp:HandicapData|null;roundCo
   }
 
   return(
-    <div style={{width:'100%',maxWidth:320,background:'#111827',borderRadius:12,border:'1.5px solid rgba(255,255,255,0.07)',padding:'12px 14px'}}>
+    <div style={{width:'100%',background:'#111827',borderRadius:14,border:'1px solid rgba(255,255,255,0.07)',padding:'12px 14px'}}>
       {/* Global / Club toggle */}
       {activeClubCode&&(
         <div style={{display:'flex',gap:4,marginBottom:10}}>
@@ -5928,26 +5909,6 @@ function ClubLobbyScreen({ club, onBack }: { club:ClubInfo; onBack:()=>void }) {
   )
 }
 
-function ClubSection({onViewLobby,expanded,onToggle}:{onViewLobby:(club:ClubInfo)=>void;expanded:boolean;onToggle:()=>void}){
-  const [clubs,setClubs] = useState<ClubInfo[]>([])
-  useEffect(()=>{
-    const stored = getMyClubs(); setClubs(stored)
-  },[])
-  return(
-    <button onClick={onToggle}
-      style={{width:'100%',background:expanded?'#111827':'rgba(255,255,255,0.03)',borderRadius:expanded?'12px 12px 0 0':12,border:'1.5px solid rgba(255,255,255,0.07)',padding:'10px 12px',display:'flex',alignItems:'center',gap:8,cursor:'pointer',fontFamily:'inherit',textAlign:'left'}}>
-      <div style={{fontSize:16,lineHeight:1}}>🏌️</div>
-      <div style={{flex:1}}>
-        <div style={{fontSize:12,fontWeight:900,color:'white'}}>Clubs</div>
-        <div style={{fontSize:10,color:'rgba(255,255,255,0.35)',marginTop:1}}>
-          {clubs.length>0?`${clubs.length} club${clubs.length>1?'s':''}` : 'Join or create'}
-        </div>
-      </div>
-      <div style={{fontSize:10,color:'rgba(255,255,255,0.25)',flexShrink:0}}>{expanded?'▲':'▼'}</div>
-    </button>
-  )
-}
-
 function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
   const [clubs,setClubs] = useState<ClubInfo[]>([])
   const [activeCode,setActiveCodeState] = useState<string|null>(null)
@@ -6013,7 +5974,7 @@ function ClubExpandedPanel({onViewLobby}:{onViewLobby:(club:ClubInfo)=>void}){
   })
 
   return(
-    <div style={{width:'100%',maxWidth:320,background:'#111827',borderRadius:'0 0 12px 12px',border:'1.5px solid rgba(255,255,255,0.07)',borderTop:'none',padding:'12px 14px'}}>
+    <div style={{width:'100%',background:'#111827',borderRadius:14,border:'1px solid rgba(255,255,255,0.07)',padding:'12px 14px'}}>
       {clubs.map(club=>{
         const isActive=activeCode===club.code
         return(
@@ -6173,6 +6134,91 @@ function GsLoading(){
   return <><span className="gs-spin" aria-hidden="true"/>Loading…</>
 }
 
+// ── Lobby hole cards ──────────────────────────────────────────────────────────
+// Positions are fractions of the portrait hole image (tee bottom, green top), from AUGUSTA_POSITIONS.
+type Frac = [number,number]
+type LobbyBall = {tee:Frac; land:Frac; rest:Frac; color?:string; delay?:number}
+type LobbyHole = {img:string; ar:number; pin:Frac; balls:LobbyBall[]}
+const lobbyBall=(tee:Frac,pin:Frac,landAt:number,restAt:number,side=0,o:Partial<LobbyBall>={}):LobbyBall=>({
+  tee, land:[pin[0]+(tee[0]-pin[0])*landAt+side, pin[1]+(tee[1]-pin[1])*landAt],
+  rest:[pin[0]+(tee[0]-pin[0])*restAt+side*.8, pin[1]+(tee[1]-pin[1])*restAt], ...o,
+})
+const LOBBY_HOLES:Record<'solo',LobbyHole> = {
+  // Augusta 6 — one tee shot to the pin
+  solo:{img:'/holes/augusta/hole_06.png?v=21', ar:300/639, pin:AUGUSTA_POSITIONS[6].greenFrac,
+    balls:[lobbyBall(AUGUSTA_POSITIONS[6].teeFrac, AUGUSTA_POSITIONS[6].greenFrac, .05, .016)]},
+}
+
+function LobbyHoleCard({img,ar,pin,balls,title,onClick}:LobbyHole&{
+  title:string; onClick:()=>void
+}){
+  const at=(f:Frac):React.CSSProperties=>({left:`${f[0]*100}%`,top:`${f[1]*100}%`})
+  return(
+    <button className="fg-card fg-hc" data-l="wide" onClick={onClick}>
+      <div className="fg-hole" aria-hidden style={{'--ar':ar} as React.CSSProperties}>
+        <img src={img} alt="" />
+        {/* Pin — same cup / pole / flag as gameplay */}
+        <div className="fg-pt fg-pin" style={at(pin)}>
+          <svg width="18" height="26" viewBox="0 0 15 22">
+            <circle cx={3} cy={19} r={2.8} fill="#0a0f1e"/>
+            <line x1={3} y1={19} x2={3} y2={2} stroke="rgba(255,255,255,0.7)" strokeWidth={0.7}/>
+            <polygon points="3,2 14,6 3,11" fill="#dc2626"/>
+          </svg>
+        </div>
+        {balls.map((b,i)=>(
+          <div key={i} className="fg-fl" data-k="shot" style={{
+            '--tx':b.tee[0],'--ty':b.tee[1],'--lx':b.land[0],'--ly':b.land[1],'--rx':b.rest[0],'--ry':b.rest[1],
+            '--d':`${b.delay??0}s`,'--bc':b.color??'#fff'} as React.CSSProperties}>
+            <div className="fg-pt"><span className="fg-fl-shadow"/><span className="fg-fl-ball"/></div>
+          </div>
+        ))}
+      </div>
+      <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
+    </button>
+  )
+}
+
+const fmtPar=(n:number)=>n<0?`−${Math.abs(n)}`:n>0?`+${n}`:'E'
+// ── Data tiles (static): Solo is the only card that moves ──
+// Head to head: a finished six-hole match. White = you won the hole, red = your friend, grey on both = halved.
+const MATCH_RESULTS:('you'|'friend'|'half')[]=['you','friend','half','you','friend','you']
+const MATCH_STATUS=(()=>{ const d=MATCH_RESULTS.reduce((a,r)=>a+(r==='you'?1:r==='friend'?-1:0),0); return d>0?`You ${d} UP`:d<0?`Friend ${-d} UP`:'All square' })()
+function LobbyMatchCard({title,onClick}:{title:string;onClick:()=>void}){
+  const row=(who:'you'|'friend')=>(
+    <div className="fg-mp-row" data-who={who}>
+      <span>{who==='you'?'You':'Friend'}</span>
+      <div className="fg-mp-dots">{MATCH_RESULTS.map((r,i)=><span key={i} className="fg-mp-d" data-w={r==='half'?'half':r===who?who:undefined}/>)}</div>
+    </div>
+  )
+  return(
+    <button className="fg-card fg-hc" data-l="tile" onClick={onClick}>
+      <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
+      <div className="fg-mp" aria-hidden>
+        <div className="fg-mp-st">{MATCH_STATUS}</div>
+        {row('you')}
+        {row('friend')}
+      </div>
+    </button>
+  )
+}
+
+// Tournament: Masters leaders going into the finish, you one back in 2nd.
+const BOARD_ROWS:{name:string;score:number;you?:boolean}[]=[{name:'R. McIlroy',score:-10},{name:'You',score:-9,you:true},{name:'S. Scheffler',score:-8}]
+function LobbyBoardCard({title,onClick}:{title:string;onClick:()=>void}){
+  return(
+    <button className="fg-card fg-hc" data-l="tile" onClick={onClick}>
+      <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
+      <div className="fg-lb" aria-hidden>
+        {BOARD_ROWS.map((r,i)=>(
+          <div key={r.name} className="fg-lb-r" data-you={r.you||undefined}>
+            <span className="fg-lb-pos">{i+1}</span><span className="fg-lb-name">{r.name}</span><b>{fmtPar(r.score)}</b>
+          </div>
+        ))}
+      </div>
+    </button>
+  )
+}
+
 function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
@@ -6193,16 +6239,21 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   initialStep?:'home'|'solo'|'vs-friend'
 }){
   const [mode,setMode] = useState<'solo'|'multiplayer'>('solo')
-  const [hcpExpanded, setHcpExpanded] = useState(false)
-  const [clubExpanded, setClubExpanded] = useState(false)
   const [globalRank, setGlobalRank]   = useState<number|null>(null)
   const [selectedTournament, setSelectedTournament] = useState(TOURNAMENTS[0].id)
   const [nameMissing, setNameMissing] = useState(false)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const today = new Date().toISOString().slice(0,10)
-  const dailyPlayed      = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_${today}`)
-  const dailyRoundPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_round_${today}`)
+  const readJSON=<T,>(k:string):T|null=>{ if(typeof window==='undefined') return null; try{ const v=localStorage.getItem(k); return v?JSON.parse(v) as T:null }catch{ return null } }
+  const pinHunt   = readJSON<{distanceFromPin:number|null;isOob:boolean}>(`golf_daily_${today}`)
+  const dayRound  = readJSON<{totalStrokes:number;scoreToPar:number}>(`golf_daily_round_${today}`)
+  const pinHuntStatus = pinHunt ? (pinHunt.isOob||pinHunt.distanceFromPin==null ? 'OOB' : pinHunt.distanceFromPin===0 ? 'Holed' : `${pinHunt.distanceFromPin} yds`) : null
+  const dayRoundStatus = dayRound ? fmtPar(dayRound.scoreToPar) : null
+  const hcp = useMemo(()=>getHandicapData(),[])
+  const roundCount = typeof window!=='undefined' ? (readJSON<GolfRound[]>('golf_rounds')??[]).length : 0
+  const myClubs = useMemo(()=>getMyClubs(),[])
 
+  useEffect(()=>{ upsertHandicap() },[])
   useEffect(()=>{
     fetch('/api/golf-handicap?deviceId='+getDeviceId())
       .then(r=>r.json())
@@ -6213,7 +6264,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
       .catch(()=>{})
   },[])
 
-  const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'>(initialStep)
+  const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'|'tournament'|'handicap'|'clubs'>(initialStep)
   // Solo is real courses only (Ben, 2026-12-09): never let a stale 'random' stick
   useEffect(()=>{ if(setupStep==='solo'&&courseMode!=='real') setCourseMode('real') },[setupStep,courseMode,setCourseMode])
   const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
@@ -6221,40 +6272,101 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
 
   // ── Home screen ──────────────────────────────────────────────────────────────
   if(setupStep==='home') return(
-    <div style={{...screenStyle,background:'radial-gradient(700px 360px at 50% -80px, rgba(34,197,94,.16), transparent 70%), #0a0f1e'}}>
+    <div style={screenStyle}>
       <style>{`
         *{box-sizing:border-box;}
         .lb-row-btn{background:transparent;border:none;width:100%;text-align:left;cursor:pointer;font-family:inherit;color:white;padding:0;display:flex;align-items:center;}
         .lb-row-btn:focus-visible{outline:2px solid #22c55e;outline-offset:2px;border-radius:2px;}
         .lb-row-btn:active{opacity:.7;}
-        .fg-card{--h:150;position:relative;width:100%;display:flex;align-items:center;gap:14px;text-align:left;font-family:inherit;color:white;cursor:pointer;
-          padding:14px;border-radius:16px;border:1px solid rgba(255,255,255,.07);overflow:hidden;
-          background:linear-gradient(100deg,oklch(60% .14 var(--h) / .13),transparent 60%),oklch(16% .04 265);
-          transition:transform .22s cubic-bezier(.16,1,.3,1),border-color .22s,background .22s;}
-        .fg-card:hover{transform:translateY(-2px);border-color:oklch(72% .14 var(--h) / .45);}
-        .fg-card:active{transform:translateY(0);}
-        .fg-card:focus-visible{outline:2px solid #22c55e;outline-offset:2px;}
-        .fg-tile{flex-shrink:0;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:22px;
-          background:linear-gradient(145deg,oklch(55% .15 var(--h) / .5),oklch(35% .1 var(--h) / .35));border:1px solid oklch(75% .13 var(--h) / .3);
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.08);transition:transform .22s cubic-bezier(.16,1,.3,1);}
-        .fg-card:hover .fg-tile{transform:rotate(-6deg) scale(1.06);}
-        .fg-hero{min-height:150px;align-items:flex-end;padding:18px;
-          background:radial-gradient(120% 100% at 100% 0%,rgba(34,197,94,.35),transparent 60%),linear-gradient(160deg,#123522,#0d1a2a);
-          border-color:rgba(74,222,128,.2);box-shadow:0 18px 40px -18px rgba(34,197,94,.45);}
-        .fg-hero img{position:absolute;right:-8px;top:50%;height:200%;transform:translateY(-50%) rotate(-22deg);pointer-events:none;
-          filter:drop-shadow(0 12px 18px rgba(0,0,0,.45));transition:transform .42s cubic-bezier(.16,1,.3,1);}
-        .fg-hero:hover img{transform:translateY(-51%) rotate(-18deg) scale(1.04);}
-        .fg-daily{--h:150;flex:1;display:flex;flex-direction:column;gap:8px;text-align:left;font-family:inherit;cursor:pointer;padding:14px;border-radius:14px;
-          border:1px solid rgba(255,255,255,.07);background:linear-gradient(160deg,oklch(55% .13 var(--h) / .16),transparent 70%),oklch(16% .04 265);
-          transition:transform .22s cubic-bezier(.16,1,.3,1),border-color .22s;}
-        .fg-daily:hover{transform:translateY(-2px);border-color:oklch(72% .14 var(--h) / .45);}
-        .fg-select{background:rgba(0,0,0,.3);color:#f3e2b3;border:1px solid rgba(201,168,76,.35);border-radius:8px;padding:6px 24px 6px 9px;
-          font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;width:100%;}
-        @media (prefers-reduced-motion:reduce){.fg-card,.fg-tile,.fg-hero img,.fg-daily{transition:none}}
+        .fg-card{position:relative;width:100%;display:flex;align-items:center;gap:14px;text-align:left;font-family:inherit;color:white;cursor:pointer;
+          padding:14px;border-radius:18px;border:1px solid rgba(255,255,255,.07);overflow:hidden;-webkit-tap-highlight-color:transparent;
+          transition:transform .32s cubic-bezier(.2,.9,.3,1),border-color .2s;}
+        .fg-card:active{transform:scale(.98);transition-duration:.08s;}
+        @media (hover:hover){.fg-card:hover{border-color:rgba(255,255,255,.16);}}
+        .fg-card:focus-visible,.fg-row:focus-visible{outline:2px solid #22c55e;outline-offset:2px;}
+        .fg-sec{font-size:13px;font-weight:500;color:rgba(255,255,255,.45);letter-spacing:0;margin:28px 14px 7px;}
+        .fg-group{border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);overflow:hidden;}
+        .fg-row{position:relative;width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:0 14px;background:transparent;border:0;
+          text-align:left;font-family:inherit;color:white;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .25s;}
+        .fg-row+.fg-row::before{content:'';position:absolute;left:46px;right:0;top:0;height:1px;background:rgba(255,255,255,.07);}
+        .fg-row:active{background:rgba(255,255,255,.07);transition-duration:0s;}
+        @media (hover:hover){.fg-row:hover{background:rgba(255,255,255,.03);}}
+        .fg-ico{flex-shrink:0;width:20px;display:grid;place-items:center;color:rgba(255,255,255,.55);}
+        .fg-row-t{font-size:15px;font-weight:400;letter-spacing:-.01em;line-height:1.2;color:rgba(255,255,255,.9);}
+        .fg-row-v{flex-shrink:0;font-size:15px;color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums;}
+        .fg-row-v[data-done]{color:#4ade80;}
+        .fg-chev{flex-shrink:0;color:rgba(255,255,255,.28);display:flex;}
+        /* Hole cards — one shared design for Solo / vs Friend / Tournament */
+        .fg-hc{--surface:20,24,36;min-height:108px;align-items:flex-start;padding:13px 14px;background:rgb(var(--surface));border-color:rgba(255,255,255,.08);}
+        .fg-hc::after{content:'';position:absolute;inset:0;pointer-events:none;
+          background:radial-gradient(180px 70px at 0 0,rgba(var(--surface),.9) 0%,rgba(var(--surface),.6) 50%,rgba(var(--surface),0) 100%);}
+        .fg-hc-txt{position:relative;z-index:1;max-width:70%;}
+        .fg-hc-t{font-size:17px;font-weight:600;letter-spacing:-.015em;line-height:1.2;text-shadow:0 1px 8px rgba(var(--surface),.7);}
+        @media (hover:hover){.fg-hc:hover{border-color:rgba(255,255,255,.16);}}
+        /* Half-width tile: hole stands upright as drawn, zoomed in on its green */
+        .fg-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+        .fg-hc[data-l=tile]{min-height:0;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;padding:13px 14px 12px;}
+        .fg-hc[data-l=tile]::after{display:none;}
+        .fg-hc[data-l=tile] .fg-hc-txt{max-width:none;}
+        /* Portrait hole image (tee bottom, green top) turned --rot (80°) so it runs tee-low-left → green-high-right.
+           Hole 6 is 300×639, so turned 80° its bounding box is 2.27× its thickness wide and 1.36× tall.
+           Thickness = (card width − 20px) / 2.27 fills the width. The PNG has transparent margins, so the visible
+           hole is shorter than that box: a 2:1 card fits it, with the hole nudged down to clear the title. */
+        .fg-hc[data-l=wide]{aspect-ratio:2;min-height:0;}
+        .fg-hole{--rot:80deg;position:absolute;width:calc((100% - 20px) / 2.27);aspect-ratio:var(--ar);left:50%;top:calc(50% + 12px);
+          transform:translate(-50%,-50%) rotate(var(--rot));pointer-events:none;
+          filter:drop-shadow(0 10px 16px rgba(0,0,0,.45));transition:transform .42s cubic-bezier(.16,1,.3,1);}
+        .fg-hole img{display:block;width:100%;height:100%;}
+        @media (hover:hover){.fg-hc:hover .fg-hole{transform:translate(-50%,-50%) rotate(calc(var(--rot) - 3deg)) scale(1.02);}}
+        /* Point anchors on the image, turned back upright */
+        .fg-pt{position:absolute;width:0;height:0;transform:rotate(calc(var(--rot) * -1));}
+        .fg-pin svg{position:absolute;left:-3.5px;top:-23.5px;overflow:visible;}
+        /* Ball: wrapper travels over the ground (fractions of the image), ball lifts off its shadow */
+        .fg-fl{position:absolute;inset:0;}
+        .fg-fl-shadow{position:absolute;left:-3.5px;top:-1.5px;width:7px;height:3px;border-radius:50%;background:rgba(0,0,0,.4);}
+        .fg-fl-ball{position:absolute;left:-3px;top:-6px;width:6px;height:6px;border-radius:50%;background:var(--bc,#fff);
+          box-shadow:0 0 0 .5px rgba(0,0,0,.25),0 0 6px rgba(255,255,255,.3);}
+        .fg-fl[data-k=shot]{animation:fg-ground 5.2s var(--d,0s) infinite both;}
+        .fg-fl[data-k=shot] .fg-fl-ball{animation:fg-air 5.2s var(--d,0s) infinite both;}
+        .fg-fl[data-k=shot] .fg-fl-shadow{animation:fg-shadow 5.2s var(--d,0s) infinite both;}
+        @keyframes fg-ground{
+          0%,10%{transform:translate(calc(var(--tx)*100%),calc(var(--ty)*100%));animation-timing-function:linear}
+          50%{transform:translate(calc(var(--lx)*100%),calc(var(--ly)*100%));animation-timing-function:cubic-bezier(.2,.7,.3,1)}
+          66%,100%{transform:translate(calc(var(--rx)*100%),calc(var(--ry)*100%))}}
+        @keyframes fg-air{
+          0%{opacity:0;transform:translateY(0) scale(1)}
+          6%,10%{opacity:1;transform:translateY(0) scale(1);animation-timing-function:cubic-bezier(.3,.75,.55,1)}
+          30%{transform:translateY(-24px) scale(1.45);animation-timing-function:cubic-bezier(.45,0,.7,.25)}
+          50%{transform:translateY(0) scale(1);animation-timing-function:cubic-bezier(.3,.75,.55,1)}
+          54%{transform:translateY(-3.5px) scale(1.05);animation-timing-function:cubic-bezier(.45,0,.7,.25)}
+          58%,86%{opacity:1;transform:translateY(0) scale(1)}
+          96%,100%{opacity:0;transform:translateY(0) scale(1)}}
+        @keyframes fg-shadow{
+          0%{opacity:0;transform:scale(1)}
+          6%,10%{opacity:1;transform:scale(1)}
+          30%{opacity:.35;transform:scale(.7)}
+          50%,86%{opacity:1;transform:scale(1)}
+          96%,100%{opacity:0}}
+        /* Data tiles (Head to head, Tournament): static scorecards */
+        .fg-mp-st{font-size:11px;font-weight:500;color:rgba(255,255,255,.5);margin-bottom:3px;}
+        .fg-mp-row{display:flex;align-items:center;height:19px;font-size:12px;font-weight:500;color:rgba(255,255,255,.85);}
+        .fg-mp-row>span:first-child{width:46px;flex-shrink:0;}
+        .fg-mp-row[data-who=friend]>span:first-child{color:rgba(255,255,255,.55);}
+        .fg-mp-dots{display:flex;gap:6px;}
+        .fg-mp-d{width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.2);}
+        .fg-mp-d[data-w=you]{background:#fff;box-shadow:none;}
+        .fg-mp-d[data-w=friend]{background:#ef4444;box-shadow:none;}
+        .fg-mp-d[data-w=half]{background:rgba(255,255,255,.32);box-shadow:none;}
+        .fg-lb-r{display:flex;align-items:center;gap:6px;height:20px;padding:0 6px;margin:0 -6px;border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.85);font-weight:500;}
+        .fg-lb-pos{width:10px;color:rgba(255,255,255,.4);font-weight:600;}
+        .fg-lb-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .fg-lb-r b{font-weight:500;color:inherit;}
+        .fg-lb-r[data-you]{background:rgba(232,194,106,.14);color:#f3dca0;font-weight:500;}
+        @media (prefers-reduced-motion:reduce){.fg-card,.fg-hole,.fg-row{transition:none}.fg-card:active{transform:none}.fg-fl{display:none}}
       `}</style>
       <div style={{...maxW,paddingTop:28,paddingBottom:4}}>
-        <div style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12,fontWeight:600,color:'rgba(255,255,255,.86)',letterSpacing:'.01em',marginBottom:14,background:'rgba(255,255,255,.06)',border:'1px solid rgba(255,255,255,.1)',boxShadow:'inset 0 1px 0 rgba(255,255,255,.06)',backdropFilter:'blur(12px) saturate(160%)',WebkitBackdropFilter:'blur(12px) saturate(160%)',borderRadius:100,padding:'5px 12px 5px 10px'}}><span aria-hidden style={{fontSize:13,lineHeight:1}}>⛳</span>Football Golf</div>
-        <div style={{fontSize:36,fontWeight:800,color:'white',letterSpacing:'-0.045em',lineHeight:.92}}>Pick your<br/>game</div>
+        <h1 style={{margin:0,fontSize:34,fontWeight:800,color:'white',letterSpacing:'-0.035em',lineHeight:1.05}}>Football Golf</h1>
+        <p style={{margin:'6px 0 0',fontSize:15,fontWeight:500,color:'rgba(255,255,255,.55)',letterSpacing:'-0.005em',lineHeight:1.35}}>Golf, played with football stats.</p>
       </div>
 
       {sharedResult&&(
@@ -6271,86 +6383,102 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
 
       <div style={{...maxW,marginTop:22,display:'flex',flexDirection:'column',gap:10}}>
 
-        {/* Solo — hero card */}
-        <button className="fg-card fg-hero" onClick={()=>setSetupStep('solo')}>
-          <img src="/holes/augusta/hole_12.png?v=21" alt="" />
-          <div style={{position:'relative',zIndex:1,maxWidth:'62%'}}>
-            <div style={{display:'inline-flex',alignItems:'center',gap:5,fontSize:9,fontWeight:800,color:'#22c55e',border:'1px solid rgba(34,197,94,.3)',background:'rgba(34,197,94,.14)',borderRadius:100,padding:'2px 8px',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:8}}>
-              <span style={{width:5,height:5,borderRadius:'50%',background:'#22c55e'}}/>Live
-            </div>
-            <div style={{fontSize:24,fontWeight:800,letterSpacing:'-.03em',lineHeight:1}}>Solo round</div>
-            <div style={{fontSize:12,color:'rgba(220,252,231,.7)',marginTop:5}}>Augusta, Pebble Beach, Wii Golf or random holes</div>
-          </div>
-        </button>
-
-        {/* vs Friend */}
-        <button className="fg-card" style={{'--h':290} as React.CSSProperties} onClick={()=>setSetupStep('vs-friend')}>
-          <span className="fg-tile">⚔️</span>
-          <div style={{flex:1,minWidth:0}}>
-            <div style={{fontSize:16,fontWeight:700,letterSpacing:'-.02em'}}>vs Friend</div>
-            <div style={{fontSize:12,color:'rgba(255,255,255,.45)',marginTop:2}}>Head to head · share a link</div>
-          </div>
-          <div style={{color:'rgba(255,255,255,.3)',fontSize:20,flexShrink:0}}>›</div>
-        </button>
-
-        {/* Tournament */}
-        <div className="fg-card" style={{'--h':85,cursor:'default',background:'linear-gradient(100deg,rgba(201,168,76,.18),transparent 65%),oklch(16% .04 265)',borderColor:'rgba(201,168,76,.25)'} as React.CSSProperties}>
-          <span className="fg-tile" style={{background:'linear-gradient(145deg,rgba(201,168,76,.55),rgba(120,90,30,.4))',borderColor:'rgba(232,200,120,.35)'}}>🏆</span>
-          <div style={{flex:1,minWidth:0}}>
-            <div style={{fontSize:16,fontWeight:700,letterSpacing:'-.02em'}}>Tournament</div>
-            <div style={{fontSize:12,color:'rgba(255,255,255,.45)',marginTop:2}}>Final round of a major</div>
-          </div>
-          <div style={{display:'flex',flexDirection:'column',gap:6,flexShrink:0,width:128}}>
-            <div style={{position:'relative'}}>
-              <select className="fg-select" value={selectedTournament} onChange={e=>setSelectedTournament(e.target.value)}>
-                {TOURNAMENTS.map(t=>(<option key={t.id} value={t.id}>{t.name}</option>))}
-                <option disabled>More coming soon</option>
-              </select>
-              <div style={{position:'absolute',right:8,top:'50%',transform:'translateY(-50%)',pointerEvents:'none',color:'rgba(243,226,179,.5)',fontSize:8}}>▼</div>
-            </div>
-            <button onClick={()=>onTournament(selectedTournament)} disabled={!metaReady}
-              style={{background:metaReady?'#c9a84c':'rgba(255,255,255,.06)',color:metaReady?'#0a0f1e':'rgba(255,255,255,.25)',border:'none',borderRadius:8,padding:'7px 10px',fontSize:12,fontWeight:800,cursor:metaReady?'pointer':'default',fontFamily:'inherit',whiteSpace:'nowrap'}}>
-              {metaReady||dataError?'Start →':'Loading…'}
-            </button>
-          </div>
+        {/* Play — Solo is the illustrated default; Head to head and Tournament are matching data tiles */}
+        <LobbyHoleCard {...LOBBY_HOLES.solo} title="Solo round" onClick={()=>setSetupStep('solo')} />
+        <div className="fg-pair">
+          <LobbyMatchCard title="Head to head" onClick={()=>setSetupStep('vs-friend')} />
+          <LobbyBoardCard title="Tournament" onClick={()=>setSetupStep('tournament')} />
         </div>
 
-        {/* Daily */}
-        <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,.35)',letterSpacing:'.08em',textTransform:'uppercase',margin:'8px 2px 0'}}>Today&apos;s challenges</div>
-        <div style={{display:'flex',gap:10}}>
-          {[
-            {label:'Pin Hunt',sub:'Daily par 3',icon:'📍',played:dailyPlayed,onClick:onDaily,h:25},
-            {label:'3-Hole Round',sub:'Daily round',icon:'🗓️',played:dailyRoundPlayed,onClick:onDailyRound,h:200},
-          ].map(d=>(
-            <button key={d.label} className="fg-daily" style={{'--h':d.h} as React.CSSProperties} onClick={d.onClick}>
-              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',width:'100%'}}>
-                <span style={{fontSize:22}}>{d.icon}</span>
-                <span style={{fontSize:9,fontWeight:800,letterSpacing:'.07em',textTransform:'uppercase',borderRadius:4,padding:'2px 6px',
-                  color:d.played?'#22c55e':'var(--color-accent-ink)',background:d.played?'rgba(34,197,94,.14)':'var(--color-accent-2)'}}>{d.played?'✓ Played':'Today'}</span>
-              </div>
-              <div style={{fontSize:15,fontWeight:700,color:'white',letterSpacing:'-.02em'}}>{d.label}</div>
-              <div style={{fontSize:11,color:'rgba(255,255,255,.45)',lineHeight:1.35}}>{d.sub}</div>
-            </button>
-          ))}
+        {/* Daily challenges */}
+        <h2 className="fg-sec">Daily challenges</h2>
+        <div className="fg-group">
+          <button className="fg-row" onClick={onDaily}>
+            <span className="fg-ico"><LobbyIcon name="target" size={19}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Closest to the pin</div>
+            {pinHuntStatus&&<span className="fg-row-v" data-done>✓ {pinHuntStatus}</span>}
+            <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
+          </button>
+          <button className="fg-row" onClick={onDailyRound}>
+            <span className="fg-ico"><LobbyIcon name="route" size={19}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>3-hole shootout</div>
+            {dayRoundStatus&&<span className="fg-row-v" data-done>✓ {dayRoundStatus}</span>}
+            <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
+          </button>
+        </div>
+
+        {/* You */}
+        <h2 className="fg-sec">You</h2>
+        <div className="fg-group">
+          <button className="fg-row" onClick={()=>setSetupStep('handicap')}>
+            <span className="fg-ico"><LobbyIcon name="trend" size={19}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Handicap</div>
+            {hcp&&<span className="fg-row-v">{hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)}</span>}
+            <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
+          </button>
+          <button className="fg-row" onClick={()=>setSetupStep('clubs')}>
+            <span className="fg-ico"><LobbyIcon name="shield" size={19}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Clubs</div>
+            {myClubs.length>0&&<span className="fg-row-v">{myClubs.length}</span>}
+            <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
+          </button>
         </div>
       </div>
-
-      <div style={{...maxW,marginTop:16,display:'flex',gap:8}}>
-        <div style={{flex:1,minWidth:0}}>
-          <HandicapCard globalRank={globalRank} expanded={hcpExpanded} onToggle={()=>{setHcpExpanded(v=>!v);setClubExpanded(false)}} />
-        </div>
-        <div style={{flex:1,minWidth:0}}>
-          <ClubSection onViewLobby={onViewLobby} expanded={clubExpanded} onToggle={()=>{setClubExpanded(v=>!v);setHcpExpanded(false)}} />
-        </div>
-      </div>
-      {hcpExpanded&&(()=>{
-        const hcp=getHandicapData()
-        const rounds:GolfRound[]=typeof window!=='undefined'?JSON.parse(localStorage.getItem('golf_rounds')??'[]'):[]
-        return <div style={maxW}><HandicapExpandedContent hcp={hcp} roundCount={rounds.length} /></div>
-      })()}
-      {clubExpanded&&<div style={maxW}><ClubExpandedPanel onViewLobby={onViewLobby} /></div>}
     </div>
   )
+
+  // ── Handicap / Clubs screens ──────────────────────────────────────────────────
+  if(setupStep==='handicap'||setupStep==='clubs') return(
+    <div className="gs-page">
+      <style>{GS_CSS}</style>
+      <div className="gs-col">
+        {setupStep==='handicap'
+          ? <>
+              <GsHeader title="Handicap" sub={hcp?`${hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)} · ${hcp.tier}${globalRank?` · #${globalRank} worldwide`:''}`:`Play ${5-Math.min(roundCount,4)} more round${5-Math.min(roundCount,4)===1?'':'s'} to get your handicap`} onBack={()=>setSetupStep('home')} />
+              <HandicapExpandedContent hcp={hcp} roundCount={roundCount} />
+            </>
+          : <>
+              <GsHeader title="Clubs" sub="Play and compare with your group" onBack={()=>setSetupStep('home')} />
+              <ClubExpandedPanel onViewLobby={onViewLobby} />
+            </>}
+      </div>
+    </div>
+  )
+
+  // ── Tournament screen ─────────────────────────────────────────────────────────
+  if(setupStep==='tournament'){
+    const t=TOURNAMENTS.find(x=>x.id===selectedTournament)??TOURNAMENTS[0]
+    return(
+      <div className="gs-page">
+        <style>{GS_CSS}</style>
+        <div className="gs-col">
+          <GsHeader title="Tournament" sub="Play the final round of a major" onBack={()=>setSetupStep('home')} />
+          <div className="gs-sec">
+            <div className="gs-lbl">Major</div>
+            <div className="gs-modes">
+              {TOURNAMENTS.map(x=>(
+                <button key={x.id} className="gs-mode" aria-pressed={x.id===t.id} onClick={()=>setSelectedTournament(x.id)}>
+                  <div style={{flex:1}}>
+                    <div className="gs-mode-title">{x.name}</div>
+                    <div className="gs-mode-desc">{REAL_COURSES.find(c=>c.id===x.course)?.name ?? x.course}</div>
+                  </div>
+                  {x.id===t.id&&<div className="gs-dot"/>}
+                </button>
+              ))}
+            </div>
+            <div className="gs-note">More majors coming soon</div>
+          </div>
+          <div className="gs-sec" style={{marginBottom:24}}>
+            <div className="gs-mode-desc" style={{lineHeight:1.5}}>{t.description}</div>
+          </div>
+          {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
+          <button className="gs-cta" onClick={()=>onTournament(t.id)} disabled={!metaReady}>
+            {metaReady||dataError?'Start round →':<GsLoading />}
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   // ── Solo config screen ────────────────────────────────────────────────────────
   if(setupStep==='solo'){
@@ -6420,7 +6548,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
     <div className="gs-page">
       <style>{GS_CSS}</style>
       <div className="gs-col">
-        <GsHeader title="vs Friend" onBack={()=>setSetupStep('home')} />
+        <GsHeader title="Head to head" onBack={()=>setSetupStep('home')} />
 
         {/* Mode selection */}
         <div className="gs-sec">
@@ -6577,7 +6705,7 @@ function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,
 function DailySetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
   const todayKey = new Date().toISOString().slice(0,10)
   const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_${todayKey}`)
-  return <DailyGateScreen title="Pin Hunt" eyebrow="Today's hole" cardTitle="Par 3 · Island Green" cardDesc="One tee shot · closest to the pin wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
+  return <DailyGateScreen title="Closest to the pin" eyebrow="Today's hole" cardTitle="Par 3 · Island Green" cardDesc="One tee shot · closest to the pin wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
 }
 
 type DailyEntry = { player_name:string; distance_from_pin:number|null; is_oob:boolean }
@@ -6688,7 +6816,7 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
 function DailyRoundSetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
   const todayKey = new Date().toISOString().slice(0,10)
   const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_round_${todayKey}`)
-  return <DailyGateScreen title="3-Hole Round" eyebrow="Today's challenge" cardTitle="3 Seeded Holes" cardDesc="Pebble Beach or Augusta · lowest score wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
+  return <DailyGateScreen title="3-hole shootout" eyebrow="Today's challenge" cardTitle="3 Seeded Holes" cardDesc="Pebble Beach or Augusta · lowest score wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
 }
 
 type DailyRoundEntry = { player_name:string; total_strokes:number; score_to_par:number }
@@ -6722,7 +6850,7 @@ function DailyRoundDoneScreen({result,leaderboard,playerName,onBack}:{
       <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:'0 0 16px 0'}}>← Back</button>
 
       <div style={{textAlign:'center',marginBottom:20}}>
-        <div style={{fontSize:24,fontWeight:900,color:'white'}}>🏌️ 3-Hole Round</div>
+        <div style={{fontSize:24,fontWeight:900,color:'white'}}>🏌️ 3-hole shootout</div>
         <div style={{fontSize:12,color:'rgba(255,255,255,0.35)',marginTop:4}}>{today}</div>
       </div>
 
