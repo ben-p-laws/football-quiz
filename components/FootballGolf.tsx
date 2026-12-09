@@ -6091,6 +6091,7 @@ const GS_CSS = `
 .gs-title{font-size:28px;font-weight:800;color:var(--color-ink);letter-spacing:-.04em;line-height:.93;margin:0;}
 .gs-sub{font-size:13px;font-weight:500;color:var(--color-muted);margin-top:8px;}
 .gs-head{margin-bottom:24px;}
+.gs-solo{padding-top:16px;}.gs-solo .gs-head{margin-bottom:14px;}
 .gs-sec{border-bottom:1px solid var(--color-rule);padding-bottom:14px;margin-bottom:14px;}
 .gs-lbl{font-size:10px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:9px;}
 .gs-seg{display:flex;background:rgb(255 255 255 / .06);border-radius:12px;padding:3px;gap:3px;}
@@ -6213,6 +6214,8 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   },[])
 
   const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'>(initialStep)
+  // Solo is real courses only (Ben, 2026-12-09): never let a stale 'random' stick
+  useEffect(()=>{ if(setupStep==='solo'&&courseMode!=='real') setCourseMode('real') },[setupStep,courseMode,setCourseMode])
   const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
   const maxW:React.CSSProperties = {width:'100%',maxWidth:420}
 
@@ -6356,16 +6359,8 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
     return(
       <div className="gs-page">
         <style>{GS_CSS}</style>
-        <div className="gs-col">
+        <div className="gs-col gs-solo">
           <GsHeader title="Solo round" onBack={()=>setSetupStep('home')} />
-
-          <div className="gs-sec">
-            <div className="gs-lbl">Course type</div>
-            <div className="gs-seg">
-              <button aria-pressed={courseMode==='real'} onClick={()=>setCourseMode('real')}>Real course</button>
-              <button aria-pressed={courseMode==='random'} onClick={()=>setCourseMode('random')}>Random holes</button>
-            </div>
-          </div>
 
           {courseMode==='real'&&(
             <div className="gs-sec">
@@ -6397,7 +6392,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
             {wii&&<div className="gs-note">Wii Sports has 9 holes</div>}
           </div>
 
-          <div className="gs-sec" style={{marginBottom:28}}>
+          <div className="gs-sec" style={{marginBottom:20}}>
             <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
           </div>
 
