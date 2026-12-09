@@ -6253,7 +6253,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
         @media (prefers-reduced-motion:reduce){.fg-card,.fg-tile,.fg-hero img,.fg-daily{transition:none}}
       `}</style>
       <div style={{...maxW,paddingTop:28,paddingBottom:4}}>
-        <div style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:10,fontWeight:700,color:'var(--color-accent-2-text)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:12,background:'rgba(190,242,100,.1)',border:'1px solid rgba(190,242,100,.22)',borderRadius:100,padding:'4px 10px'}}>⛳ Football Golf</div>
+        <div style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:12,fontWeight:600,color:'rgba(255,255,255,.86)',letterSpacing:'.01em',marginBottom:14,background:'rgba(255,255,255,.06)',border:'1px solid rgba(255,255,255,.1)',boxShadow:'inset 0 1px 0 rgba(255,255,255,.06)',backdropFilter:'blur(12px) saturate(160%)',WebkitBackdropFilter:'blur(12px) saturate(160%)',borderRadius:100,padding:'5px 12px 5px 10px'}}><span aria-hidden style={{fontSize:13,lineHeight:1}}>⛳</span>Football Golf</div>
         <div style={{fontSize:36,fontWeight:800,color:'white',letterSpacing:'-0.045em',lineHeight:.92}}>Pick your<br/>game</div>
       </div>
 
