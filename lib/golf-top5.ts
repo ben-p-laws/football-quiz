@@ -195,30 +195,34 @@ export function top5Label(s: Top5Spec, n: Namer): string {
   return `${lg} ${st}${w}`
 }
 
-// The bold part of the question card: leagues, stat and window, e.g. "La Liga + Serie A Goals (since 91/92)".
-// A single-season question keeps its season for the filter part ("... in 04/05").
-export function top5StatLabel(s: Top5Spec): string {
-  const single = s.to && s.to - s.from === 1
-  if (isPlOnly(s.leagues) && !single && !windowText(s)) return `PL ${STAT_LABEL[s.stat]}`
-  return `${leaguePhrase(s.leagues)} ${STAT_LABEL[s.stat]}${single ? '' : windowText(s)}`
+// The question card shows a small context line (leagues and seasons) above the stat and filter:
+//   LA LIGA · SINCE 00/01
+//   Goals + Assists by Real Betis players
+export function top5Context(s: Top5Spec): string {
+  const lg = s.leagues.length === TOP5_LEAGUES.length ? 'Top 5 leagues'
+    : s.leagues.map(l => TOP5_LEAGUES[l].name).join(' + ')
+  let when: string
+  if (s.to && s.to - s.from === 1) when = `${seasonText(s.from)} season`
+  else if (isPlOnly(s.leagues) && s.from <= TOP5_LEAGUES[0].start) when = s.to ? `Before ${seasonText(s.to)}` : 'All-time'
+  else when = s.to ? `${seasonText(s.from)} to ${seasonText(s.to - 1)}` : `Since ${seasonText(s.from)}`
+  return `${lg} · ${when}`
 }
 
 export function top5FilterLabel(s: Top5Spec, n: Namer): string {
-  if (s.to && s.to - s.from === 1) return `in ${seasonText(s.from)}`
   const noun = s.stat === 'clean_sheets' ? 'goalkeepers' : 'players'
   if (s.club && s.cont) return `${n.cont(s.cont)} ${s.club} ${noun}`
   if (s.club)   return `${s.club} ${noun}`
   if (s.nat)    return `${n.nat(s.nat)} ${noun}`
   if (s.cont)   return `${n.cont(s.cont)} ${noun}`
   if (s.letter) return `${noun} with surname starting with ${s.letter}`
-  return `All ${noun}`
+  return ''   // everyone: the context line already says which leagues
 }
 
 // ── Picking questions ────────────────────────────────────────────────────────
 
 export type Top5Kind = 'nat' | 'club' | 'cc' | 'cont' | 'all' | 'letter'
 export type Top5Pick = {
-  spec: Top5Spec; label: string; statLabel: string; filterLabel: string
+  spec: Top5Spec; label: string; statLabel: string; context: string; filterLabel: string
   natFilter?: string; continentFilter?: string; clubFilter?: string; letterFilter?: string
 }
 
@@ -227,12 +231,14 @@ const BASE_SHORT: Top5Stat[] = [...BASE_LONG, 'yellow_cards', 'clean_sheets']
 const SINCE_YEARS  = [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018]
 const BEFORE_YEARS = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019]
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
+// With several leagues selected, the share of non-club questions about just one of them
+const SINGLE_LEAGUE_SHARE = 0.85
 const rand = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)]
 const shuffle = <T,>(a: T[]): T[] => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
 
 function pick(ix: Top5Index, s: Top5Spec, n: Namer): Top5Pick {
   return {
-    spec: s, label: top5Label(s, n), statLabel: top5StatLabel(s), filterLabel: top5FilterLabel(s, n),
+    spec: s, label: top5Label(s, n), statLabel: STAT_LABEL[s.stat], context: top5Context(s), filterLabel: top5FilterLabel(s, n),
     natFilter: s.nat, continentFilter: s.cont, clubFilter: s.club, letterFilter: s.letter,
   }
 }
@@ -259,13 +265,16 @@ export function pickTop5Category(ix: Top5Index, o: {
     return ix.continents.flatMap(cont => ix.clubPool.map(club => ({ cont, club })))
   }
 
+  const oneLeague = () => ix.leagues.length > 1 && Math.random() < SINGLE_LEAGUE_SHARE ? [rand(ix.leagues)] : ix.leagues
+
   for (let attempt = 0; attempt < 120; attempt++) {
     const kind = sampleKind()
     const stat = rand(freshBase.length ? freshBase : base)
     const temporal = (kind === 'nat' || kind === 'cont' || kind === 'all') && (stat === 'goals' || stat === 'goals_assists') && Math.random() < 0.4
     for (const f of shuffle(candidates(kind)).slice(0, 12)) {
-      // A club question counts only the club's own league
-      const leagues = f.club ? [CLUB_LEAGUE.get(f.club)!] : ix.leagues
+      // A club question counts only the club's own league; other questions are mostly about one of the
+      // selected leagues too (like the PL mode), and sometimes all of them together
+      const leagues = f.club ? [CLUB_LEAGUE.get(f.club)!] : oneLeague()
       const start = statStart(stat, leagues)
       let from = start, to: number | undefined
       if (temporal) {
@@ -288,9 +297,10 @@ export function pickTop5Category(ix: Top5Index, o: {
 export function pickTop5SeasonCategory(ix: Top5Index, namer: Namer): Top5Pick {
   for (let attempt = 0; attempt < 30; attempt++) {
     const stat = rand<Top5Stat>(['goals', 'assists', 'yellow_cards'])
-    const start = statStart(stat, ix.leagues)
+    const leagues = ix.leagues.length > 1 && Math.random() < SINGLE_LEAGUE_SHARE ? [rand(ix.leagues)] : ix.leagues
+    const start = statStart(stat, leagues)
     const y = start + Math.floor(Math.random() * (LAST_SEASON - start + 1))
-    const s: Top5Spec = { stat, leagues: ix.leagues, from: y, to: y + 1 }
+    const s: Top5Spec = { stat, leagues, from: y, to: y + 1 }
     if (top5Top3(ix, s) >= 10) return pick(ix, s, namer)
   }
   return pick(ix, { stat: 'goals', leagues: ix.leagues, from: LAST_SEASON, to: LAST_SEASON + 1 }, namer)

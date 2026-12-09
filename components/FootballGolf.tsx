@@ -45,7 +45,7 @@ type StatKey = 'goals'|'assists'|'goals_assists'|'appearances'|'apps_minus_goals
                'yellow_cards'|'clean_sheets'|
                `goals_since_${SinceYear}`|`ga_since_${SinceYear}`|
                `goals_before_${BeforeYear}`|`ga_before_${BeforeYear}`
-type Category = { key: StatKey; label: string; statLabel: string; clubFilter?: string; natFilter?: string; continentFilter?: string; seasonFilter?: string; letterFilter?: string; competitionFilter?: string; clubScope?: CompScope; top5?: Top5Spec; filterLabel?: string }
+type Category = { key: StatKey; label: string; statLabel: string; clubFilter?: string; natFilter?: string; continentFilter?: string; seasonFilter?: string; letterFilter?: string; competitionFilter?: string; clubScope?: CompScope; top5?: Top5Spec; filterLabel?: string; context?: string }
 
 const SINCE_YEARS = [2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018]
 const BEFORE_YEARS = [2010,2011,2012,2013,2014,2015,2016,2017,2018,2019]
@@ -161,7 +161,7 @@ function makeCategoryLabel(stat: StatKey, f: FilterSpec, isEuro = false): { labe
 }
 
 function makeFilterLabel(cat: Category): string {
-  if (cat.filterLabel) return cat.filterLabel
+  if (cat.filterLabel !== undefined) return cat.filterLabel
   const noun = cat.key === 'clean_sheets' ? 'goalkeepers' : 'players'
   if (cat.seasonFilter) {
     const [y1, y2] = cat.seasonFilter.split('-')
@@ -1694,7 +1694,7 @@ export default function FootballGolf(){
     : 0
 
   function top5Category(p: Top5Pick): Category {
-    return { key: p.spec.stat, label: p.label, statLabel: p.statLabel, filterLabel: p.filterLabel, top5: p.spec,
+    return { key: p.spec.stat, label: p.label, statLabel: p.statLabel, context: p.context, filterLabel: p.filterLabel, top5: p.spec,
       natFilter: p.natFilter, continentFilter: p.continentFilter, clubFilter: p.clubFilter, letterFilter: p.letterFilter,
       seasonFilter: p.spec.to && p.spec.to - p.spec.from === 1 ? `${p.spec.from}-${p.spec.to}` : undefined }
   }
@@ -4128,7 +4128,7 @@ export default function FootballGolf(){
                 teeRouteId={branchChoice.teeRoute}
                 ballPosFrac={ballFrac}
                 questionStat={question?.statLabel}
-                questionFilter={question ? makeFilterLabel(question) : undefined}
+                questionFilter={question ? (makeFilterLabel(question) || question.context) : undefined}
                 onPick={branchPicker === 'tee' ? pickTeeRoute : pickSubRoute}
               />
             )
@@ -4231,10 +4231,11 @@ export default function FootballGolf(){
                 </div>
               )
               const filterText = makeFilterLabel(shownQ)
-              const showBy = !filterText.startsWith('in ') && !filterText.startsWith('All ')
+              const showBy = !!filterText && !filterText.startsWith('in ') && !filterText.startsWith('All ')
               return (
                 <div style={{padding:'4px 0 8px',borderBottom:'1px solid var(--color-rule)',flexShrink:0,fontSize:17,lineHeight:1.3}}>
                   {waitingOnOpp&&<div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>{h2hOppName||oppWord}'s shot</div>}
+                  {shownQ.context&&<div data-testid="golf-question-context" style={{fontSize:11,fontWeight:700,color:'var(--color-accent-2)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:3}}>{shownQ.context}</div>}
                   <span style={{fontWeight:800,color:'white'}}>{shownQ.statLabel}</span>
                   {showBy && <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}> by </span>}
                   <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}>{showBy ? filterText : ` ${filterText}`}</span>
