@@ -79,3 +79,14 @@
 }
 @media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
 @media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; --gap-columns: 16px; } }
+
+/* Football Golf (app/football-golf/layout.tsx): logo red instead of lime.
+   Fills use the brand red with white text (4.6:1); red text and focus rings on the dark
+   background use a lighter tint of it, since the brand red itself is only 4.1:1 there. */
+.golf-theme {
+  display: contents;
+  --color-accent-2: var(--color-brand-red);
+  --color-accent-ink: #fff;
+  --color-accent-2-text: #ff6b70;
+  --color-focus: #ff6b70;
+}

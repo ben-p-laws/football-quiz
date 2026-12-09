@@ -2582,15 +2582,15 @@ export default function FootballGolf(){
     const par=currentHole?.par??4
     const diff=finalStrokes-par
     const resultMap:{[k:number]:{label:string;color:string}}={
-      [-3]:{label:'Albatross',color:'var(--color-accent-2)'},
-      [-2]:{label:'Eagle',color:'var(--color-accent-2)'},
+      [-3]:{label:'Albatross',color:'var(--color-success)'},
+      [-2]:{label:'Eagle',color:'var(--color-success)'},
       [-1]:{label:'Birdie',color:'var(--color-success)'},
       [0]: {label:'Par',color:'var(--color-ink)'},
       [1]: {label:'Bogey',color:'var(--color-warning)'},
       [2]: {label:'Double Bogey',color:'var(--color-error)'},
       [3]: {label:'Triple Bogey',color:'var(--color-error)'},
     }
-    const res=resultMap[diff]??(diff<0?{label:'Albatross',color:'var(--color-accent-2)'}:{label:`+${diff}`,color:'var(--color-error)'})
+    const res=resultMap[diff]??(diff<0?{label:'Albatross',color:'var(--color-success)'}:{label:`+${diff}`,color:'var(--color-error)'})
     setHoleResult({...res,diff})
 
     if(h2hStep==='playing'){
@@ -4235,7 +4235,7 @@ export default function FootballGolf(){
               return (
                 <div style={{padding:'4px 0 8px',borderBottom:'1px solid var(--color-rule)',flexShrink:0,fontSize:17,lineHeight:1.3}}>
                   {waitingOnOpp&&<div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>{h2hOppName||oppWord}'s shot</div>}
-                  {shownQ.context&&<div data-testid="golf-question-context" style={{fontSize:11,fontWeight:700,color:'var(--color-accent-2)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:3}}>{shownQ.context}</div>}
+                  {shownQ.context&&<div data-testid="golf-question-context" style={{fontSize:11,fontWeight:700,color:'var(--color-accent-2-text)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:3}}>{shownQ.context}</div>}
                   <span style={{fontWeight:800,color:'white'}}>{shownQ.statLabel}</span>
                   {showBy && <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}> by </span>}
                   <span style={{fontWeight:500,color:'rgba(255,255,255,0.6)'}}>{showBy ? filterText : ` ${filterText}`}</span>
@@ -5067,7 +5067,7 @@ const PICK_CSS = `
   .fg-pick::placeholder { color:var(--color-muted); font-weight:600; }
   .fg-pick[aria-disabled="true"]:not(.fg-pick-done) { background:transparent; border-style:dashed; }
   .fg-pick[aria-disabled="true"]::placeholder { color:rgb(255 255 255 / .35); }
-  .fg-pick:focus { border-color:var(--color-accent-2); box-shadow:0 0 0 3px oklch(88% .195 115 / .2); }
+  .fg-pick:focus { border-color:var(--color-accent-2); box-shadow:0 0 0 3px color-mix(in oklch,var(--color-accent-2) 20%,transparent); }
   .fg-pick:focus::placeholder { color:transparent; }
   .fg-pick-done { background:rgb(255 255 255 / .05); border-color:rgb(255 255 255 / .08); }
   .fg-pick-clear { position:absolute; right:-6px; top:50%; transform:translateY(-50%); width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:none; border:none; padding:0; color:var(--color-muted); font-size:18px; line-height:1; cursor:pointer; font-family:inherit; }
@@ -6011,7 +6011,7 @@ const GS_CSS = `
 .gs-seg button[aria-pressed="true"]{background:var(--color-paper-3);color:var(--color-ink);font-weight:700;box-shadow:inset 0 1px 0 rgb(255 255 255 / .08);}
 .gs-seg button:disabled,.gs-seg button[aria-disabled="true"]{opacity:.4;cursor:not-allowed;}
 .gs-leagues-head{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--color-muted);}
-.gs-leagues-head button{background:none;border:none;color:var(--color-accent-2);font:700 12px inherit;cursor:pointer;padding:4px 0;}
+.gs-leagues-head button{background:none;border:none;color:var(--color-accent-2-text);font:700 12px inherit;cursor:pointer;padding:4px 0;}
 .gs-leagues{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
 .gs-league{flex:1 1 calc(33% - 8px);white-space:nowrap;min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border-radius:10px;border:1.5px dashed rgb(255 255 255 / .2);background:transparent;color:var(--color-muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;}
 .gs-league[aria-pressed="true"]{border:1.5px solid var(--color-accent-2);background:color-mix(in oklch,var(--color-accent-2) 14%,transparent);color:white;font-weight:700;}
@@ -6025,7 +6025,7 @@ const GS_CSS = `
 .gs-data-err button{flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;}
 .gs-field{display:block;width:100%;min-height:48px;background:var(--color-paper-3);color:var(--color-ink);border:1px solid rgb(255 255 255 / .12);border-radius:12px;padding:0 14px;font-size:16px;font-weight:500;font-family:inherit;outline:none;}
 .gs-field::placeholder{color:var(--color-muted);}
-.gs-field:focus{border-color:var(--color-focus);box-shadow:0 0 0 3px oklch(88% .195 115 / .25);}
+.gs-field:focus{border-color:var(--color-focus);box-shadow:0 0 0 3px color-mix(in oklch,var(--color-accent-2) 25%,transparent);}
 .gs-field.gs-warn{border-color:#f59e0b;}
 .gs-selwrap{position:relative;}
 .gs-selwrap select{appearance:none;-webkit-appearance:none;padding-right:40px;cursor:pointer;font-weight:600;}
@@ -6050,8 +6050,8 @@ const GS_CSS = `
 .gs-mode-desc{font-size:12px;color:var(--color-muted);margin-top:2px;}
 .gs-dot{width:6px;height:6px;border-radius:50%;background:var(--color-accent-2);flex-shrink:0;}
 .gs-cta{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px;border:none;border-radius:100px;background:var(--color-accent-2);color:var(--color-accent-ink);font-size:15px;font-weight:800;letter-spacing:-.01em;font-family:inherit;cursor:pointer;
-  box-shadow:0 8px 20px -8px oklch(88% .195 115 / .7);transition:transform var(--dur-micro,120ms) var(--ease-out),box-shadow var(--dur-micro,120ms);}
-.gs-cta:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 26px -8px oklch(88% .195 115 / .85);}
+  box-shadow:0 8px 20px -8px color-mix(in oklch,var(--color-accent-2) 70%,transparent);transition:transform var(--dur-micro,120ms) var(--ease-out),box-shadow var(--dur-micro,120ms);}
+.gs-cta:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 26px -8px color-mix(in oklch,var(--color-accent-2) 85%,transparent);}
 .gs-cta:active:not(:disabled){transform:none;}
 .gs-cta:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px;}
 .gs-cta:disabled{background:rgb(255 255 255 / .08);color:rgb(255 255 255 / .35);box-shadow:none;cursor:default;}
@@ -6165,7 +6165,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
         @media (prefers-reduced-motion:reduce){.fg-card,.fg-tile,.fg-hero img,.fg-daily{transition:none}}
       `}</style>
       <div style={{...maxW,paddingTop:28,paddingBottom:4}}>
-        <div style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:10,fontWeight:700,color:'#bef264',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:12,background:'rgba(190,242,100,.1)',border:'1px solid rgba(190,242,100,.22)',borderRadius:100,padding:'4px 10px'}}>⛳ Football Golf</div>
+        <div style={{display:'inline-flex',alignItems:'center',gap:6,fontSize:10,fontWeight:700,color:'var(--color-accent-2-text)',letterSpacing:'.08em',textTransform:'uppercase',marginBottom:12,background:'rgba(190,242,100,.1)',border:'1px solid rgba(190,242,100,.22)',borderRadius:100,padding:'4px 10px'}}>⛳ Football Golf</div>
         <div style={{fontSize:36,fontWeight:800,color:'white',letterSpacing:'-0.045em',lineHeight:.92}}>Pick your<br/>game</div>
       </div>
 
@@ -6238,7 +6238,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',width:'100%'}}>
                 <span style={{fontSize:22}}>{d.icon}</span>
                 <span style={{fontSize:9,fontWeight:800,letterSpacing:'.07em',textTransform:'uppercase',borderRadius:4,padding:'2px 6px',
-                  color:d.played?'#22c55e':'#0a0f1e',background:d.played?'rgba(34,197,94,.14)':'#d9f99d'}}>{d.played?'✓ Played':'Today'}</span>
+                  color:d.played?'#22c55e':'var(--color-accent-ink)',background:d.played?'rgba(34,197,94,.14)':'var(--color-accent-2)'}}>{d.played?'✓ Played':'Today'}</span>
               </div>
               <div style={{fontSize:15,fontWeight:700,color:'white',letterSpacing:'-.02em'}}>{d.label}</div>
               <div style={{fontSize:11,color:'rgba(255,255,255,.45)',lineHeight:1.35}}>{d.sub}</div>
@@ -6803,7 +6803,7 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
   const pill:React.CSSProperties  = {width:'100%',height:48,borderRadius:999,fontSize:16,fontWeight:800,cursor:'pointer',fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center',gap:8}
   const secondary:React.CSSProperties = {background:'rgb(255 255 255 / .06)',border:'1px solid var(--color-rule)',color:'var(--color-ink)'}
   const card:React.CSSProperties  = {background:'var(--color-paper-2)',borderRadius:16,border:'1px solid oklch(76% 0.13 150 / .3)',padding:'4px 16px'}
-  const textBtn:React.CSSProperties = {background:'none',border:'none',padding:'8px 0',color:'var(--color-accent-2)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}
+  const textBtn:React.CSSProperties = {background:'none',border:'none',padding:'8px 0',color:'var(--color-accent-2-text)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit'}
   const tab:React.CSSProperties = {fontVariantNumeric:'tabular-nums'}
 
   const meIdx  = submitted ? leaderboard.findIndex(e=>e.username===name.trim() && e.vs_par===vsPar && e.strokes===totalStrokes) : -1

@@ -20,7 +20,7 @@ export const HUD_CSS = `
 .g3d .overall .ov{display:flex;flex-direction:column;align-items:center}
 .g3d .overall .ov b{font-size:28px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;margin-top:2px}
 .g3d .soundbtn{margin-right:-6px}
-.g3d .soundbtn[aria-pressed=true] span{color:var(--color-accent-2);border-color:currentColor}
+.g3d .soundbtn[aria-pressed=true] span{color:var(--color-accent-2-text);border-color:currentColor}
 .g3d .rulesbtn{background:transparent;border:0;padding:0;margin:-11px -11px 0 0;width:44px;height:44px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit}
 .g3d .rulesbtn span{border:1px solid rgb(255 255 255 / .16);color:var(--color-muted);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;box-sizing:border-box}
 

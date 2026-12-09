@@ -226,7 +226,7 @@ export const PICK_CSS = `
   .fg-pick::placeholder { color:var(--color-muted); font-weight:600; }
   .fg-pick[aria-disabled="true"]:not(.fg-pick-done) { background:transparent; border-style:dashed; }
   .fg-pick[aria-disabled="true"]::placeholder { color:rgb(255 255 255 / .35); }
-  .fg-pick:focus { border-color:var(--color-accent-2); box-shadow:0 0 0 3px oklch(88% .195 115 / .2); }
+  .fg-pick:focus { border-color:var(--color-accent-2); box-shadow:0 0 0 3px color-mix(in oklch,var(--color-accent-2) 20%,transparent); }
   .fg-pick:focus::placeholder { color:transparent; }
   .fg-pick-done { background:rgb(255 255 255 / .05); border-color:rgb(255 255 255 / .08); }
   .fg-pick-clear { position:absolute; right:-6px; top:50%; transform:translateY(-50%); width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:none; border:none; padding:0; color:var(--color-muted); font-size:18px; line-height:1; cursor:pointer; font-family:inherit; }

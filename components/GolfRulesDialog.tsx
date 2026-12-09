@@ -26,7 +26,7 @@ const CSS = `
 .grd-tile{flex-shrink:0;width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg, oklch(55% .15 var(--h) / .45), oklch(35% .1 var(--h) / .35));border:1px solid oklch(75% .13 var(--h) / .3);color:oklch(88% .12 var(--h))}
 .grd-text{font-size:15px;font-weight:500;line-height:1.4;color:var(--color-ink-2)}
 .grd-text b{font-weight:700;color:var(--color-ink)}
-.grd-cta{width:100%;min-height:48px;border:none;border-radius:100px;background:var(--color-accent-2);color:#0a0f1e;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px -8px oklch(88% .195 115 / .7)}
+.grd-cta{width:100%;min-height:48px;border:none;border-radius:100px;background:var(--color-accent-2);color:var(--color-accent-ink);font-size:15px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 8px 20px -8px color-mix(in oklch,var(--color-accent-2) 70%,transparent)}
 @media (min-width:720px){
   .grd-scrim{align-items:center;padding:24px}
   .grd{width:420px;max-width:100%;border:1px solid var(--color-rule);border-radius:16px;padding:24px;box-shadow:0 24px 50px -16px rgb(0 0 0 / .6);animation-name:grd-pop}
