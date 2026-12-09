@@ -36,24 +36,37 @@ const COLS = 'name_display,year_id,games,goals,assists,gk_clean_sheets,cards_yel
 
 type DbRow = Record<string, unknown>
 
-async function fetchAll(table: string, columns: string): Promise<DbRow[]> {
+// Supabase serves at most 1000 rows a request. Reading ~100 pages one after another took ~48s on a
+// cold server, so count first and read the pages in parallel (ordered by id so pages don't overlap).
+const PAGE = 1000, CONCURRENCY = 16
+async function fetchAll(table: string, columns: string, skipComp?: string): Promise<DbRow[]> {
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
-  const all: DbRow[] = []
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await db.from(table).select(columns).range(offset, offset + 999)
-    if (error) throw new Error(`${table} read failed at offset ${offset}: ${error.message}`)
-    if (!data?.length) break
-    all.push(...(data as unknown as DbRow[]))
-    if (data.length < 1000) break
+  let head = db.from(table).select('id', { count: 'exact', head: true })
+  if (skipComp) head = head.neq('comp_name_abbr', skipComp)
+  const { count, error: countErr } = await head
+  if (countErr) throw new Error(`${table} count failed: ${countErr.message}`)
+  if (!count) throw new Error(`${table} returned no rows`)
+  const pages: DbRow[][] = []
+  let next = 0
+  const worker = async () => {
+    while (next * PAGE < count) {
+      const p = next++
+      let q = db.from(table).select(columns)
+      if (skipComp) q = q.neq('comp_name_abbr', skipComp)
+      const { data, error } = await q.order('id').range(p * PAGE, p * PAGE + PAGE - 1)
+      if (error) throw new Error(`${table} read failed at offset ${p * PAGE}: ${error.message}`)
+      pages[p] = data as unknown as DbRow[]
+    }
   }
-  if (!all.length) throw new Error(`${table} returned no rows`)
-  return all
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker))
+  return pages.flat()
 }
 
 async function build(): Promise<Top5Data> {
   const [plRows, top5Rows] = await Promise.all([
     fetchAll('player_seasons', COLS),
-    fetchAll('top_5_leagues_player_seasons', COLS + ',comp_name_abbr'),
+    // PL rows in this table duplicate player_seasons, so don't fetch them
+    fetchAll('top_5_leagues_player_seasons', COLS + ',comp_name_abbr', 'eng Premier League'),
   ])
   const names: string[] = [], clubs: string[] = [], rows: number[][] = []
   const nameIdx = new Map<string, number>(), clubIdx = new Map<string, number>()
@@ -88,7 +101,8 @@ async function build(): Promise<Top5Data> {
   return { names, nats, clubs, rows }
 }
 
-// Kept in memory per server instance (the payload is too big for Next's 2 MB data cache)
+// Kept in memory per server instance (the payload is too big for Next's 2 MB data cache). The data
+// only changes when a season is reloaded, so browsers keep it an hour and the CDN a day.
 const TTL = 6 * 3600 * 1000
 let cached: { at: number; data: Promise<Top5Data> } | null = null
 function getData(): Promise<Top5Data> {
@@ -104,7 +118,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   try {
     const data = await getData()
-    const headers = { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' }
+    const headers = { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' }
     if (searchParams.get('names') === '1') return NextResponse.json({ playerNames: [...data.names].sort() }, { headers })
     if (searchParams.get('data') === '1') return NextResponse.json(data, { headers })
     return NextResponse.json({ error: 'Unknown query' }, { status: 400 })
