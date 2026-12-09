@@ -6009,7 +6009,15 @@ const GS_CSS = `
 .gs-seg button{flex:1;min-height:44px;border:none;border-radius:8px;background:transparent;color:var(--color-muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;padding:0 6px;}
 .gs-seg button[aria-pressed="true"]{background:var(--color-paper-3);color:var(--color-ink);font-weight:700;box-shadow:inset 0 1px 0 rgb(255 255 255 / .08);}
 .gs-seg button:disabled,.gs-seg button[aria-disabled="true"]{opacity:.4;cursor:not-allowed;}
-.gs-leagues button{flex:1 1 30%;}
+.gs-leagues-head{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--color-muted);}
+.gs-leagues-head button{background:none;border:none;color:var(--color-accent-2);font:700 12px inherit;cursor:pointer;padding:4px 0;}
+.gs-leagues{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;}
+.gs-league{flex:1 1 calc(33% - 8px);white-space:nowrap;min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border-radius:10px;border:1.5px dashed rgb(255 255 255 / .2);background:transparent;color:var(--color-muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;}
+.gs-league[aria-pressed="true"]{border:1.5px solid var(--color-accent-2);background:color-mix(in oklch,var(--color-accent-2) 14%,transparent);color:white;font-weight:700;}
+.gs-league[aria-disabled="true"]{cursor:not-allowed;}
+.gs-league:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;}
+.gs-league-tick{width:18px;height:18px;flex-shrink:0;border-radius:50%;border:1.5px solid rgb(255 255 255 / .3);display:grid;place-items:center;font-size:11px;font-weight:900;line-height:1;}
+.gs-league[aria-pressed="true"] .gs-league-tick{border-color:var(--color-accent-2);background:var(--color-accent-2);color:var(--color-accent-ink);}
 .gs-seg button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;}
 .gs-note{font-size:12px;color:var(--color-muted);margin-top:8px;}
 .gs-data-err{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--color-error);background:color-mix(in srgb,var(--color-error) 10%,transparent);color:var(--color-error);font-size:13px;font-weight:600;}
@@ -6310,13 +6318,19 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
               <button aria-pressed={dataMode==='top5'} data-testid="golf-dataset-top5" onClick={()=>setDataMode('top5')}>Top 5 Leagues</button>
             </div>
             {dataMode==='top5'&&<>
-              <div className="gs-seg gs-leagues" role="group" aria-label="Leagues" style={{marginTop:8,flexWrap:'wrap'}}>
+              <div className="gs-leagues-head">
+                <span data-testid="golf-leagues-count">{top5Leagues.length} of {TOP5_LEAGUES.length} leagues selected</span>
+                {top5Leagues.length<TOP5_LEAGUES.length&&<button type="button" onClick={()=>setTop5Leagues(ALL_TOP5)}>Select all</button>}
+              </div>
+              <div className="gs-leagues" role="group" aria-label="Leagues">
                 {TOP5_LEAGUES.map((l,i)=>{
                   const on=top5Leagues.includes(i)
                   const last=on&&top5Leagues.length===1
-                  return <button key={l.id} aria-pressed={on} aria-disabled={last||undefined} data-testid={`golf-league-${l.id}`}
+                  return <button key={l.id} type="button" className="gs-league" aria-pressed={on} aria-disabled={last||undefined} data-testid={`golf-league-${l.id}`}
                     title={last?'Pick at least one league':undefined}
-                    onClick={()=>{ if(last) return; setTop5Leagues(on?top5Leagues.filter(x=>x!==i):[...top5Leagues,i].sort((a,b)=>a-b)) }}>{l.name}</button>
+                    onClick={()=>{ if(last) return; setTop5Leagues(on?top5Leagues.filter(x=>x!==i):[...top5Leagues,i].sort((a,b)=>a-b)) }}>
+                    <span className="gs-league-tick" aria-hidden="true">{on?'✓':''}</span><span aria-label={l.name}>{l.label}</span>
+                  </button>
                 })}
               </div>
               <div className="gs-note">

@@ -14,16 +14,19 @@
  *   node scripts/load-top5-season.mjs "<saved page>.html" --write --replace  # delete the season's rows, then insert
  *
  * Names are matched to the spelling already in the database where FBref now spells them differently
- * (same nationality, see similarName), so careers don't split in two. The page has no clean sheets:
- * gk_clean_sheets is left null for the season.
+ * (same nationality, see similarName), so careers don't split in two.
+ *
+ * Clean sheets are not on the players page: save the season's goalkeeper page too, into a keepers/
+ * folder beside it (https://fbref.com/en/comps/Big5/<season>/keepers/players/<season>-Big-5-European-Leagues-Stats).
+ * --write refuses to run without it unless you pass --no-keepers.
  *
  * Needs SUPABASE_URL and SUPABASE_SERVICE_KEY in .env
  */
 
 import { createClient } from '@supabase/supabase-js'
 import dotenv from 'dotenv'
-import { readFileSync } from 'fs'
-import { basename } from 'path'
+import { existsSync, readFileSync, readdirSync } from 'fs'
+import { basename, dirname, join } from 'path'
 
 dotenv.config({ path: '.env', quiet: true })
 const WRITE = process.argv.includes('--write'), REPLACE = process.argv.includes('--replace')
@@ -43,7 +46,7 @@ if (!season) { console.error('No season (e.g. 2026-2027) in the file name.'); pr
 const decode = s => s.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ')
 const num = s => { const n = Number(String(s ?? '').replace(/,/g, '')); return s !== '' && s != null && Number.isFinite(n) ? n : null }
 const natOf = s => String(s ?? '').trim().split(/\s+/).pop()
-const tokens = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z\s-]/g, '').split(/[\s-]+/).filter(Boolean)
+const tokens = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z\s-]/g, '').split(/[\s-]+/).filter(Boolean)
 // Same person under another spelling: the shorter name (2+ words) has its last word exactly in the longer
 // one (ignoring accents), and each other word matches one of the longer name's words: equal, a short form
 // (Javi/Javier) or one letter apart (Yeremi/Yéremy). Surname alone is not enough (Mario / Luka Vušković),
@@ -57,18 +60,31 @@ const similarName = (a, b) => {
   return short.length >= 2 && long.includes(short.at(-1)) && short.slice(0, -1).every(t => long.some(u => wordsMatch(t, u)))
 }
 
-const html = readFileSync(file, 'utf8')
-const start = html.indexOf('id="stats_standard"')
-if (start < 0) { console.error('No stats_standard table in the page.'); process.exit(1) }
-const table = html.slice(start, html.indexOf('</table>', start))
-const page = []
-for (const [, tr] of table.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)) {
-  const c = {}
-  for (const [, k, v] of tr.matchAll(/data-stat="([^"]+)"[^>]*>(.*?)<\/t[dh]>/gs)) c[k] = decode(v.replace(/<[^>]+>/g, '').trim())
-  if (!c.player || c.player === 'Player' || !c.comp_level) continue
-  c.comp_level = COMP_NAME[c.comp_level] ?? c.comp_level
-  if (COMPS.has(c.comp_level)) page.push(c)
+// Rows of one FBref table (by id) from a saved page, Big-5 non-PL leagues only
+function parseTable(path, id) {
+  const html = readFileSync(path, 'utf8')
+  const start = html.indexOf(`id="${id}"`)
+  if (start < 0) { console.error(`No ${id} table in ${path}`); process.exit(1) }
+  const table = html.slice(start, html.indexOf('</table>', start))
+  const out = []
+  for (const [, tr] of table.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)) {
+    const c = {}
+    for (const [, k, v] of tr.matchAll(/data-stat="([^"]+)"[^>]*>(.*?)<\/t[dh]>/gs)) c[k] = decode(v.replace(/<[^>]+>/g, '').trim())
+    if (!c.player || c.player === 'Player' || !c.comp_level) continue
+    c.comp_level = COMP_NAME[c.comp_level] ?? c.comp_level
+    if (COMPS.has(c.comp_level)) out.push(c)
+  }
+  return out
 }
+const page = parseTable(file, 'stats_standard')
+
+// Clean sheets come from the season's goalkeeper page, saved in a keepers/ folder beside the players page
+const keepersDir = join(dirname(file), 'keepers')
+const keepersFile = existsSync(keepersDir)
+  ? readdirSync(keepersDir).find(f => f.startsWith(season) && /Goalkeeper Stats.*\.html?$/i.test(f)) : undefined
+const cleanSheets = new Map()   // "player|team|league" -> clean sheets
+if (keepersFile) for (const k of parseTable(join(keepersDir, keepersFile), 'stats_keeper'))
+  cleanSheets.set(`${k.player}|${k.team}|${k.comp_level}`, num(k.gk_clean_sheets))
 
 async function all(tbl, cols, filter = q => q) {
   const out = []
@@ -116,17 +132,26 @@ const rows = page.map(r => {
     goals: num(r.goals), assists: num(r.assists), goals_assists: num(r.goals_assists), goals_pens: num(r.goals_pens),
     pens_made: pk, pens_att: pka, pens_missed: pk != null && pka != null ? pka - pk : null,
     cards_yellow: num(r.cards_yellow), cards_red: num(r.cards_red),
+    gk_clean_sheets: cleanSheets.get(`${r.player}|${r.team}|${r.comp_level}`) ?? null,
   }
 })
+const keeperRows = rows.filter(r => r.gk_clean_sheets != null).length
+const gkWithout = rows.filter(r => /GK/.test(r.pos ?? '') && r.games > 0 && r.gk_clean_sheets == null)
 
 const byComp = {}
 for (const r of rows) byComp[r.comp_name_abbr] = (byComp[r.comp_name_abbr] ?? 0) + 1
 console.log(`${season}: ${rows.length} rows from the page`, byComp)
 console.log(`rows already in the table for ${season}: ${existing}`)
+console.log(keepersFile ? `clean sheets: ${keeperRows} keeper rows from ${keepersFile}` : `clean sheets: NO goalkeeper page in ${keepersDir}`)
+if (gkWithout.length) console.log(`goalkeepers with games but no clean sheets (${gkWithout.length}): ${gkWithout.map(r => `${r.name_display} (${r.teams_played_for})`).join(', ')}`)
 if (renamed.length) console.log(`\nmatched to existing spelling (${renamed.length}):\n  ` + renamed.join('\n  '))
 if (Object.keys(newTeams).length) console.log(`\nclubs not yet in the table (promoted, or a name to map):`, newTeams)
 
 if (!WRITE) { console.log('\ndry run: nothing written. Add --write (and --replace if the season has rows).'); process.exit(0) }
+if (!keepersFile && !process.argv.includes('--no-keepers')) {
+  console.error(`\nNo ${season} goalkeeper page in ${keepersDir}: save it there (or pass --no-keepers to load without clean sheets).`)
+  process.exit(1)
+}
 if (existing && !REPLACE) { console.error(`\n${season} already has ${existing} rows: add --replace to swap them.`); process.exit(1) }
 if (existing) {
   const { error } = await db.from(TABLE).delete().eq('year_id', season)
