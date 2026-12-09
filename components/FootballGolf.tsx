@@ -5,6 +5,7 @@ import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
 import { isNameAllowed } from '@/lib/name-filter'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
+import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, pickTop5Category, pickTop5SeasonCategory, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ type StatKey = 'goals'|'assists'|'goals_assists'|'appearances'|'apps_minus_goals
                'yellow_cards'|'clean_sheets'|
                `goals_since_${SinceYear}`|`ga_since_${SinceYear}`|
                `goals_before_${BeforeYear}`|`ga_before_${BeforeYear}`
-type Category = { key: StatKey; label: string; statLabel: string; clubFilter?: string; natFilter?: string; continentFilter?: string; seasonFilter?: string; letterFilter?: string; competitionFilter?: string; clubScope?: CompScope }
+type Category = { key: StatKey; label: string; statLabel: string; clubFilter?: string; natFilter?: string; continentFilter?: string; seasonFilter?: string; letterFilter?: string; competitionFilter?: string; clubScope?: CompScope; top5?: Top5Spec; filterLabel?: string }
 
 const SINCE_YEARS = [2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018]
 const BEFORE_YEARS = [2010,2011,2012,2013,2014,2015,2016,2017,2018,2019]
@@ -56,6 +57,9 @@ const BASE_SHORT: StatKey[] = ['goals','assists','goals_assists','appearances','
 // kept for fallback path only
 const LONG_STATS: StatKey[]  = [...BASE_LONG,  ...SINCE_KEYS, ...BEFORE_KEYS]
 const SHORT_STATS: StatKey[] = [...BASE_SHORT, ...SINCE_KEYS, ...BEFORE_KEYS]
+
+// Names for Top 5 Leagues labels, from the same tables as the PL mode
+const TOP5_NAMER = { nat: (c: string) => NAT_LABELS[c] ?? c, cont: (c: string) => CONTINENT_LABELS[c] ?? c }
 
 function seasonLabel(y: number): string { return `${String(y).slice(2)}/${String(y+1).slice(2)}` }
 function getStatLabel(key: StatKey): string {
@@ -157,6 +161,7 @@ function makeCategoryLabel(stat: StatKey, f: FilterSpec, isEuro = false): { labe
 }
 
 function makeFilterLabel(cat: Category): string {
+  if (cat.filterLabel) return cat.filterLabel
   const noun = cat.key === 'clean_sheets' ? 'goalkeepers' : 'players'
   if (cat.seasonFilter) {
     const [y1, y2] = cat.seasonFilter.split('-')
@@ -1059,7 +1064,10 @@ export default function FootballGolf(){
   const metaEuroClClubs   = useRef<string[]>([])
   const metaEuroClubComp  = useRef<Record<string,string>>({})
   const metaEuroTop5Comps = useRef<string[]>([])
-  const [dataMode, setDataMode]   = useState<'pl'|'euro'>('pl')
+  const [dataMode, setDataMode]   = useState<'pl'|'top5'>('pl')
+  const [top5Leagues, setTop5Leagues] = useState<number[]>(ALL_TOP5)
+  const top5DataRef = useRef<Top5Data|null>(null)
+  const top5IxRef   = useRef<Top5Index|null>(null)
   const [metaReady, setMetaReady] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [sharedResult, setSharedResult] = useState<SharePayload|null>(null)
@@ -1200,7 +1208,7 @@ export default function FootballGolf(){
   const [playerDataError,setPlayerDataError] = useState(false)
   const [playerDataTry,setPlayerDataTry] = useState(0)
   useEffect(()=>{
-    const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
+    const base = dataMode === 'top5' ? '/api/football-golf/top5' : '/api/football-golf'
     setNamesLoading(true)
     fetch(`${base}?names=1`).then(r=>r.json()).then(d=>{
       const names:string[]=d.playerNames||[]
@@ -1213,9 +1221,20 @@ export default function FootballGolf(){
   // ux-tester 018: a failed or empty ?data=1 used to leave playerData empty, so every shot went 0 yds.
   // Now it flags an error, the setup screen offers Retry, and Tee Off stays disabled.
   useEffect(()=>{
-    const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
     let live = true
     setPlayerDataError(false)
+    if (dataMode === 'top5') {
+      // Top 5 Leagues: season rows for every player; questions are built from them on the client
+      setMetaReady(false)
+      fetch('/api/football-golf/top5?data=1').then(r=>{ if(!r.ok) throw new Error(`data ${r.status}`); return r.json() }).then((d:Top5Data)=>{
+        if(!live) return
+        if(!d.names?.length) throw new Error('no players')
+        top5DataRef.current = d
+        setMetaReady(true)
+      }).catch(()=>{ if(live){ setPlayerDataError(true); setMetaReady(true) } })
+      return ()=>{ live=false }
+    }
+    const base = '/api/football-golf'
     fetch(`${base}?data=1`).then(r=>{ if(!r.ok) throw new Error(`data ${r.status}`); return r.json() }).then(d=>{
       if(!live) return
       const players = d.players||{}
@@ -1226,27 +1245,27 @@ export default function FootballGolf(){
   },[dataMode,playerDataTry])
 
   useEffect(()=>{
-    const base = dataMode === 'euro' ? '/api/football-golf/euro' : '/api/football-golf'
-    const ver  = dataMode === 'euro' ? '&v=10' : '&v=15'
+    if (dataMode === 'top5') return   // the data effect above sets metaReady for Top 5 Leagues
+    const base = '/api/football-golf'
+    const ver  = '&v=15'
+    // A slow PL meta reply must not mark Top 5 Leagues ready after the player has switched to it
+    let live = true
     setMetaReady(false)
     top3CacheRef.current = null
     fetch(`${base}?meta=1${ver}`).then(r=>r.json())
       .then((m:any)=>{
+        if (!live) return
         metaNations.current       = m.nations.map((c:string)=>({code:c,label:NAT_LABELS[c]??c}))
-        metaClubs.current         = dataMode === 'euro' ? (m.euroClubs ?? m.clubs) : m.clubs
+        metaClubs.current         = m.clubs
         metaContinents.current    = m.continents.filter((c: string) => c !== 'Oceania')
         metaContClubPairs.current = m.contClubPairs
         metaLetters.current = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(letter =>
           CLUB_STATS.some(key => (m.top3Cache[`${key}:letter:${letter}`] ?? 0) >= 10)
         )
         top3CacheRef.current = m.top3Cache
-        if (dataMode === 'euro') {
-          metaEuroClClubs.current   = m.clClubs ?? []
-          metaEuroClubComp.current  = m.clubComp ?? {}
-          metaEuroTop5Comps.current = m.top5Competitions ?? []
-        }
         setMetaReady(true)
-      }).catch(()=>{ setMetaReady(true); setPlayerDataError(true) })
+      }).catch(()=>{ if (live) { setMetaReady(true); setPlayerDataError(true) } })
+    return ()=>{ live=false }
   },[dataMode,playerDataTry])
 
   useEffect(()=>{
@@ -1674,8 +1693,26 @@ export default function FootballGolf(){
     ? (pastPin ? currentHole.distance + remaining : currentHole.distance - remaining)
     : 0
 
+  function top5Category(p: Top5Pick): Category {
+    return { key: p.spec.stat, label: p.label, statLabel: p.statLabel, filterLabel: p.filterLabel, top5: p.spec,
+      natFilter: p.natFilter, continentFilter: p.continentFilter, clubFilter: p.clubFilter, letterFilter: p.letterFilter,
+      seasonFilter: p.spec.to && p.spec.to - p.spec.from === 1 ? `${p.spec.from}-${p.spec.to}` : undefined }
+  }
+
   function nextPickedCategory(dist: number, minReach?: number): Category {
     const clubForDist = dist > 0 ? getClub(dist) : 'driver'
+    if (dataMode === 'top5' && top5IxRef.current) {
+      const { comp: _c, club_euro: _e, ...probs } = typeProbs(clubForDist)
+      const cat = top5Category(pickTop5Category(top5IxRef.current, {
+        dist, club: clubForDist, used: usedLabels.current, recentFilters: recentFilters.current,
+        recentStats: recentStats.current, minReach, probs, namer: TOP5_NAMER,
+      }))
+      usedLabels.current.add(cat.label)
+      const f = cat.natFilter ?? cat.clubFilter ?? cat.continentFilter ?? (cat.letterFilter ? `letter:${cat.letterFilter}` : undefined)
+      if (f) recentFilters.current = [...recentFilters.current.slice(-9), f]
+      recentStats.current = [...recentStats.current.slice(-3), cat.key]
+      return cat
+    }
     if (dataMode === 'pl' && dist > 0 && dist < 50 && metaClubs.current.length) {
       const SHORT_STATS: StatKey[] = ['goals','assists','goals_assists','yellow_cards']
       for (let attempt = 0; attempt < 60; attempt++) {
@@ -1700,7 +1737,7 @@ export default function FootballGolf(){
       top3CacheRef.current,
       minReach,
       metaLetters.current,
-      dataMode === 'euro',
+      false,
       metaEuroClClubs.current,
       metaEuroClubComp.current,
       metaEuroTop5Comps.current,
@@ -1723,6 +1760,8 @@ export default function FootballGolf(){
 
   function startGame(){
     const hs = courseMode === 'real' ? buildCourse(tee, numHoles, startHole, selectedCourse) : generateHoles(numHoles)
+    // A fresh index per round: only the selected leagues, and a fresh reach cache
+    top5IxRef.current = dataMode === 'top5' && top5DataRef.current ? buildTop5Index(top5DataRef.current, top5Leagues) : null
     usedLabels.current    = new Set()
     recentFilters.current = []
     recentStats.current   = []
@@ -1887,7 +1926,9 @@ export default function FootballGolf(){
     let total=0
     for(const name of named){
       let value=0
-      if(q.seasonFilter){
+      if(q.top5){
+        value=top5IxRef.current?top5Value(top5IxRef.current,name,q.top5):0
+      }else if(q.seasonFilter){
         const p=badLiePlayerData[name]
         if(p){
           if(q.key==='goals')             value=p.goals
@@ -2028,7 +2069,9 @@ export default function FootballGolf(){
     let total=0
     for(const name of named){
       let value=0
-      if(question.seasonFilter){
+      if(question.top5){
+        value=top5IxRef.current?top5Value(top5IxRef.current,name,question.top5):0
+      }else if(question.seasonFilter){
         const p=badLiePlayerData[name]
         if(p){
           if(question.key==='goals')             value=p.goals
@@ -2322,7 +2365,11 @@ export default function FootballGolf(){
     // Keep season-specific question if: this was a bad-lie shot, OR OOB on a bad-lie shot (ball still in bunker)
     const keepBadLie = lieResult === 'bad' || (shotResult.isOOB && !!question?.seasonFilter)
     function nextCat(nextRemaining: number): Category {
-      if (keepBadLie) return pickBadLieCategory(badLieSeason.current)
+      if (keepBadLie) {
+        if (dataMode === 'top5' && top5IxRef.current)
+          return question?.top5 && question.seasonFilter ? question : top5Category(pickTop5SeasonCategory(top5IxRef.current, TOP5_NAMER))
+        return pickBadLieCategory(badLieSeason.current)
+      }
       return nextPickedCategory(nextRemaining)
     }
 
@@ -2514,6 +2561,10 @@ export default function FootballGolf(){
   }
 
   function triggerBunkerQuestion(){
+    if (dataMode === 'top5' && top5IxRef.current) {
+      const t = top5BunkerQuestion(top5IxRef.current)
+      if (t) { const opts = makeBunkerOpts(t.answer); setBunkerQ({ q: t.q, opts, a: opts.indexOf(String(t.answer)) }); return }
+    }
     const dbQ = Object.keys(playerData).length > 0 ? generateDBBunkerQ(playerData) : null
     const q = dbQ ?? BUNKER_QUESTIONS[Math.floor(Math.random() * BUNKER_QUESTIONS.length)]
     setBunkerQ(q)
@@ -2948,7 +2999,7 @@ export default function FootballGolf(){
     const ccPairs=top3CacheRef.current?metaContClubPairs.current:[]
     const teeCats=hs.map(hole=>{
       const cl=getClub(hole.distance)
-      const cat=pickCategory(hole.distance,cl,tmpUsed,tmpRecentF,tmpRecentS,metaNations.current,metaClubs.current,metaContinents.current,ccPairs,top3CacheRef.current,undefined,metaLetters.current,dataMode==='euro',metaEuroClClubs.current,metaEuroClubComp.current,metaEuroTop5Comps.current)
+      const cat=pickCategory(hole.distance,cl,tmpUsed,tmpRecentF,tmpRecentS,metaNations.current,metaClubs.current,metaContinents.current,ccPairs,top3CacheRef.current,undefined,metaLetters.current,false,metaEuroClClubs.current,metaEuroClubComp.current,metaEuroTop5Comps.current)
       tmpUsed.add(cat.label)
       tmpRecentS.push(cat.key)
       if (cat.natFilter) {
@@ -3389,7 +3440,7 @@ export default function FootballGolf(){
     const ccPairs = top3CacheRef.current ? metaContClubPairs.current : []
     const teeCats = hs.map(hole => {
       const cl = getClub(hole.distance)
-      const cat = pickCategory(hole.distance, cl, tmpUsed, tmpRecentF, tmpRecentS, metaNations.current, metaClubs.current, metaContinents.current, ccPairs, top3CacheRef.current, undefined, metaLetters.current, dataMode==='euro', metaEuroClClubs.current, metaEuroClubComp.current, metaEuroTop5Comps.current)
+      const cat = pickCategory(hole.distance, cl, tmpUsed, tmpRecentF, tmpRecentS, metaNations.current, metaClubs.current, metaContinents.current, ccPairs, top3CacheRef.current, undefined, metaLetters.current, false, metaEuroClClubs.current, metaEuroClubComp.current, metaEuroTop5Comps.current)
       tmpUsed.add(cat.label)
       tmpRecentS.push(cat.key)
       if (cat.natFilter) { const cont = CONTINENT_MAP[cat.natFilter]; tmpRecentF.push(cat.natFilter); if (cont) tmpRecentF.push(cont) }
@@ -3789,7 +3840,7 @@ export default function FootballGolf(){
 
   if(phase==='club-lobby'&&lobbyClub) return(<><NavBar /><ClubLobbyScreen club={lobbyClub} onBack={()=>setPhase('setup')} /></>)
   if(phase==='tournament-setup'&&pendingTournamentId) return(<><NavBar /><TournamentSetupScreen tournamentId={pendingTournamentId} onPlay={()=>startTournamentGame(pendingTournamentId!)} onBack={()=>setPhase('setup')} /></>)
-  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} initialStep={setupStartStep} /></>)
+  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} initialStep={setupStartStep} /></>)
   if(phase==='done')  return <><NavBar /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
   if(phase==='daily-setup') return <><NavBar /><DailySetupScreen onPlay={startDailyChallenge} onBack={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
@@ -5958,6 +6009,7 @@ const GS_CSS = `
 .gs-seg button{flex:1;min-height:44px;border:none;border-radius:8px;background:transparent;color:var(--color-muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;padding:0 6px;}
 .gs-seg button[aria-pressed="true"]{background:var(--color-paper-3);color:var(--color-ink);font-weight:700;box-shadow:inset 0 1px 0 rgb(255 255 255 / .08);}
 .gs-seg button:disabled,.gs-seg button[aria-disabled="true"]{opacity:.4;cursor:not-allowed;}
+.gs-leagues button{flex:1 1 30%;}
 .gs-seg button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;}
 .gs-note{font-size:12px;color:var(--color-muted);margin-top:8px;}
 .gs-data-err{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--color-error);background:color-mix(in srgb,var(--color-error) 10%,transparent);color:var(--color-error);font-size:13px;font-weight:600;}
@@ -6024,7 +6076,7 @@ function GsLoading(){
   return <><span className="gs-spin" aria-hidden="true"/>Loading…</>
 }
 
-function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode}:{
+function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
   numHoles:number; setNumHoles:(n:any)=>void
@@ -6039,7 +6091,8 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   multiMode:MultiMode; setMultiMode:(m:MultiMode)=>void
   onTournament:(id:string)=>void
   playerName:string; setPlayerName:(n:string)=>void
-  dataMode:'pl'|'euro'; setDataMode:(m:'pl'|'euro')=>void
+  dataMode:'pl'|'top5'; setDataMode:(m:'pl'|'top5')=>void
+  top5Leagues:number[]; setTop5Leagues:(l:number[])=>void
   initialStep?:'home'|'solo'|'vs-friend'
 }){
   const [mode,setMode] = useState<'solo'|'multiplayer'>('solo')
@@ -6064,6 +6117,8 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   },[])
 
   const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'>(initialStep)
+  // Top 5 Leagues is solo only for now: every other mode (H2H, daily, tournaments) plays the PL data
+  useEffect(()=>{ if(setupStep!=='solo' && dataMode!=='pl') setDataMode('pl') },[setupStep,dataMode,setDataMode])
   const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
   const maxW:React.CSSProperties = {width:'100%',maxWidth:420}
 
@@ -6252,9 +6307,23 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
             <div className="gs-lbl">Dataset</div>
             <div className="gs-seg">
               <button aria-pressed={dataMode==='pl'} onClick={()=>setDataMode('pl')}>Premier League</button>
-              <button disabled aria-disabled="true" aria-pressed={false}>Top 5 + CL</button>
+              <button aria-pressed={dataMode==='top5'} data-testid="golf-dataset-top5" onClick={()=>setDataMode('top5')}>Top 5 Leagues</button>
             </div>
-            <div className="gs-note">Top 5 + CL coming soon</div>
+            {dataMode==='top5'&&<>
+              <div className="gs-seg gs-leagues" role="group" aria-label="Leagues" style={{marginTop:8,flexWrap:'wrap'}}>
+                {TOP5_LEAGUES.map((l,i)=>{
+                  const on=top5Leagues.includes(i)
+                  const last=on&&top5Leagues.length===1
+                  return <button key={l.id} aria-pressed={on} aria-disabled={last||undefined} data-testid={`golf-league-${l.id}`}
+                    title={last?'Pick at least one league':undefined}
+                    onClick={()=>{ if(last) return; setTop5Leagues(on?top5Leagues.filter(x=>x!==i):[...top5Leagues,i].sort((a,b)=>a-b)) }}>{l.name}</button>
+                })}
+              </div>
+              <div className="gs-note">
+                {top5Leagues.length===TOP5_LEAGUES.length?'All five leagues · club questions use the 20 biggest clubs':`Questions only use ${top5Leagues.map(i=>TOP5_LEAGUES[i].name).join(' + ')}`}
+                . Outside the PL, our stats start in 91/92 (Ligue 1 95/96), and assists and clean sheets in 00/01, so questions name their seasons.
+              </div>
+            </>}
           </div>
 
           {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
@@ -6341,9 +6410,9 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
           <div className="gs-lbl">Dataset</div>
           <div className="gs-seg">
             <button aria-pressed={dataMode==='pl'} onClick={()=>setDataMode('pl')}>Premier League</button>
-            <button disabled aria-disabled="true" aria-pressed={false}>Top 5 + CL</button>
+            <button disabled aria-disabled="true" aria-pressed={false}>Top 5 Leagues</button>
           </div>
-          <div className="gs-note">Top 5 + CL coming soon</div>
+          <div className="gs-note">Top 5 Leagues is solo only for now</div>
         </div>
 
         {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
