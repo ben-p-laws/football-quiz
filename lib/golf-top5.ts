@@ -5,6 +5,8 @@
 //   - Data starts: PL 92/93 (its first season), La Liga / Serie A / Bundesliga 91/92, Ligue 1 95/96.
 //   - Goals, appearances, apps minus goals and yellow cards are complete from each league's start.
 //   - Assists (so also G+A) and clean sheets outside the PL are only complete from 00/01.
+//   - 26/27 outside the PL comes from FBref's season page, which has no clean sheets: clean-sheet
+//     questions with a non-PL league stop at 25/26 (see statEnd) until those are loaded.
 //   - A question counts only seasons that every league in it has data for: it starts at the latest
 //     start among its leagues for that stat.
 //   - Only a PL-only question that starts at 92/93 may say "all-time"; every other question names its
@@ -25,7 +27,7 @@ export const TOP5_LEAGUES = [
 ] as const
 export const ALL_TOP5 = TOP5_LEAGUES.map((_, i) => i)
 
-// Last complete season used for single-season questions (26/27 is in progress, and not loaded outside the PL)
+// Last complete season used for single-season questions (26/27 is in progress)
 const LAST_SEASON = 2025
 
 // Big clubs per league, used when one or several (but not all) leagues are selected
@@ -119,6 +121,11 @@ export function buildTop5Index(data: Top5Data, leagues: number[]): Top5Index {
 
 export function statStart(stat: Top5Stat, leagues: number[]): number {
   return Math.max(...leagues.map(l => FULL_STATS.has(stat) ? TOP5_LEAGUES[l].fullStart : TOP5_LEAGUES[l].start))
+}
+
+// First season NOT covered for a stat in these leagues, if the data stops early (else undefined)
+export function statEnd(stat: Top5Stat, leagues: number[]): number | undefined {
+  return stat === 'clean_sheets' && leagues.some(l => TOP5_LEAGUES[l].id !== 'pl') ? 2026 : undefined
 }
 
 function valueOf(ix: Top5Index, p: Player, s: Top5Spec): number {
@@ -265,7 +272,7 @@ export function pickTop5Category(ix: Top5Index, o: {
       // A club question counts only the club's own league
       const leagues = f.club ? [CLUB_LEAGUE.get(f.club)!] : ix.leagues
       const start = statStart(stat, leagues)
-      let from = start, to: number | undefined
+      let from = start, to: number | undefined = statEnd(stat, leagues)
       if (temporal) {
         if (Math.random() < 0.5) from = Math.max(start, rand(SINCE_YEARS))
         else { to = rand(BEFORE_YEARS); if (to - start < 3) continue }
