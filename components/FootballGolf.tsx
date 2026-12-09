@@ -61,6 +61,20 @@ const SHORT_STATS: StatKey[] = [...BASE_SHORT, ...SINCE_KEYS, ...BEFORE_KEYS]
 // Names for Top 5 Leagues labels, from the same tables as the PL mode
 const TOP5_NAMER = { nat: (c: string) => NAT_LABELS[c] ?? c, cont: (c: string) => CONTINENT_LABELS[c] ?? c }
 
+// Top 5 Leagues data (~0.7 MB gzipped) is fetched once per page load and shared: the setup screen
+// starts it in the background so it's usually ready by the time the player picks Top 5. A failed
+// fetch is forgotten so Retry fetches again.
+let top5Load: Promise<Top5Data> | null = null
+function loadTop5Data(): Promise<Top5Data> {
+  if (!top5Load) {
+    top5Load = fetch('/api/football-golf/top5?data=1')
+      .then(r => { if (!r.ok) throw new Error(`data ${r.status}`); return r.json() })
+      .then((d: Top5Data) => { if (!d.names?.length) throw new Error('no players'); return d })
+    top5Load.catch(() => { top5Load = null })
+  }
+  return top5Load
+}
+
 function seasonLabel(y: number): string { return `${String(y).slice(2)}/${String(y+1).slice(2)}` }
 function getStatLabel(key: StatKey): string {
   const base: Record<string, string> = {
@@ -1208,15 +1222,23 @@ export default function FootballGolf(){
   const [playerDataError,setPlayerDataError] = useState(false)
   const [playerDataTry,setPlayerDataTry] = useState(0)
   useEffect(()=>{
-    const base = dataMode === 'top5' ? '/api/football-golf/top5' : '/api/football-golf'
     setNamesLoading(true)
-    fetch(`${base}?names=1`).then(r=>r.json()).then(d=>{
-      const names:string[]=d.playerNames||[]
+    // Top 5 Leagues: the names come with the (usually prefetched) season data, no second request
+    const load: Promise<string[]> = dataMode === 'top5'
+      ? loadTop5Data().then(d=>[...d.names].sort())
+      : fetch('/api/football-golf?names=1').then(r=>r.json()).then(d=>d.playerNames||[])
+    load.then(names=>{
       setAllPlayerNames(names)
       normalisedNames.current=names.map(normSearch)
       setNamesLoading(false)
     }).catch(()=>setNamesLoading(false))
   },[dataMode,playerDataTry])
+
+  // Warm up Top 5 Leagues data in the background once the page has settled (see loadTop5Data)
+  useEffect(()=>{
+    const t = setTimeout(()=>{ loadTop5Data().catch(()=>{}) }, 1500)
+    return ()=>clearTimeout(t)
+  },[])
 
   // ux-tester 018: a failed or empty ?data=1 used to leave playerData empty, so every shot went 0 yds.
   // Now it flags an error, the setup screen offers Retry, and Tee Off stays disabled.
@@ -1226,9 +1248,8 @@ export default function FootballGolf(){
     if (dataMode === 'top5') {
       // Top 5 Leagues: season rows for every player; questions are built from them on the client
       setMetaReady(false)
-      fetch('/api/football-golf/top5?data=1').then(r=>{ if(!r.ok) throw new Error(`data ${r.status}`); return r.json() }).then((d:Top5Data)=>{
+      loadTop5Data().then(d=>{
         if(!live) return
-        if(!d.names?.length) throw new Error('no players')
         top5DataRef.current = d
         setMetaReady(true)
       }).catch(()=>{ if(live){ setPlayerDataError(true); setMetaReady(true) } })
