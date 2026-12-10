@@ -86,3 +86,19 @@ export function isRateLimited(lastUpdate: Date | null, now: Date, holeCount: num
   if (!lastUpdate) return false
   return now.getTime() - lastUpdate.getTime() < holeCount * 30_000
 }
+
+/**
+ * The holes of a finished game to record, from index `from` on. A hole with no score (an H2H hole
+ * conceded on the "can't beat that" path) falls back to the per-hole strokes, if given.
+ */
+export function holesToRecord(
+  scores: (number | null)[], pars: (number | undefined)[], from: number,
+  fallback?: ({ me: number } | undefined)[],
+): HoleScore[] {
+  const out: HoleScore[] = []
+  for (let i = from; i < scores.length; i++) {
+    const st = scores[i] ?? fallback?.[i]?.me, par = pars[i]
+    if (typeof st === 'number' && typeof par === 'number') out.push({ par, strokes: st })
+  }
+  return out
+}

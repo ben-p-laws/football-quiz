@@ -24,7 +24,7 @@ const PX_TOLERANCE = 1
 const ASPECT_TOLERANCE = 0.01 // relative
 
 // Score-saving endpoints: never let local play write to production.
-const WRITE_APIS = /\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-club|golf-device-link|bingo-leaderboard|roulette-leaderboard)(\?|$)/
+const WRITE_APIS = /\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-weekly|bingo-leaderboard|roulette-leaderboard)(\?|$)/
 
 type Box = { x: number; y: number; width: number; height: number }
 type HoleArea = { src: string; outer: Box; inner: Box; svg: Box; viewBox: string | null }

@@ -5,8 +5,8 @@ import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
 import { isNameAllowed } from '@/lib/name-filter'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
-import { londonDate, streakFrom, missedDays, type HoleScore } from '@/lib/golf/weekly'
-import { markPlayed, playedDays, queueHoles, flushPending } from '@/lib/golf/weeklyClient'
+import { londonDate, streakFrom, missedDays, holesToRecord, type HoleScore } from '@/lib/golf/weekly'
+import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, dailyLeagues, pickTop5Category, pickTop5SeasonCategory, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
@@ -1176,19 +1176,24 @@ export default function FootballGolf(){
   // Solo/Tournament end at 'done', the 3-hole shootout at 'daily-round-done', Head to head at
   // 'h2h-done'. Closest to the pin ('daily-done') never counts. Sudden death adds holes and ends
   // at 'h2h-done' again, so only holes past recordedThrough are recorded; a new game resets it.
+  // For Head to head the mark is also kept per room in localStorage, so a reload mid sudden death
+  // doesn't re-post the regulation holes. Conceded H2H holes have no score: use the per-hole strokes.
   const recordedThrough = useRef(0)
   const prevPhase = useRef(phase)
   useEffect(()=>{
-    if(phase==='playing'&&holeIdx===0) recordedThrough.current=0
+    const markKey = h2hRoomIdRef.current ? 'h2h:'+h2hRoomIdRef.current : ''
+    if(phase==='playing'&&holeIdx===0){
+      recordedThrough.current=0
+      if(markKey) setRecordedMark(localStorage, markKey, 0)
+    }
     const from=prevPhase.current
     prevPhase.current=phase
     if(from!=='playing'||(phase!=='done'&&phase!=='daily-round-done'&&phase!=='h2h-done')) return
-    const played:HoleScore[]=[]
-    for(let i=recordedThrough.current;i<scores.length;i++){
-      const st=scores[i], par=holes[i]?.par
-      if(typeof st==='number'&&typeof par==='number') played.push({par,strokes:st})
-    }
-    recordedThrough.current=scores.length
+    const isH2H = phase==='h2h-done'&&!!markKey
+    const start = isH2H ? Math.max(recordedThrough.current, recordedMark(localStorage, markKey)) : recordedThrough.current
+    const played = holesToRecord(scores, holes.map(h=>h?.par), start, phase==='h2h-done'?h2hHoleStrokes:undefined)
+    recordedThrough.current=Math.max(start, scores.length)
+    if(isH2H) setRecordedMark(localStorage, markKey, recordedThrough.current)
     recordFinishedGame(played)
   },[phase,holeIdx]) // eslint-disable-line react-hooks/exhaustive-deps
   // Back at the lobby: post anything still queued (e.g. a name was just saved)

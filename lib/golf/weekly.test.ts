@@ -32,6 +32,13 @@ ok(missedDays(['2026-12-09'],'2026-12-10')===0 && missedDays(['2026-12-07'],'202
 const now=new Date('2026-12-10T12:00:00Z')
 ok(isRateLimited(new Date(now.getTime()-60e3),now,9) && !isRateLimited(new Date(now.getTime()-300e3),now,9) && !isRateLimited(null,now,18),'rate limit 30s/hole')
 
+// Recording a finished game (review fixes): conceded H2H holes come from the per-hole strokes; start after holes already recorded
+{ const { holesToRecord } = (await import(W)) as typeof import('./weekly')
+  const r=holesToRecord([4,null,5],[4,4,3],0,[undefined,{me:5},undefined])
+  ok(JSON.stringify(r)===JSON.stringify([{par:4,strokes:4},{par:4,strokes:5},{par:3,strokes:5}]),'conceded hole recorded from per-hole strokes')
+  ok(holesToRecord([4,4,3,3],[4,4,3,4],3).length===1 && holesToRecord([4,4,3,3],[4,4,3,4],3)[0].par===4,'starts after holes already recorded')
+  ok(holesToRecord([null],[4],0).length===0,'hole with no strokes skipped') }
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
 

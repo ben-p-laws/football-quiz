@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --no-warnings lib/golf/weeklyClient.test.ts
 // Played days and the pending-holes queue for the weekly board (spec 2026-12-10).
 const C = './weeklyClient.ts'
-const { markPlayed, playedDays, queueHoles, flushPending } = (await import(C)) as typeof import('./weeklyClient')
+const { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } = (await import(C)) as typeof import('./weeklyClient')
 
 let fail = 0, pass = 0
 function ok(cond: boolean, name: string) { if (cond) pass++; else { fail++; console.log(`FAIL ${name}`) } }
@@ -37,6 +37,12 @@ const holes = (n: number) => Array.from({ length: n }, () => ({ par: 4, strokes:
   queueHoles(kv, holes(3))
   await flushPending(kv, async () => { throw new Error('offline') }, 'Ben')
   ok(pending(kv) === 3, 'network error keeps the queue') }
+
+{ const kv = mem()
+  ok(recordedMark(kv,'h2h:ABC')===0,'no mark: 0')
+  setRecordedMark(kv,'h2h:ABC',18)
+  ok(recordedMark(kv,'h2h:ABC')===18,'mark survives (reload of the same match)')
+  ok(recordedMark(kv,'h2h:XYZ')===0,'another match starts at 0') }
 
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

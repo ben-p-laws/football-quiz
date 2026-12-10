@@ -43,3 +43,14 @@ export async function flushPending(kv: KV, post: (holes: HoleScore[]) => Promise
     kv.setItem(PENDING_KEY, JSON.stringify(queue))
   }
 }
+
+const MARK_KEY = 'golf_weekly_recorded'
+
+/** How many holes of this match were already recorded (survives a reload; one match is kept). */
+export function recordedMark(kv: KV, key: string): number {
+  try { const m = JSON.parse(kv.getItem(MARK_KEY) ?? 'null'); return m && m.key === key && typeof m.through === 'number' ? m.through : 0 } catch { return 0 }
+}
+
+export function setRecordedMark(kv: KV, key: string, through: number): void {
+  kv.setItem(MARK_KEY, JSON.stringify({ key, through }))
+}

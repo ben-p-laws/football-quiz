@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 export const BASE = process.env.BASE || 'http://localhost:3100'
-export const BLOCK = /\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-club|golf-device-link|bingo-leaderboard|roulette-leaderboard)(\?|$)/
+export const BLOCK = /\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-weekly|bingo-leaderboard|roulette-leaderboard)(\?|$)/
 export async function makePlayer(browser, { id, vp, videoDir, rulesSeen = true }) {
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, isMobile: vp.width < 500, hasTouch: vp.width < 500, recordVideo: videoDir ? { dir: videoDir, size: vp } : undefined })
   await ctx.route(BLOCK, r => r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, body: '{}' }))

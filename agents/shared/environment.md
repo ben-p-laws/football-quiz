@@ -18,7 +18,7 @@ The local site uses `.env.local`, which points at the **production** Supabase pr
 - **Allowed:** browsing every page, playing solo and practice rounds, and H2H rooms between the two test players below. Rooms are short-lived.
 - **Blocked:** anything that saves a score or a player record. In every Playwright script, block these requests before loading the page:
   ```js
-  await context.route(/\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-club|golf-device-link|bingo-leaderboard|roulette-leaderboard)(\?|$)/, r =>
+  await context.route(/\/api\/(golf-daily|golf-daily-round|golf-handicap|golf-leaderboard|golf-weekly|bingo-leaderboard|roulette-leaderboard)(\?|$)/, r =>
     r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 200, body: '{}' }))
   ```
   With the MCP browser, use `browser_run_code_unsafe` to set the same route first. If a flow you need to test only works by saving a score, note it as "not tested: would write to production" and move on.
