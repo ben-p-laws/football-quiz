@@ -72,3 +72,6 @@ agents/*/log/prototypes/**/assets/
 
 # saved FBref pages (large, used by scripts/split-multicomp.mjs)
 data/top 5 fbref/
+
+# Brainstorm mockups and plan workspaces
+.superpowers/
