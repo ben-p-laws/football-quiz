@@ -5,6 +5,8 @@ import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
 import { isNameAllowed } from '@/lib/name-filter'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
+import { londonDate, streakFrom, missedDays, type HoleScore } from '@/lib/golf/weekly'
+import { markPlayed, playedDays, queueHoles, flushPending } from '@/lib/golf/weeklyClient'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, dailyLeagues, pickTop5Category, pickTop5SeasonCategory, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
@@ -843,7 +845,7 @@ async function upsertHandicap(){
 function saveGolfRound(holes:number, strokes:number, par:number){
   if(typeof window==='undefined') return
   const rounds:GolfRound[] = JSON.parse(localStorage.getItem('golf_rounds')?? '[]')
-  rounds.push({ date:new Date().toISOString().slice(0,10), holes, strokes, par })
+  rounds.push({ date:londonDate(new Date()), holes, strokes, par })
   localStorage.setItem('golf_rounds', JSON.stringify(rounds))
 }
 
@@ -904,34 +906,38 @@ const DECAY_RATE = 0.15 // index points lost per missed day
 
 function getRealRounds(rounds:GolfRound[]){ return rounds.filter(r=>r.date!=='2000-01-01') }
 
-function getStreak(rounds:GolfRound[]):number{
-  const dates = new Set(getRealRounds(rounds).map(r=>r.date))
-  if(dates.size===0) return 0
-  const today = new Date()
-  let streak = 0
-  let skippedToday = false
-  for(let i=0;i<365;i++){
-    const d = new Date(today)
-    d.setDate(d.getDate()-i)
-    const key = d.toISOString().slice(0,10)
-    if(dates.has(key)){
-      streak++
-    } else if(i===0){
-      skippedToday = true // no round today yet — check from yesterday
-    } else {
-      break
-    }
-  }
-  return skippedToday && streak===0 ? 0 : streak
+// Played days come from every counted mode (golf_played_days) plus saved Solo/Tournament rounds.
+// London dates; no upper limit (spec 2026-12-10).
+function allPlayedDays(rounds:GolfRound[]):string[]{
+  if(typeof window==='undefined') return []
+  return [...playedDays(localStorage), ...getRealRounds(rounds).map(r=>r.date)]
 }
 
+function getStreak(rounds:GolfRound[]):number{
+  return streakFrom(allPlayedDays(rounds), londonDate(new Date()))
+}
+
+// Handicap decay counts missed days from the same played days as the streak (1 day of grace)
 function getDecayDays(rounds:GolfRound[]):number{
-  const real = getRealRounds(rounds)
-  if(real.length===0) return 0
-  const lastDate = real.map(r=>r.date).sort().pop()!
-  const today = new Date().toISOString().slice(0,10)
-  const diff = Math.floor((new Date(today).getTime()-new Date(lastDate).getTime())/(864e5))
-  return Math.max(0, diff-1) // 1 day grace — playing yesterday keeps streak alive
+  return missedDays(allPlayedDays(rounds), londonDate(new Date()))
+}
+
+// ── Weekly board ─────────────────────────────────────────────────────────
+function postWeekly(holes:HoleScore[]):Promise<number>{
+  return fetch('/api/golf-weekly',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({deviceId:getDeviceId(),username:getSavedUsername(),holes})}).then(r=>r.status)
+}
+function flushWeekly():Promise<void>{
+  if(typeof window==='undefined') return Promise.resolve()
+  return flushPending(localStorage, postWeekly, getSavedUsername())
+}
+// A finished counted game: today becomes a streak day and its holes go to the weekly board
+// (queued first, so nothing is lost without a name, when rate-limited or offline)
+function recordFinishedGame(holes:HoleScore[]){
+  if(typeof window==='undefined') return
+  markPlayed(localStorage, londonDate(new Date()))
+  if(holes.length) queueHoles(localStorage, holes)
+  void flushWeekly()
 }
 
 function getHandicapData():HandicapData|null{
@@ -1173,6 +1179,27 @@ export default function FootballGolf(){
   const [setupStep, setSetupStep] = useState<SetupStep>('home')
   // Leaving the lobby for a game or H2H screen always comes back to the lobby home
   useEffect(()=>{ if(phase!=='setup'||h2hStep!=='off') setSetupStep('home') },[phase,h2hStep])
+  // ── Weekly board: record each finished counted game once ─────────────────
+  // Solo/Tournament end at 'done', the 3-hole shootout at 'daily-round-done', Head to head at
+  // 'h2h-done'. Closest to the pin ('daily-done') never counts. Sudden death adds holes and ends
+  // at 'h2h-done' again, so only holes past recordedThrough are recorded; a new game resets it.
+  const recordedThrough = useRef(0)
+  const prevPhase = useRef(phase)
+  useEffect(()=>{
+    if(phase==='playing'&&holeIdx===0) recordedThrough.current=0
+    const from=prevPhase.current
+    prevPhase.current=phase
+    if(from!=='playing'||(phase!=='done'&&phase!=='daily-round-done'&&phase!=='h2h-done')) return
+    const played:HoleScore[]=[]
+    for(let i=recordedThrough.current;i<scores.length;i++){
+      const st=scores[i], par=holes[i]?.par
+      if(typeof st==='number'&&typeof par==='number') played.push({par,strokes:st})
+    }
+    recordedThrough.current=scores.length
+    recordFinishedGame(played)
+  },[phase,holeIdx]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Back at the lobby: post anything still queued (e.g. a name was just saved)
+  useEffect(()=>{ if(phase==='setup') void flushWeekly() },[phase])
   // Pick up a name saved elsewhere this visit (e.g. a daily challenge) when back at the lobby
   useEffect(()=>{ if(phase==='setup'&&!h2hPlayerName.trim()){ const n=getSavedUsername(); if(n) setH2HPlayerNameRaw(n) } },[phase]) // eslint-disable-line react-hooks/exhaustive-deps
   const [h2hLinkCopied, setH2HLinkCopied] = useState(false)
