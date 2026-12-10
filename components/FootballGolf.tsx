@@ -1,5 +1,5 @@
 'use client'
-import React, { useState, useEffect, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import NavBar from '@/components/NavBar'
 import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
@@ -1003,7 +1003,7 @@ type PlayerDataLocal = {
 function normSearch(s:string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/['''`]/g,'').toLowerCase()}
 
 type H2HStep = 'off'|'create'|'join'|'waiting-host'|'waiting-guest'|'lobby'|'playing'
-type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'handicap'|'clubs'
+type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'handicap'|'weekly'
 
 // This device's place in a started 1v1 match, so a reload can resume it
 const H2H_ACTIVE_KEY = 'golf_h2h_active'
@@ -5298,6 +5298,7 @@ const LOBBY_ICON_PATHS = {
   users:    <><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18.2 14a6.5 6.5 0 0 1 3.3 6"/></>,
   trophy:   <><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.6 4"/><path d="M16 6h2.5a2.5 2.5 0 0 1-2.6 4"/><path d="M12 13v4"/><path d="M8.5 20.5h7"/><path d="M10 17h4l.5 3.5h-5z"/></>,
   target:   <><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9" fill="currentColor"/></>,
+  clock:    <><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></>,
   route:    <><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="8" r="2.2"/><circle cx="18.5" cy="15.5" r="2.2"/><path d="m6.8 16.6 4-6.7M13.4 9.9l3.8 3.8"/></>,
   trend:    <><path d="M3.5 20h17"/><path d="m4.5 15.5 5-5 3.5 3.5 6.5-6.5"/><path d="M15 7.5h4.5V12"/></>,
   shield:   <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/>,
@@ -6206,6 +6207,39 @@ function GsChevron(){
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
 }
 
+// Leaderboard list + "your score" hero, shared by Tournament, This week and Handicap
+const GS_BOARD_CSS = `
+.gs-board{list-style:none;margin:0;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}
+.gs-board li{display:flex;align-items:center;gap:10px;height:40px;font-size:15px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9);}
+.gs-board li+li{border-top:1px solid rgba(255,255,255,.07);}
+.gs-board-pos{width:28px;font-size:13px;color:rgba(255,255,255,.4);}
+.gs-board-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.gs-board-score{font-weight:500;}
+.gs-board li[data-you]{margin:0 -14px;padding:0 14px;background:rgba(232,194,106,.12);color:#f3dca0;}
+.gs-board li[data-you] .gs-board-pos{color:#e8c26a;}
+.gs-board li.gs-board-gap{height:22px;justify-content:center;color:rgba(255,255,255,.25);letter-spacing:.2em;font-size:12px;}
+.gs-hero{border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);padding:16px 18px;margin-bottom:22px;}
+.gs-hero-big{display:flex;align-items:baseline;gap:8px;font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums;}
+.gs-hero-big small{font-size:15px;font-weight:500;letter-spacing:0;color:rgba(255,255,255,.55);}
+.gs-hero-stats{display:flex;gap:22px;margin-top:14px;font-size:12px;color:rgba(255,255,255,.5);}
+.gs-hero-stats b{display:flex;align-items:center;gap:4px;font-size:16px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;}
+.gs-hero-note{margin-top:12px;font-size:13px;color:rgba(255,255,255,.5);line-height:1.4;}
+.gs-board-head{display:flex;justify-content:space-between;align-items:baseline;}
+`
+
+const ordinal=(n:number)=>{ const v=n%100; return n+(v>=11&&v<=13?'th':(['th','st','nd','rd'][n%10]??'th')) }
+
+// Streak flame: the one orange accent, used only for the streak (Apple "activity" orange)
+function StreakFlame({size=13}:{size?:number}){
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="#ff9f0a" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.4 1.2-4 2.5-5.2.2 1.7 1 2.8 2 3.2C11 9 11.2 5.5 12 2Z"/></svg>
+}
+
+type WeeklyBoard = {
+  weekStart:string; daysLeft:number; field:number
+  top:{username:string;points:number;holes:number}[]
+  me:{points:number;holes:number;eagles:number;birdies:number;pars:number;position:number}|null
+}
+
 function GsLoading(){
   return <><span className="gs-spin" aria-hidden="true"/>Loading…</>
 }
@@ -6255,6 +6289,7 @@ function LobbyHoleCard({img,ar,pin,balls,title,label,onClick}:LobbyHole&{
   )
 }
 
+const fmtIndex=(i:number)=>i>0?`+${i}`:String(Math.abs(i))
 const fmtPar=(n:number)=>n<0?`−${Math.abs(n)}`:n>0?`+${n}`:'E'
 // ── Data tiles (static): Solo is the only card that moves ──
 // Head to head: a finished six-hole match. White = you won the hole, red = your friend, grey on both = halved.
@@ -6327,6 +6362,21 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
   const pinHuntStatus = pinHunt ? (pinHunt.isOob||pinHunt.distanceFromPin==null ? 'OOB' : pinHunt.distanceFromPin===0 ? 'Holed' : `${pinHunt.distanceFromPin} yds`) : null
   const dayRoundStatus = dayRound ? fmtPar(dayRound.scoreToPar) : null
   const hcp = useMemo(()=>getHandicapData(),[])
+  // Device-only values (streak, round count) render after mount, so the server HTML matches the first client render
+  const [device,setDevice] = useState<{streak:number}|null>(null)
+  useEffect(()=>{
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDevice({ streak:getStreak([...(readJSON<GolfRound[]>('golf_rounds')??[]), ...getServerRounds()]) })
+  },[])
+  const mounted = device!==null
+  const streak = device?.streak ?? 0
+  const [weekly,setWeekly] = useState<WeeklyBoard|null>(null)
+  const loadWeekly = useCallback(()=>{
+    fetch('/api/golf-weekly?deviceId='+getDeviceId()).then(r=>r.ok?r.json():null).then(d=>{ if(d&&!d.error) setWeekly(d) }).catch(()=>{})
+  },[])
+  useEffect(()=>{ loadWeekly() },[loadWeekly])
+  const [weeklyName,setWeeklyName] = useState('')
+  const hasName = !!playerName.trim()
   const roundCount = typeof window!=='undefined' ? (readJSON<GolfRound[]>('golf_rounds')??[]).length : 0
   const myClubs = useMemo(()=>getMyClubs(),[])
 
@@ -6361,6 +6411,8 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         @media (hover:hover){.fg-card:hover{border-color:rgba(255,255,255,.16);}}
         .fg-card:focus-visible,.fg-row:focus-visible{outline:2px solid #22c55e;outline-offset:2px;}
         .fg-sec{font-size:13px;font-weight:500;color:rgba(255,255,255,.45);letter-spacing:0;margin:28px 14px 7px;}
+        .fg-sec-row{display:flex;align-items:center;justify-content:space-between;}
+        .fg-streak{display:flex;align-items:center;gap:4px;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums;}
         .fg-group{border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);overflow:hidden;}
         .fg-row{position:relative;width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:0 14px;background:transparent;border:0;
           text-align:left;font-family:inherit;color:white;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .25s;}
@@ -6488,18 +6540,21 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         </div>
 
         {/* You */}
-        <h2 className="fg-sec">You</h2>
+        <h2 className="fg-sec fg-sec-row">
+          <span>You</span>
+          {streak>0&&<span className="fg-streak" aria-label={`${streak}-day streak`}><StreakFlame />{streak} {streak===1?'day':'days'}</span>}
+        </h2>
         <div className="fg-group">
-          <button className="fg-row" onClick={()=>setSetupStep('handicap')} aria-label={`Handicap${hcp?`: ${hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)}`:''}`}>
-            <span className="fg-ico"><LobbyIcon name="trend" size={19}/></span>
-            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Handicap</div>
-            {hcp&&<span className="fg-row-v">{hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)}</span>}
+          <button className="fg-row" onClick={()=>setSetupStep('weekly')} aria-label={`This week${weekly?.me?`: ${weekly.me.points} points, ${ordinal(weekly.me.position)}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="clock" size={19}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>This week</div>
+            {weekly?.me&&<span className="fg-row-v">{weekly.me.points} pts · {ordinal(weekly.me.position)}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
-          <button className="fg-row" onClick={()=>setSetupStep('clubs')} aria-label={`Clubs${myClubs.length>0?`: ${myClubs.length}`:''}`}>
-            <span className="fg-ico"><LobbyIcon name="shield" size={19}/></span>
-            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Clubs</div>
-            {myClubs.length>0&&<span className="fg-row-v">{myClubs.length}</span>}
+          <button className="fg-row" onClick={()=>setSetupStep('handicap')} aria-label={`Handicap${hcp?`: ${fmtIndex(hcp.index)}${globalRank?`, number ${globalRank}`:''}`:`: ${Math.min(roundCount,5)} of 5 rounds`}`}>
+            <span className="fg-ico"><LobbyIcon name="trend" size={19}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Handicap</div>
+            {mounted&&<span className="fg-row-v">{hcp?`${fmtIndex(hcp.index)}${globalRank?` · #${globalRank}`:''}`:`${Math.min(roundCount,5)}/5 rounds`}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
         </div>
@@ -6507,8 +6562,68 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     </div>
   )
 
+  // ── This week: Stableford board ──────────────────────────────────────────────
+  if(setupStep==='weekly'){
+    const me=weekly?.me
+    const top=weekly?.top??[]
+    const meInTop=!!me&&me.position<=top.length&&me.position<=10
+    const saveName=()=>{
+      const n=weeklyName.trim()
+      if(!n||!isNameAllowed(n)) return
+      setPlayerName(n)
+      void flushWeekly().then(loadWeekly)
+    }
+    return(
+      <div className="gs-page">
+        <style>{GS_CSS+GS_BOARD_CSS}</style>
+        <div className="gs-col gs-solo">
+          <GsHeader title="This week" sub="Stableford · resets Monday" />
+          {me ? (
+            <div className="gs-hero" data-testid="weekly-hero">
+              <div className="gs-hero-big">{me.points}<small>pts · {ordinal(me.position)} of {weekly!.field}</small></div>
+              <div className="gs-hero-stats">
+                <div><b>{me.eagles+me.birdies}</b>birdies</div>
+                <div><b>{me.pars}</b>pars</div>
+                <div><b>{me.holes}</b>holes</div>
+              </div>
+            </div>
+          ) : !hasName ? (
+            <div className="gs-hero">
+              <div style={{fontSize:15,fontWeight:600,marginBottom:10}}>Add your name to appear on the board</div>
+              <div style={{display:'flex',gap:8}}>
+                <input className="gs-field" style={{margin:0,flex:1}} data-testid="weekly-name" value={weeklyName} maxLength={20}
+                  onChange={e=>setWeeklyName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&saveName()} placeholder="Your name" />
+                <button className="gs-cta" style={{width:'auto',padding:'0 18px'}} onClick={saveName} disabled={!weeklyName.trim()}>Save</button>
+              </div>
+            </div>
+          ) : (
+            <div className="gs-hero"><div className="gs-hero-note" style={{marginTop:0}}>No rounds yet this week. Every hole you play scores points.</div></div>
+          )}
+          <div className="gs-lbl gs-board-head"><span>Top 10</span>{weekly&&<span style={{textTransform:'none',letterSpacing:0}}>{weekly.daysLeft} {weekly.daysLeft===1?'day':'days'} left</span>}</div>
+          {top.length ? (
+            <ol className="gs-board" aria-label="This week's top 10">
+              {top.map((e,i)=>(
+                <li key={e.username+i} data-you={(meInTop&&me!.position===i+1&&e.points===me!.points)||undefined}>
+                  <span className="gs-board-pos">{i+1}</span>
+                  <span className="gs-board-name">{e.username}</span>
+                  <span className="gs-board-score">{e.points}</span>
+                </li>
+              ))}
+              {me&&!meInTop&&<>
+                <li className="gs-board-gap" aria-hidden>···</li>
+                <li data-you><span className="gs-board-pos">{me.position}</span><span className="gs-board-name">You</span><span className="gs-board-score">{me.points}</span></li>
+              </>}
+            </ol>
+          ) : (
+            <div className="gs-note">Be the first on this week&apos;s board.</div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   // ── Handicap / Clubs screens ──────────────────────────────────────────────────
-  if(setupStep==='handicap'||setupStep==='clubs') return(
+  if(setupStep==='handicap') return(
     <div className="gs-page">
       <style>{GS_CSS}</style>
       <div className="gs-col">
@@ -6530,15 +6645,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     const t=TOURNAMENTS.find(x=>x.id===selectedTournament)??TOURNAMENTS[0]
     return(
       <div className="gs-page">
-        <style>{GS_CSS+`
-          .gs-board{list-style:none;margin:0;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}
-          .gs-board li{display:flex;align-items:center;gap:10px;height:40px;font-size:15px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9);}
-          .gs-board li+li{border-top:1px solid rgba(255,255,255,.07);}
-          .gs-board-pos{width:24px;font-size:13px;color:rgba(255,255,255,.4);}
-          .gs-board-name{flex:1;min-width:0;}
-          .gs-board-score{font-weight:500;}
-          .gs-board li[data-you]{margin:0 -14px;padding:0 14px;background:rgba(232,194,106,.12);color:#f3dca0;}
-        `}</style>
+        <style>{GS_CSS+GS_BOARD_CSS}</style>
         <div className="gs-col gs-solo">
           <GsHeader title="Tournament" />
           <div className="gs-sec">
