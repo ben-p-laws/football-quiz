@@ -997,6 +997,7 @@ type PlayerDataLocal = {
 function normSearch(s:string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/['''`]/g,'').toLowerCase()}
 
 type H2HStep = 'off'|'create'|'join'|'waiting-host'|'waiting-guest'|'lobby'|'playing'
+type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'handicap'|'clubs'
 
 // This device's place in a started 1v1 match, so a reload can resume it
 const H2H_ACTIVE_KEY = 'golf_h2h_active'
@@ -1052,8 +1053,7 @@ function calcNewBallState(result:ShotResult, remaining:number, pastPin:boolean):
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function FootballGolf(){
-  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-setup'|'daily-done'|'daily-round-setup'|'daily-round-done'|'h2h-done'|'club-lobby'|'tournament-setup'>('setup')
-  const [pendingTournamentId,setPendingTournamentId] = useState<string|null>(null)
+  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-setup'|'daily-done'|'daily-round-setup'|'daily-round-done'|'h2h-done'|'club-lobby'>('setup')
   const [tournamentMode,setTournamentMode]       = useState(false)
   const [tournamentId,setTournamentId]           = useState<string|null>(null)
   const [tournamentStartScore,setTournamentStartScore] = useState(-11)
@@ -1152,7 +1152,9 @@ export default function FootballGolf(){
   const [h2hCodeFromUrl, setH2HCodeFromUrl] = useState(false)
   // Room config shown on the join and lobby screens (ux-tester 011)
   const [h2hRoomCfg, setH2HRoomCfg] = useState<{gameMode?:MultiMode;courseMode?:'random'|'real';selectedCourse?:string;numHoles?:number;hostName?:string;leagues?:number[]|null}|null>(null)
-  const [h2hPlayerName, setH2HPlayerName] = useState(getSavedUsername)
+  const [h2hPlayerName, setH2HPlayerNameRaw] = useState(getSavedUsername)
+  // Remember the name as it's typed, so Head to head, the dailies and score saving all share one name
+  const setH2HPlayerName=(n:string)=>{ setH2HPlayerNameRaw(n); if(n.trim()) setSavedUsername(n.trim()) }
   const [h2hOppName, setH2HOppName] = useState('')
   const [h2hWaiting, setH2HWaiting] = useState(false)
   const [h2hOppRemaining, setH2HOppRemaining] = useState<number|null>(null)
@@ -1167,8 +1169,12 @@ export default function FootballGolf(){
   const [h2hSdBanner, setH2HSdBanner] = useState(false)
   const [h2hError, setH2HError] = useState('')
   // Which SetupScreen step to open on next mount (ux-tester 008: full/started room → own game)
-  const [setupStartStep, setSetupStartStep] = useState<'home'|'solo'|'vs-friend'>('home')
-  useEffect(()=>{ if(setupStartStep!=='home'&&phase==='setup'&&h2hStep==='off') setSetupStartStep('home') },[setupStartStep,phase,h2hStep])
+  // Which lobby page is showing. Lives here (not in SetupScreen) so browser back can see it.
+  const [setupStep, setSetupStep] = useState<SetupStep>('home')
+  // Leaving the lobby for a game or H2H screen always comes back to the lobby home
+  useEffect(()=>{ if(phase!=='setup'||h2hStep!=='off') setSetupStep('home') },[phase,h2hStep])
+  // Pick up a name saved elsewhere this visit (e.g. a daily challenge) when back at the lobby
+  useEffect(()=>{ if(phase==='setup'&&!h2hPlayerName.trim()){ const n=getSavedUsername(); if(n) setH2HPlayerNameRaw(n) } },[phase]) // eslint-disable-line react-hooks/exhaustive-deps
   const [h2hLinkCopied, setH2HLinkCopied] = useState(false)
   const [h2hFinishHoleReady, setH2HFinishHoleReady] = useState(false)
   const [h2hIsMyTurn, setH2HIsMyTurn] = useState(true)
@@ -3442,7 +3448,7 @@ export default function FootballGolf(){
     setH2HJoinInput('')
     setH2HRoomCfg(null)
     if(step==='vs-friend') setMultiMode('h2h-1v1')
-    setSetupStartStep(step)
+    setSetupStep(step)
     setH2HStep('off')
     setPhase('setup')
   }
@@ -3597,12 +3603,59 @@ export default function FootballGolf(){
   const oppWord=h2hCoop?'Partner':'Opponent'
 
   // Rules overlay, shared by the game screen and the H2H lobby screens
+  // ── Browser back ─────────────────────────────────────────────────────────
+  // Every view shares one URL, so swipe-back used to leave Football Golf. Any view off the
+  // lobby home now pushes one history entry; back (or the header link) returns to the lobby.
+  const atLobby = phase==='setup'&&h2hStep==='off'&&setupStep==='home'&&!h2hResuming
+  const histPushed = useRef(false)
+  const lobbyUrl = useRef<string|null>(null)
+  const goLobbyRef = useRef<()=>void>(()=>{})
+  goLobbyRef.current = ()=>{
+    const live = phase==='playing' || h2hStep==='playing' || h2hStep==='lobby' || h2hStep==='waiting-host' || h2hStep==='waiting-guest'
+    if(live && !window.confirm('Leave this game and go back to the golf lobby?')){
+      window.history.pushState(null,'',window.location.href); histPushed.current=true; return
+    }
+    if(rematchPollRef.current){clearInterval(rematchPollRef.current);rematchPollRef.current=null}
+    if(phase==='daily-done'){setDailyResult(null);setDailyLeaderboard([])}
+    if(phase==='daily-round-done'){setDailyRoundResult(null);setDailyRoundLeaderboard([])}
+    if(h2hResuming) cancelH2HResume()
+    else if(h2hStep!=='off'||phase==='h2h-done') leaveH2HMatch()
+    else setPhase('setup')
+    setSetupStep('home')
+  }
+  useEffect(()=>{
+    if(!atLobby&&!histPushed.current){
+      window.history.pushState(null,'',window.location.href); histPushed.current=true
+    } else if(atLobby&&histPushed.current){
+      // Back to the lobby by a button: drop our entry so the next back leaves the page as expected
+      histPushed.current=false; lobbyUrl.current=window.location.href; window.history.back()
+    }
+  },[atLobby])
+  useEffect(()=>{
+    const onPop=()=>{
+      if(lobbyUrl.current){
+        // Our own history.back(): keep the URL the lobby had (e.g. without ?room=)
+        const keep=lobbyUrl.current; lobbyUrl.current=null
+        if(window.location.href!==keep) window.history.replaceState(null,'',keep)
+        return
+      }
+      if(!histPushed.current) return
+      histPushed.current=false
+      const url=new URL(window.location.href)
+      if(url.searchParams.has('room')){ url.searchParams.delete('room'); window.history.replaceState(null,'',url.toString()) }
+      goLobbyRef.current()
+    }
+    window.addEventListener('popstate',onPop)
+    return ()=>window.removeEventListener('popstate',onPop)
+  },[])
+  const navBack = atLobby ? undefined : {label:'Football Golf',onClick:()=>{ if(histPushed.current) window.history.back(); else goLobbyRef.current() }}
+
   const rulesOverlay = showRules && (
     <GolfRulesDialog onClose={seen=>{setShowRules(false);if(seen)localStorage.setItem('golf_rules_seen','1')}} />
   )
 
   if(h2hResuming){
-    return(<><NavBar />
+    return(<><NavBar back={navBack} />
       <div style={h2hScreenStyle}>
         <div style={{fontSize:18,fontWeight:900,color:'white'}}>Rejoining your match…</div>
         <button onClick={cancelH2HResume} style={{...h2hSecBtnStyle,marginTop:20}}>Back to golf lobby</button>
@@ -3613,7 +3666,7 @@ export default function FootballGolf(){
   if(h2hStep==='join'){
     const codeFromUrl = h2hCodeFromUrl
     const joinDeadEnd = h2hError==='Room is full'||h2hError==='Game already started'
-    return(<><NavBar />
+    return(<><NavBar back={navBack} />
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:24,fontWeight:900,color:'white'}}>{codeFromUrl?(h2hCoop&&h2hRoomCfg?.hostName?`Join ${h2hRoomCfg.hostName}'s team`:'Join game'):'Join Room'}</div>
@@ -3659,7 +3712,7 @@ export default function FootballGolf(){
       })
     }
     const whatsappUrl=`https://wa.me/?text=${encodeURIComponent('I\'ve set up a Football Golf game — tap to join: '+shareUrl)}`
-    return(<><NavBar />
+    return(<><NavBar back={navBack} />
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center',maxWidth:340,width:'100%'}}>
           <div style={{fontSize:22,fontWeight:900,color:'white',marginBottom:4}}>Game ready</div>
@@ -3749,7 +3802,7 @@ export default function FootballGolf(){
     const slotName=h2hMySlotRef.current
     const slotDisplay:Record<string,string>={host_partner:'Team A · P2',guest:'Team B · P1',guest_partner:'Team B · P2'}
     const assigned=slotName&&slotName!=='host'
-    return(<><NavBar />
+    return(<><NavBar back={navBack} />
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:24,fontWeight:900,color:'white',marginBottom:4}}>Room {h2hRoomId}</div>
@@ -3778,7 +3831,7 @@ export default function FootballGolf(){
   }
 
   if(h2hStep==='lobby'){
-    return(<><NavBar />
+    return(<><NavBar back={navBack} />
       <div style={h2hScreenStyle}>
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:24,fontWeight:900,color:'white',marginBottom:4}}>Room {h2hRoomId}</div>
@@ -3838,7 +3891,7 @@ export default function FootballGolf(){
       const totalPar=holes.reduce((s:number,h)=>s+h.par,0)
       const vsPar=totalStrokes-totalPar
       const vsParStr=vsPar===0?'E':vsPar>0?`+${vsPar}`:String(vsPar)
-      return (<><NavBar />
+      return (<><NavBar back={navBack} />
         <div style={{...h2hScreenStyle,gap:24}}>
           <div style={{textAlign:'center'}}>
             <div style={{fontSize:13,fontWeight:700,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{h2hGameModeRef.current==='team-alt'?'Alt Shot Result':'Team Scramble Result'}</div>
@@ -3862,7 +3915,7 @@ export default function FootballGolf(){
       </>)
     }
 
-    return (<><NavBar />
+    return (<><NavBar back={navBack} />
       <div style={{...h2hScreenStyle,gap:24}}>
         <div style={{textAlign:'center'}}>
           <div style={{fontSize:13,fontWeight:700,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>Match Result</div>
@@ -3925,14 +3978,13 @@ export default function FootballGolf(){
     </>)
   }
 
-  if(phase==='club-lobby'&&lobbyClub) return(<><NavBar /><ClubLobbyScreen club={lobbyClub} onBack={()=>setPhase('setup')} /></>)
-  if(phase==='tournament-setup'&&pendingTournamentId) return(<><NavBar /><TournamentSetupScreen tournamentId={pendingTournamentId} onPlay={()=>startTournamentGame(pendingTournamentId!)} onBack={()=>setPhase('setup')} ready={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} /></>)
-  if(phase==='setup') return(<><NavBar /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>{setPendingTournamentId(id);setPhase('tournament-setup')}} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} initialStep={setupStartStep} /></>)
-  if(phase==='done')  return <><NavBar /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
-  if(phase==='daily-setup') return <><NavBar /><DailySetupScreen onPlay={startDailyChallenge} onBack={()=>setPhase('setup')} /></>
-  if(phase==='daily-done')  return <><NavBar /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
-  if(phase==='daily-round-setup') return <><NavBar /><DailyRoundSetupScreen onPlay={startDailyRoundChallenge} onBack={()=>setPhase('setup')} /></>
-  if(phase==='daily-round-done')  return <><NavBar /><DailyRoundDoneScreen result={dailyRoundResult} leaderboard={dailyRoundLeaderboard} playerName={dailyRoundPlayerName} onBack={()=>{setDailyRoundResult(null);setDailyRoundLeaderboard([]);setPhase('setup')}} /></>
+  if(phase==='club-lobby'&&lobbyClub) return(<><NavBar back={navBack} /><ClubLobbyScreen club={lobbyClub} onBack={()=>setPhase('setup')} /></>)
+  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} onViewLobby={club=>{setLobbyClub(club);setPhase('club-lobby')}} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
+  if(phase==='done')  return <><NavBar back={navBack} /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
+  if(phase==='daily-setup') return <><NavBar back={navBack} /><DailySetupScreen onPlay={startDailyChallenge} onBack={()=>setPhase('setup')} /></>
+  if(phase==='daily-done')  return <><NavBar back={navBack} /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
+  if(phase==='daily-round-setup') return <><NavBar back={navBack} /><DailyRoundSetupScreen onPlay={startDailyRoundChallenge} onBack={()=>setPhase('setup')} /></>
+  if(phase==='daily-round-done')  return <><NavBar back={navBack} /><DailyRoundDoneScreen result={dailyRoundResult} leaderboard={dailyRoundLeaderboard} playerName={dailyRoundPlayerName} onBack={()=>{setDailyRoundResult(null);setDailyRoundLeaderboard([]);setPhase('setup')}} /></>
   if(!currentHole) return null
 
   // Keep ball at landing spot while result/bunker panel is open; only reset to actual pos after advancing
@@ -3985,7 +4037,7 @@ export default function FootballGolf(){
         }
         .turn-pulse { animation: turnPulse 0.3s ease-out; }
       `}</style>
-      <NavBar />
+      <NavBar back={navBack} />
 
       {/* ── Sudden death banner (fixed overlay, doesn't move the hole box) ── */}
       {h2hSdBanner && (
@@ -5829,7 +5881,6 @@ function ClubLobbyScreen({ club, onBack }: { club:ClubInfo; onBack:()=>void }) {
       <div style={{maxWidth:480,margin:'0 auto',padding:'16px 20px 40px'}}>
         {/* Header */}
         <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:20}}>
-          <button onClick={onBack} style={{background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
           <div style={{flex:1,fontSize:18,fontWeight:900,color:'white'}}>{club.name}</div>
           <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.3)',letterSpacing:'0.1em'}}>{club.code}</div>
         </div>
@@ -6048,7 +6099,6 @@ const GS_CSS = `
 .gs-col{width:100%;max-width:420px;padding-top:28px;}
 .gs-back{display:block;background:none;border:none;color:var(--color-muted);font:600 13px/1 inherit;font-family:inherit;cursor:pointer;padding:0 16px 0 0;min-height:44px;margin:-14px 0 6px;}
 .gs-back:hover{color:var(--color-ink);}
-.gs-eyebrow{font-size:11px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;}
 .gs-title{font-size:28px;font-weight:800;color:var(--color-ink);letter-spacing:-.04em;line-height:.93;margin:0;}
 .gs-sub{font-size:13px;font-weight:500;color:var(--color-muted);margin-top:8px;}
 .gs-head{margin-bottom:24px;}
@@ -6115,11 +6165,10 @@ const GS_CSS = `
 @media (prefers-reduced-motion:reduce){.gs-cta{transition:none}.gs-spin{animation-duration:2s}}
 `
 
-function GsHeader({title,sub,onBack}:{title:string;sub?:string;onBack:()=>void}){
+// No back button: the site header ("← Football Golf") and browser back both return to the lobby
+function GsHeader({title,sub}:{title:string;sub?:string;onBack?:()=>void}){
   return(
     <div className="gs-head">
-      <button className="gs-back" onClick={onBack}>← Back</button>
-      <div className="gs-eyebrow">Football Golf</div>
       <h1 className="gs-title">{title}</h1>
       {sub&&<div className="gs-sub">{sub}</div>}
     </div>
@@ -6149,12 +6198,12 @@ const LOBBY_HOLES:Record<'solo',LobbyHole> = {
     balls:[lobbyBall(AUGUSTA_POSITIONS[6].teeFrac, AUGUSTA_POSITIONS[6].greenFrac, .05, .016)]},
 }
 
-function LobbyHoleCard({img,ar,pin,balls,title,onClick}:LobbyHole&{
-  title:string; onClick:()=>void
+function LobbyHoleCard({img,ar,pin,balls,title,label,onClick}:LobbyHole&{
+  title:string; label:string; onClick:()=>void
 }){
   const at=(f:Frac):React.CSSProperties=>({left:`${f[0]*100}%`,top:`${f[1]*100}%`})
   return(
-    <button className="fg-card fg-hc" data-l="wide" onClick={onClick}>
+    <button className="fg-card fg-hc" data-l="wide" onClick={onClick} aria-label={label}>
       <div className="fg-hole" aria-hidden style={{'--ar':ar} as React.CSSProperties}>
         <img src={img} alt="" />
         {/* Pin — same cup / pole / flag as gameplay */}
@@ -6174,6 +6223,7 @@ function LobbyHoleCard({img,ar,pin,balls,title,onClick}:LobbyHole&{
         ))}
       </div>
       <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
+      <span className="fg-play" aria-hidden>Play<LobbyIcon name="chevron" size={13}/></span>
     </button>
   )
 }
@@ -6191,7 +6241,7 @@ function LobbyMatchCard({title,onClick}:{title:string;onClick:()=>void}){
     </div>
   )
   return(
-    <button className="fg-card fg-hc" data-l="tile" onClick={onClick}>
+    <button className="fg-card fg-hc" data-l="tile" onClick={onClick} aria-label={title}>
       <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
       <div className="fg-mp" aria-hidden>
         <div className="fg-mp-st">{MATCH_STATUS}</div>
@@ -6206,7 +6256,7 @@ function LobbyMatchCard({title,onClick}:{title:string;onClick:()=>void}){
 const BOARD_ROWS:{name:string;score:number;you?:boolean}[]=[{name:'R. McIlroy',score:-10},{name:'You',score:-9,you:true},{name:'S. Scheffler',score:-8}]
 function LobbyBoardCard({title,onClick}:{title:string;onClick:()=>void}){
   return(
-    <button className="fg-card fg-hc" data-l="tile" onClick={onClick}>
+    <button className="fg-card fg-hc" data-l="tile" onClick={onClick} aria-label={title}>
       <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
       <div className="fg-lb" aria-hidden>
         {BOARD_ROWS.map((r,i)=>(
@@ -6219,7 +6269,7 @@ function LobbyBoardCard({title,onClick}:{title:string;onClick:()=>void}){
   )
 }
 
-function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
+function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,onViewLobby,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
   numHoles:number; setNumHoles:(n:any)=>void
@@ -6236,7 +6286,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
   playerName:string; setPlayerName:(n:string)=>void
   dataMode:'pl'|'top5'; setDataMode:(m:'pl'|'top5')=>void
   top5Leagues:number[]; setTop5Leagues:(l:number[])=>void
-  initialStep?:'home'|'solo'|'vs-friend'
+  step:SetupStep; setStep:(s:SetupStep)=>void
 }){
   const [mode,setMode] = useState<'solo'|'multiplayer'>('solo')
   const [globalRank, setGlobalRank]   = useState<number|null>(null)
@@ -6264,7 +6314,6 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
       .catch(()=>{})
   },[])
 
-  const [setupStep, setSetupStep] = useState<'home'|'solo'|'vs-friend'|'tournament'|'handicap'|'clubs'>(initialStep)
   // Solo is real courses only (Ben, 2026-12-09): never let a stale 'random' stick
   useEffect(()=>{ if(setupStep==='solo'&&courseMode!=='real') setCourseMode('real') },[setupStep,courseMode,setCourseMode])
   const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
@@ -6308,6 +6357,10 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
         .fg-hc[data-l=tile]{min-height:0;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;padding:13px 14px 12px;}
         .fg-hc[data-l=tile]::after{display:none;}
         .fg-hc[data-l=tile] .fg-hc-txt{max-width:none;}
+        /* "Play ›" cue: a quiet glass capsule top-right, so Solo reads as the place to start */
+        .fg-play{position:absolute;z-index:1;top:11px;right:12px;display:flex;align-items:center;gap:1px;padding:4px 7px 4px 10px;border-radius:999px;
+          font-size:13px;font-weight:500;color:rgba(255,255,255,.88);background:rgba(var(--surface),.55);
+          -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.1);}
         /* Portrait hole image (tee bottom, green top) turned --rot (80°) so it runs tee-low-left → green-high-right.
            Hole 6 is 300×639, so turned 80° its bounding box is 2.27× its thickness wide and 1.36× tall.
            Thickness = (card width − 20px) / 2.27 fills the width. The PNG has transparent margins, so the visible
@@ -6384,7 +6437,7 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
       <div style={{...maxW,marginTop:22,display:'flex',flexDirection:'column',gap:10}}>
 
         {/* Play — Solo is the illustrated default; Head to head and Tournament are matching data tiles */}
-        <LobbyHoleCard {...LOBBY_HOLES.solo} title="Solo round" onClick={()=>setSetupStep('solo')} />
+        <LobbyHoleCard {...LOBBY_HOLES.solo} title="Solo round" label="Play a solo round" onClick={()=>setSetupStep('solo')} />
         <div className="fg-pair">
           <LobbyMatchCard title="Head to head" onClick={()=>setSetupStep('vs-friend')} />
           <LobbyBoardCard title="Tournament" onClick={()=>setSetupStep('tournament')} />
@@ -6393,13 +6446,13 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
         {/* Daily challenges */}
         <h2 className="fg-sec">Daily challenges</h2>
         <div className="fg-group">
-          <button className="fg-row" onClick={onDaily}>
+          <button className="fg-row" onClick={onDaily} aria-label={`Closest to the pin${pinHuntStatus?`, played today: ${pinHuntStatus}`:''}`}>
             <span className="fg-ico"><LobbyIcon name="target" size={19}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>Closest to the pin</div>
             {pinHuntStatus&&<span className="fg-row-v" data-done>✓ {pinHuntStatus}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
-          <button className="fg-row" onClick={onDailyRound}>
+          <button className="fg-row" onClick={onDailyRound} aria-label={`3-hole shootout${dayRoundStatus?`, played today: ${dayRoundStatus}`:''}`}>
             <span className="fg-ico"><LobbyIcon name="route" size={19}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>3-hole shootout</div>
             {dayRoundStatus&&<span className="fg-row-v" data-done>✓ {dayRoundStatus}</span>}
@@ -6410,13 +6463,13 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
         {/* You */}
         <h2 className="fg-sec">You</h2>
         <div className="fg-group">
-          <button className="fg-row" onClick={()=>setSetupStep('handicap')}>
+          <button className="fg-row" onClick={()=>setSetupStep('handicap')} aria-label={`Handicap${hcp?`: ${hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)}`:''}`}>
             <span className="fg-ico"><LobbyIcon name="trend" size={19}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>Handicap</div>
             {hcp&&<span className="fg-row-v">{hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
-          <button className="fg-row" onClick={()=>setSetupStep('clubs')}>
+          <button className="fg-row" onClick={()=>setSetupStep('clubs')} aria-label={`Clubs${myClubs.length>0?`: ${myClubs.length}`:''}`}>
             <span className="fg-ico"><LobbyIcon name="shield" size={19}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>Clubs</div>
             {myClubs.length>0&&<span className="fg-row-v">{myClubs.length}</span>}
@@ -6450,29 +6503,43 @@ function SetupScreen({initialStep='home',courseMode,setCourseMode,selectedCourse
     const t=TOURNAMENTS.find(x=>x.id===selectedTournament)??TOURNAMENTS[0]
     return(
       <div className="gs-page">
-        <style>{GS_CSS}</style>
-        <div className="gs-col">
-          <GsHeader title="Tournament" sub="Play the final round of a major" onBack={()=>setSetupStep('home')} />
+        <style>{GS_CSS+`
+          .gs-board{list-style:none;margin:0;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}
+          .gs-board li{display:flex;align-items:center;gap:10px;height:40px;font-size:15px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9);}
+          .gs-board li+li{border-top:1px solid rgba(255,255,255,.07);}
+          .gs-board-pos{width:24px;font-size:13px;color:rgba(255,255,255,.4);}
+          .gs-board-name{flex:1;min-width:0;}
+          .gs-board-score{font-weight:500;}
+          .gs-board li[data-you]{margin:0 -14px;padding:0 14px;background:rgba(232,194,106,.12);color:#f3dca0;}
+        `}</style>
+        <div className="gs-col gs-solo">
+          <GsHeader title="Tournament" />
           <div className="gs-sec">
             <div className="gs-lbl">Major</div>
-            <div className="gs-modes">
+            <div className="gs-seg">
               {TOURNAMENTS.map(x=>(
-                <button key={x.id} className="gs-mode" aria-pressed={x.id===t.id} onClick={()=>setSelectedTournament(x.id)}>
-                  <div style={{flex:1}}>
-                    <div className="gs-mode-title">{x.name}</div>
-                    <div className="gs-mode-desc">{REAL_COURSES.find(c=>c.id===x.course)?.name ?? x.course}</div>
-                  </div>
-                  {x.id===t.id&&<div className="gs-dot"/>}
-                </button>
+                <button key={x.id} aria-pressed={x.id===t.id} onClick={()=>setSelectedTournament(x.id)}>{x.name}</button>
               ))}
             </div>
-            <div className="gs-note">More majors coming soon</div>
           </div>
-          <div className="gs-sec" style={{marginBottom:24}}>
-            <div className="gs-mode-desc" style={{lineHeight:1.5}}>{t.description}</div>
+          <div className="gs-sec">
+            {/* Top 3 of the final standings with you slotted in at your Sunday start: the score to beat */}
+            <div className="gs-lbl">Final round · you start at {fmtPar(t.r3LeaderScore)}</div>
+            <ol className="gs-board" aria-label={`${t.name} final standings`}>
+              {getTournamentLeaderboard(t.standings,t.r3LeaderScore).rows.slice(0,3).map((e,_,all)=>(
+                <li key={e.name} data-you={e.isUser||undefined}>
+                  <span className="gs-board-pos">{all.filter(x=>x.pos===e.pos).length>1?`T${e.pos}`:e.pos}</span>
+                  <span className="gs-board-name">{e.name}</span>
+                  <span className="gs-board-score">{fmtPar(e.total)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="gs-sec" style={{marginBottom:20}}>
+            <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
           </div>
           {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
-          <button className="gs-cta" onClick={()=>onTournament(t.id)} disabled={!metaReady}>
+          <button className="gs-cta" data-testid="tournament-begin" onClick={()=>onTournament(t.id)} disabled={!metaReady}>
             {metaReady||dataError?'Start round →':<GsLoading />}
           </button>
         </div>
@@ -6688,7 +6755,7 @@ function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,
         </div>
         <div className="gs-lbl">Your name</div>
         <input className="gs-field" data-testid="daily-setup-name"
-          value={name} onChange={e=>{ setName(e.target.value); setNameError(false) }}
+          value={name} onChange={e=>{ setName(e.target.value); setNameError(false); if(e.target.value.trim()) setSavedUsername(e.target.value.trim()) }}
           onKeyDown={e=>e.key==='Enter'&&submit()}
           placeholder="Enter your name"
           style={{marginBottom:nameError?6:24}}
@@ -6743,7 +6810,6 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
     <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'16px 24px'}}>
       <style>{`*{box-sizing:border-box;}`}</style>
       <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
-      <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:'0 0 16px 0'}}>← Back</button>
 
       <div style={{textAlign:'center',marginBottom:20}}>
         <div style={{fontSize:24,fontWeight:900,color:'white'}}>⛳ Daily Challenge</div>
@@ -6847,7 +6913,6 @@ function DailyRoundDoneScreen({result,leaderboard,playerName,onBack}:{
     <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'16px 24px'}}>
       <style>{`*{box-sizing:border-box;}`}</style>
       <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
-      <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:'0 0 16px 0'}}>← Back</button>
 
       <div style={{textAlign:'center',marginBottom:20}}>
         <div style={{fontSize:24,fontWeight:900,color:'white'}}>🏌️ 3-hole shootout</div>
@@ -6901,52 +6966,6 @@ function DailyRoundDoneScreen({result,leaderboard,playerName,onBack}:{
 }
 
 // ── Tournament setup screen ───────────────────────────────────────────────────
-
-function TournamentSetupScreen({tournamentId,onPlay,onBack,ready,dataError,onRetryData,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
-  tournamentId:string;onPlay:()=>void;onBack:()=>void;ready:boolean;dataError:boolean;onRetryData:()=>void
-  dataMode:'pl'|'top5'; setDataMode:(m:'pl'|'top5')=>void; top5Leagues:number[]; setTop5Leagues:(l:number[])=>void
-}){
-  const t = TOURNAMENTS.find(x=>x.id===tournamentId)??TOURNAMENTS[0]
-  const {rows} = getTournamentLeaderboard(t.standings, t.r3LeaderScore)
-  function scoreStr(n:number){ return n===0?'E':n>0?`+${n}`:String(n) }
-  return(
-    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-start',gap:16,fontFamily:'inherit',padding:'12px 20px',overflowY:'auto'}}>
-      <style>{`*{box-sizing:border-box;}`}</style>
-      <button onClick={onBack} style={{alignSelf:'flex-start',background:'none',border:'none',color:'rgba(255,255,255,0.4)',fontSize:13,fontWeight:700,cursor:'pointer',fontFamily:'inherit',padding:0}}>← Back</button>
-      <div style={{textAlign:'center'}}>
-        <div style={{fontSize:24,fontWeight:900,color:'#f59e0b',letterSpacing:'-0.5px'}}>{t.name}</div>
-        <div style={{fontSize:14,color:'rgba(255,255,255,0.55)',marginTop:8,maxWidth:320,lineHeight:1.55}}>{t.description}</div>
-      </div>
-      <div style={{width:'100%',maxWidth:360,background:'#111827',border:'1px solid rgba(245,158,11,0.3)',borderRadius:14,overflow:'hidden'}}>
-        <div style={{padding:'10px 14px',borderBottom:'1px solid rgba(245,158,11,0.15)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-          <span style={{fontSize:12,fontWeight:800,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.07em'}}>Final Standings</span>
-          <span style={{fontSize:11,color:'rgba(255,255,255,0.25)'}}>Your start: −11</span>
-        </div>
-        {rows.map((row,i)=>{
-          const score=scoreStr(row.total)
-          const scoreColor=row.total<0?'#22c55e':row.total>0?'#ef4444':'#94a3b8'
-          return(
-            <div key={i} style={{display:'flex',alignItems:'center',gap:10,padding:'9px 14px',borderBottom:'1px solid #1e2d4a',background:row.isUser?'rgba(245,158,11,0.08)':'transparent'}}>
-              <span style={{fontSize:12,fontWeight:800,color:'rgba(255,255,255,0.25)',minWidth:24}}>{row.pos}</span>
-              <span style={{flex:1,fontSize:14,fontWeight:row.isUser?900:700,color:row.isUser?'#f59e0b':'white'}}>{row.name}</span>
-              {row.country?<span style={{fontSize:11,color:'rgba(255,255,255,0.3)'}}>{row.country}</span>:null}
-              <span style={{fontSize:14,fontWeight:900,color:scoreColor,minWidth:32,textAlign:'right'}}>{score}</span>
-            </div>
-          )
-        })}
-      </div>
-      <style>{GS_CSS}</style>
-      <div style={{width:'100%',maxWidth:360}}>
-        <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
-      </div>
-      {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error" style={{width:'100%',maxWidth:360}}><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
-      <button onClick={onPlay} disabled={!ready} data-testid="tournament-begin"
-        style={{background:ready?'#f59e0b':'rgba(255,255,255,.06)',color:ready?'#0a0f1e':'rgba(255,255,255,.25)',border:'none',borderRadius:12,padding:'14px 48px',fontSize:16,fontWeight:900,cursor:ready?'pointer':'default',fontFamily:'inherit',letterSpacing:'-0.3px'}}>
-        {ready||dataError?'Begin Round →':'Loading…'}
-      </button>
-    </div>
-  )
-}
 
 // ── Done screen ────────────────────────────────────────────────────────────────
 

@@ -3,7 +3,9 @@
 import { useRouter, usePathname } from 'next/navigation'
 import Wordmark from './Wordmark'
 
-export default function NavBar() {
+// back: a section inside a game (e.g. Football Golf's sub-pages) can point the header at its own
+// lobby instead of the site home, so the page has one back link, not two.
+export default function NavBar({ back }: { back?: { label: string; onClick: () => void } } = {}) {
   const router   = useRouter()
   const pathname = usePathname()
 
@@ -23,7 +25,7 @@ export default function NavBar() {
       flexShrink: 0,
     }}>
       <button
-        onClick={() => router.push('/')}
+        onClick={back ? back.onClick : () => router.push('/')}
         style={{
           background: 'none',
           border: 'none',
@@ -34,10 +36,12 @@ export default function NavBar() {
           padding: '8px 0',
           WebkitTapHighlightColor: 'transparent',
         }}
-        aria-label="Back to TopBins home"
+        aria-label={back ? `Back to ${back.label}` : 'Back to TopBins home'}
       >
         <span style={{ fontSize: 14, color: 'rgba(255,255,255,.3)', fontWeight: 400, lineHeight: 1 }}>←</span>
-        <Wordmark size={20} />
+        {back
+          ? <span style={{ fontSize: 16, fontWeight: 600, color: 'white', letterSpacing: '-.01em' }}>{back.label}</span>
+          : <Wordmark size={20} />}
       </button>
     </nav>
   )
