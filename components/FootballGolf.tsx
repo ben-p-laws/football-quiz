@@ -5854,7 +5854,7 @@ function GsChevron(){
   return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
 }
 
-// Leaderboard list + "your score" hero, shared by Tournament, This week and Handicap
+// Leaderboard list + "your score" hero, shared by Tournament, Weekly leaderboard and Handicap
 const GS_BOARD_CSS = `
 .gs-board{list-style:none;margin:0;padding:0 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}
 .gs-board li{display:flex;align-items:center;gap:10px;height:40px;font-size:15px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9);}
@@ -6186,16 +6186,16 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
           </button>
         </div>
 
-        {/* You */}
+        {/* Leaderboard */}
         <h2 className="fg-sec fg-sec-row">
-          <span>You</span>
+          <span>Leaderboard</span>
           {streak>0&&<span className="fg-streak" aria-label={`${streak}-day streak`}><StreakFlame />{streak} {streak===1?'day':'days'}</span>}
         </h2>
         <div className="fg-group">
-          <button className="fg-row" onClick={()=>setSetupStep('weekly')} aria-label={`This week${weekly?.me?`: ${weekly.me.points} points, ${ordinal(weekly.me.position)}`:''}`}>
+          <button className="fg-row" onClick={()=>setSetupStep('weekly')} aria-label={`Points this week${weekly?.me?`: ${weekly.me.points} points, ${ordinal(weekly.me.position)}`:''}`}>
             <span className="fg-ico"><LobbyIcon name="clock" size={19}/></span>
-            <div className="fg-row-t" style={{flex:1,minWidth:0}}>This week</div>
-            {weekly?.me&&<span className="fg-row-v">{weekly.me.points} pts · {ordinal(weekly.me.position)}</span>}
+            <div className="fg-row-t" style={{flex:1,minWidth:0,whiteSpace:'nowrap'}}>Points</div>
+            {weekly?.me&&<span className="fg-row-v">{weekly.me.points} · #{weekly.me.position}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
           <button className="fg-row" onClick={()=>setSetupStep('handicap')} aria-label={`Handicap${!mounted?'':hcp?`: ${fmtIndex(hcp.index)}${globalRank?`, number ${globalRank}`:''}`:`: ${Math.min(roundCount,5)} of 5 rounds`}`}>
@@ -6209,7 +6209,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     </div>
   )
 
-  // ── This week: Stableford board ──────────────────────────────────────────────
+  // ── Weekly leaderboard: Stableford board ──────────────────────────────────────────────
   if(setupStep==='weekly'){
     const me=weekly?.me
     const top=weekly?.top??[]
@@ -6224,7 +6224,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
       <div className="gs-page">
         <style>{GS_CSS+GS_BOARD_CSS}</style>
         <div className="gs-col gs-solo">
-          <GsHeader title="This week" sub="Stableford · resets Monday" />
+          <GsHeader title="Points" sub="Stableford · resets Monday" />
           {me ? (
             <div className="gs-hero" data-testid="weekly-hero">
               <div className="gs-hero-big">{me.points}<small>pts · {ordinal(me.position)} of {weekly!.field}</small></div>
@@ -6248,7 +6248,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
           )}
           <div className="gs-lbl gs-board-head"><span>Top 10</span>{weekly&&<span style={{textTransform:'none',letterSpacing:0}}>{weekly.daysLeft} {weekly.daysLeft===1?'day':'days'} left</span>}</div>
           {top.length ? (
-            <ol className="gs-board" aria-label="This week's top 10">
+            <ol className="gs-board" aria-label="Points top 10">
               {top.map((e,i)=>(
                 <li key={e.username+i} data-you={(meInTop&&me!.position===i+1&&e.points===me!.points)||undefined}>
                   <span className="gs-board-pos">{i+1}</span>
