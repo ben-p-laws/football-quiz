@@ -1,10 +1,10 @@
 # New game: 3D Football Golf M1, a playable random hole on its own route
-status: approved
+status: verified
 severity: P1
 type: new-game
 area: golf-solo
 source: game-designer · run 2026-12-02-1951 (task 006)
-change: /football-golf/3d plays one random 3D hole end to end with the 2D game's question flow
+change: Play one random hole of Football Golf in 3D
 
 ## Problem
 013 (approved 2026-12-02) picked the stack and the look. Nothing playable exists yet. M1 is the smallest build that a player can finish: one generated hole, the photoreal look, the real question flow, a score. Not linked from the site.
@@ -91,3 +91,59 @@ Rig stepped at dt 1/30, 1/60, 1/144 (`rig-test.html`, drive, approach, chip past
 **Acceptance for M1 (adds to the camera line):** `lib/golf/shot.test.ts` also checks: the 3D path's distance along the shot line never decreases (rollback 0 at 1/30, 1/60, 1/144 dt), the rest point is on the ball-to-pin line (offset < 1 cm), yds left after = |yds left before - yards| (or 0 on a gimme). `demo.webm` shows an approach landing on the green and rolling forward to the flag.
 Evidence: `log/evidence/3d-golf/round2/` (`round2-390x844-med.webm`, `video-sheet.png`, `shot2-landing.png`, `shot2-rolling.png`, `shot2-rest.png`). Script: `log/scripts/round2-2026-12-02.mjs <outDir> [q]`.
 - 2026-12-03: Ben approved 014, 015 and 016 in chat. Build in order 014, 015, 016.
+
+## Updates
+### 2026-12-03 (builder run 2026-12-03-1200): built
+- branch: `agent/game-designer-014-3d-golf-m1` (commit `fc1d0cf`), base `main` (d2785c9). No earlier 3D branch existed. Worktree: `/Users/benlaws/Documents/top-bins-worktrees/agent/game-designer-014-3d-golf-m1`. Never auto-merged (new-game, package.json): Ben merges.
+- **Route:** `app/football-golf/3d/page.tsx` (noindex, no links anywhere) -> `Client.tsx` (`dynamic(..., { ssr:false })`) -> `components/golf3d/Golf3D.tsx`.
+- **Packages:** the 013 `npm i` line at its versions, plus `@types/three@0.187.0`. Not added: `@gltf-transform/cli` (nothing to compress yet, see below).
+- **Shared logic, copied not moved:** `lib/golf/questions.ts` (category pick incl. the <50 yd club question, bad-lie season questions, bunker questions, player value, the 2D search), `lib/golf/shot.ts` (club max, water drop, OOB past 50, gimme within 5, bunker lie, calcNewBallState, strokes), `lib/golf/holeGen.ts` (seeded par 3/4/5 by the 2D rules; island par 3s left out of M1), `lib/golf/shotPath.ts` (camera-rig.js `aimAtPin`/`makeShot`, no backspin). `components/FootballGolf.tsx` and every protected file unchanged (`git diff main --stat` on them is empty). PL data only, no euro mode.
+- **Scene:** `components/golf3d/` Sky, Terrain, Grass, Trees, Water, Pin, Ball, PostFX, QualityTier, CameraRig, MiniMap, course.ts, World.tsx (R3F canvas: build, flight, rig, shadow follow, framing, post FX, map). Ported from `index.html`/`hud.html` as they are.
+- **How 3D follows the 2D state:** every shot runs on the straight tee-to-pin line, so the ball's spot is `pin + (yards left) along the line` (past-pin side flips). The pin is solved so tee-to-pin is exactly the hole's yards. The rule pond and the rule bunker are centred on that line and their wobble is zero on it, so the water/sand edge sits exactly at the 2D yard range. One decorative greenside bunker sits off the line.
+- **Changes from the prototype, and why:**
+  1. At address the camera looks at the pin (spring-eased, `min(0.9 x distance, 70 m)`), not 70 m past it: on a 14 yd putt the flag was hidden behind the info chip.
+  2. Framing shift cap 30%, not 24% (UI 021 point 9): off the tee the ball sits 5 cm lower and with 24% it ended 13-16 px *behind* the panel at Low and on desktop. With 30% it is 36 px above on every shot measured. UI Reviewer may want to check this.
+  3. Pond bank starts 1 m outside the rule edge (was 6 m) and the water mesh traces the edge exactly: the 2D water drop (hazard start - 1 yd) used to sit under the water surface.
+  4. `?debug=1` shows the fps/tier/camera overlay; any `?debug=` exposes a test hook (`window.__g3dQ`) that scripts use to pick real players. `?q=high|med|low`, `?seed=N`, `?noblur=1` as in the prototype.
+  5. Trees are generated in the browser by ez-tree (own lazy chunk), as in the prototype. Baking them to GLB is item 2 of 013's gap list.
+- **Checks run:**
+  - `node --experimental-strip-types --no-warnings lib/golf/shot.test.ts`: `648 passed, 0 failed` (gimme at 5 both sides, no gimme at 6, gimme tap-in stroke, holed exact, OOB at 51 past, 50 past plays back, driver 301 over / 300 fine, water drop to 279, no water from past the pin, bunker lie, no new bunker from the bunker, 199 seeds valid and deterministic, path rollback 0 / on the line < 1 cm / yds left = |before - yards| at dt 1/30, 1/60, 1/144).
+  - `npx tsc --noEmit`: 0 errors. `npx eslint app/football-golf/3d components/golf3d lib/golf`: 0 problems (the branch changes no existing source file). `npx next build`: passes, `/football-golf/3d` is the only new route (static); route list otherwise identical. Not byte-compared.
+  - Played tee to hole-out in headed Chromium (Metal, Apple M1) with real players typed into the autocomplete (`agents/builder/log/scripts/golf3d-play.mjs`):
+
+| run | viewport | tier | result | camera check (frames, fails) | fps median / min | ball px above panel at address |
+|---|---|---|---|---|---|---|
+| demo-run | 390x844 DPR 3 | med | Birdie (146 yds onto green, roll forward, 14 yd holed) | 0 fails | 60 / 33 | 36, 36 |
+| play-past | 390x844 DPR 3 | low | 190 yds, 30 past the flag; camera orbits 180 deg (max 162 deg/s), plays back, holed | 1915, 0 | 60 / 42 | 36, 36 |
+| play-hazards (seed 2) | 390x844 DPR 3 | med | bunker -> bunker question -> bad lie season question -> water drop at 310 (x2) -> holed, Triple Bogey 7 | 4561, 0 | 61 / 33 | 28-36 (run before the 30% cap; ball above panel on every shot) |
+| play-mobile-auto (seed 23, no ?q) | 390x844 DPR 3 | auto: med, dropped to low by PerformanceMonitor | Par 4 in 4 | 3712, 0 | 60 / 33 | above panel on all 4 |
+| play-desktop | 1440x900 | high | Birdie | 1256, 0 | 36 / 31 | 36, 36 |
+  Ready (loading screen gone) 10.6-13.3 s on localhost with a warm cache; 21.7 s on the auto run. Most of it is tree generation. Min fps is the frame after a shot starts or the map/scene first draw. Phone fps is an M1 at 390x844, not a real phone: Ben checks on his phone at `?q=med` and `?q=low`.
+- **Evidence:** `agents/builder/log/evidence/game-designer-014/`: `demo.webm` (390x844, 19.8 s, the 23.8 s screencast sped up 1.2x with Playwright's ffmpeg; 1x original `demo-raw-1x.webm`), `demo-1440x900.webm`, `demo.png`, `before-{mobile,desktop}.png` (main: 404, the route is new), `after-{mobile,desktop}.png`, and per run folders `demo-run/ play-past/ play-hazards/ play-mobile-auto/ play-desktop/ play-mobile/ play-mobile-low/` with screenshots (tee, typing, picked, flight, result, bunker, next view, holed) and `summary.json`. No golf hole area exists on this route, so the 2D calibration is untouched by construction.
+- **Not done / unsure:**
+  - Load size: `public/golf3d` is 14 MB uncompressed (High loads the 5.4 MB 2k HDR). KTX2 / Ultra HDR / baked trees are in 013's plan; not in M1. Load time on 4G not measured.
+  - The phone keyboard path uses `visualViewport` (panel sits on the keyboard); only checked in desktop Chromium, where there is no on-screen keyboard. Needs a real phone.
+  - Rendering does not pause while typing (013 risk list): `frameloop="demand"` would starve PerformanceMonitor and drop a tier. Left for M2.
+  - WebGL context loss (iOS background) is not handled yet (013 risk list).
+  - No rules dialog (`?` button) in M1; the hole result offers "Play another hole" (new random seed).
+  - The suggestion list in the 2D game shows the club after the name (ui 008 picks); M1 shows names only.
+
+### 2026-12-03 (ux-tester run 2026-12-03-1134): verified
+Worktree `/Users/benlaws/Documents/top-bins-worktrees/agent/game-designer-014-3d-golf-m1` (fc1d0cf), `next dev -p 3102`, headed Chromium (Metal, M1), real players typed into the autocomplete, score POSTs blocked. Evidence: `agents/ux-tester/log/evidence/2026-12-03-1134/`. Scripts: `agents/ux-tester/log/scripts/verify-gd014-{play,bad,extras}.mjs`.
+
+| run | viewport / tier | what | result | camera check frames, fails | fps median / min | ball px above panel |
+|---|---|---|---|---|---|---|
+| m-med (seed 11) | 390x844 DPR 3, med | drive 271, 213 holed | Albatross on par 5, Overall -3 | 2147, 0 | 60 / 45 | 36, 36 |
+| m-low-past (seed 5) | 390x844, low | 208 on 178 (30 past), plays back, holed | Birdie | 2032, 0 | 60 / 25 | 36, 36 |
+| m-bad (seed 11) | 390x844, med | drive 340 over driver max, then a 0-value pick, then 300, then holed | OOB "Exceeded Driver max of 300 yds", Retake Shot, Shot 3 shown; 0 yds; Par 5 | 2655, 0 | 40 / 28 (2 browsers at once) | 36 on every shot |
+| m-hazards (seed 2) | 390x844, med | bunker, bunker question, water drop at 310 (+1), gimme 3 yds | Bogey 5 on par 4 | 1977, 0 | 39 / 26 (2 browsers at once) | 36 on every shot |
+| d-high (seed 31) | 1440x900, high | 300 drive, 132 holed | Albatross | 994, 0 | 27 / 23 | 36, 36 |
+
+- Acceptance: plays tee to hole-out at both viewports; ball above the panel at address on all 13 shots; 0 failing camera frames in 9,805; phone-size med median 60 when run alone (the 39-40 medians were two browsers rendering at once); scoring matches 2D (OOB stroke and distance, water +1, gimme tap-in, bunker question).
+- `node --experimental-strip-types lib/golf/shot.test.ts`: 648 passed, 0 failed. `git diff main --name-status`: only `package.json` / `package-lock.json` modified, everything else added; no file in `protected.md` changed. No link to `/football-golf/3d` anywhere in app/components/lib. `/football-golf` (2D) still 200. No page or console errors in any run.
+- Map: tap enlarges to 292x683 at 390, tap outside closes it.
+- Not checked: real phone (keyboard over panel, real fps), 4G load. `next build` not re-run (Builder ran it).
+- P3 leftovers for M2 (not blocking): back arrow is 36x36 (under 44); enlarged map on phone is cut flat at the top and its tee end sits behind the question panel (`x-map-open.png`); "Loading course..." plain text for 13.6 s on a cold no-query load; Next warns `themeColor` belongs in the `viewport` export (`app/football-golf/3d/page.tsx`); desktop High is 27 fps on M1.
+
+### 2026-12-06 (Ben)
+Merged to main and pushed (main 0e32fef) so Ben's brother can pull and work on it.

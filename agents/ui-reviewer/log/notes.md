@@ -91,3 +91,8 @@
 - 021 point 3 now: suggestions in-flow under the field, question pinned, chips for picked rows, panel sized from visualViewport. Box check: `log/scripts/3d-hud-typing.mjs <evDir> 390x844|375x667|1440x900` (CAT3=1 for 3-line stress); needs <evDir>/bg (copy from 2026-12-02-1951/bg). Run a copy from a dir with node_modules symlinked (job tmp).
 - Random categories have 2 or 3 spans; rebuild the category innerHTML rather than editing spans.
 - When verifying M2: rerun the box check against the real route; all picks must stay "clear".
+
+## 2026-12-03-1407 (verify 015 / task 006)
+- 015 passes 021 at 390x844 and 1440x900. Still open: real iPhone and the computed-style check. 375x667 ball framing is P2, for the camera rig.
+- If another agent's dev server holds a branch worktree: `git worktree add --detach <dir> <sha>`, then `cp -Rc <wt>/node_modules`, because Turbopack rejects a symlink. Remove the worktree afterwards.
+- verify-015-m2.mjs: run a copy from inside the worktree so playwright resolves. Args: base out w h dpr query tag. CAT=2|3 sets the category to 2 or 3 lines.

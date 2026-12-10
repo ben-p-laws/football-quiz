@@ -1,5 +1,5 @@
 # Script: Daily Hole #5, first One Shot (Rare dare), Chelsea assists 155 at Augusta 12
-status: proposed
+status: rejected
 severity: P3
 type: video
 area: golf-solo
@@ -49,3 +49,7 @@ Loop: the end frame still shows the question, so the replay lands straight on "T
 
 ## Acceptance check
 Ben sets `status: approved` (or edits lines). Next run builds the MP4, cover, captions, pinned.txt and notes.md, and sends it back as a normal video proposal.
+
+## Updates
+### 2026-12-03 (Ben)
+Rejected in chat. No reason given yet; Ben asked whether One Shot is backed by research before going further.

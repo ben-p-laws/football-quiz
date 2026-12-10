@@ -4,7 +4,7 @@ severity: P1
 type: ui
 area: tenables
 source: ui-reviewer · run 2026-12-01-1959
-change: Tenables daily gets a result card with a Share button and an emoji strip
+change: Tenables daily result card with Share and emoji strip
 
 ## Problem
 `/tenables` (`components/TenableQuiz.tsx`), daily quiz, in play and at the end:

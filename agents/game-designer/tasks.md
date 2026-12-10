@@ -13,7 +13,7 @@ Run the first task that isn't done. When a task finishes, mark it done here and 
 | 006 | [3D golf build brief and milestones](tasks/006-3d-golf-build-brief.md) | done 2026-12-02 (014 M1, 015 M2, 016 M3) |
 | 009 | Camera stays behind the ball (Ben, 2026-12-02): rig + per-frame check in 3d-hole-real, 015 search synced to 021 | done 2026-12-02 (run 2101) |
 | 010 | Round 2 (Ben, 2026-12-02): no backspin, aim at the pin, 021 typing state with real names in hud.html, 390x844 video | done 2026-12-02 (run 2120) |
-| 008 | [Support the 3D golf build](tasks/008-support-3d-build.md) | ready (after Ben decides 014-016) |
+| 008 | [Support the 3D golf build](tasks/008-support-3d-build.md) | paused 2026-12-07 (3D golf handed to Ben's brother) |
 
 ## Standing work (after the numbered tasks)
 **Paused 2026-12-02:** while the 3D golf focus runs, standing work is only: answer the Builder's questions on 3D proposals, and keep `log/3d-golf-research.md` current. The pitch items below resume when Ben says so.

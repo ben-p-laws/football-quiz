@@ -4,7 +4,7 @@ severity: P0
 type: bug
 area: golf (every mode: solo, daily, H2H, tournament)
 source: ux-tester · run 2026-12-02-1915
-change: The golf player-data API never caches a failed or empty read, and the game says so instead of scoring 0
+change: Golf shows an error instead of scoring 0 on bad data
 
 ## Problem
 `/api/football-golf` builds the player list with `unstable_cache` (`app/api/football-golf/route.ts:106-179`, revalidate 86400). Two things go wrong together:

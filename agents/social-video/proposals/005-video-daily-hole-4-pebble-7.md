@@ -1,5 +1,5 @@
 # Video: Daily Hole #4, Pebble Beach 7, open birdie putt + H2H end card (2026-12-01)
-status: proposed
+status: rejected
 severity: P3
 type: video
 area: golf-solo
@@ -35,3 +35,7 @@ Ben approved script 004 (fan-voice format, voice B) and needs the finished video
 
 ## Acceptance check
 Ben watches the MP4, sets this to `approved`, and posts it with the captions. Pins `pinned.txt` later in the day.
+
+## Updates
+### 2026-12-03 (Ben)
+Shelved, not posted. Old Daily Hole format, replaced by One Shot.

@@ -4,7 +4,7 @@ severity: P2
 type: ui
 area: around-the-world
 source: ui-reviewer · run 2026-12-01-1959
-change: Around the World modes share one HUD, a bigger map and one result screen with Share
+change: Around the World: bigger map, one result screen, Share
 
 ## Problem
 `/around-the-world` (`components/AroundTheWorld.tsx`, 2,786 lines) after you press Free Play and Start Game, for all five modes (Minefield, Continent Challenge, Complete the Chain, Kings of the Continent, Higher or Lower):

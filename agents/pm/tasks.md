@@ -12,4 +12,4 @@ Run the first task that isn't done. When a task finishes, mark it done here.
 ## Standing work (after the numbered tasks)
 Each run: queue hygiene and an update for Ben (`agent.md`). Weekly report every 7 days.
 
-Last standing run: 2026-12-02-1913. From now on standing runs judge progress by the two focuses only.
+Last standing run: 2026-12-03-1219. From now on standing runs judge progress by the two focuses only.

@@ -5725,141 +5725,48 @@ function courseHoleCount(courseId: string) {
   return 18
 }
 
-const TIER_ROWS:[string,string,string][] = [
-  ['> +2',  'Tour Pro',     '#22c55e'],
-  ['0–+2',  'Scratch',      '#86efac'],
-  ['1–5',   'Club Pro',     '#60a5fa'],
-  ['6–10',  'Decent',   '#fbbf24'],
-  ['11–20', 'Amateur',  '#f97316'],
-  ['20+',   'Hacker',   '#ef4444'],
-]
-
-function HandicapExpandedContent({hcp,roundCount}:{hcp:HandicapData|null;roundCount:number}){
-  const [linkMode, setLinkMode] = useState<'off'|'generate'|'claim'>('off')
-  const [linkCode, setLinkCode] = useState('')
-  const [linkInput, setLinkInput] = useState('')
-  const [linkMsg, setLinkMsg] = useState('')
-  const [lbData, setLbData] = useState<{username:string;handicap_index:number;tier:string}[]>([])
-  const [lbLoading, setLbLoading] = useState(true)
-  const [clubView, setClubView] = useState(false)
-  const activeClubCode = getActiveClubCode()
+// All-time handicap board (spec 2026-12-10): your index, rank and streak, then the world top 10
+function HandicapBoard({hcp,roundCount,streak,rank}:{hcp:HandicapData|null;roundCount:number;streak:number;rank:number|null}){
+  const [board,setBoard] = useState<{username:string;handicap_index:number}[]|null>(null)
   useEffect(()=>{
-    setLbLoading(true)
-    const url = clubView && activeClubCode
-      ? `/api/golf-handicap?limit=50&clubCode=${activeClubCode}`
-      : '/api/golf-handicap?limit=50'
-    fetch(url)
-      .then(r=>r.json())
-      .then(d=>setLbData(d.leaderboard??[]))
-      .finally(()=>setLbLoading(false))
-  },[clubView])
-
-  async function generateCode(){
-    setLinkMsg('')
-    const res = await fetch('/api/golf-device-link',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'generate',deviceId:getDeviceId()})}).then(r=>r.json())
-    if(res.error) setLinkMsg(res.error)
-    else { setLinkCode(res.code); setLinkMode('generate') }
-  }
-
-  async function claimCode(){
-    setLinkMsg('')
-    const res = await fetch('/api/golf-device-link',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({action:'claim',code:linkInput.toUpperCase(),newDeviceId:getDeviceId()})}).then(r=>r.json())
-    if(res.error){ setLinkMsg(res.error); return }
-    setDeviceId(res.primaryDeviceId)
-    // fetch linked device's handicap + actual rounds so new device uses real history
-    fetch('/api/golf-handicap?deviceId='+res.primaryDeviceId)
-      .then(r=>r.json())
-      .then(d=>{
-        if(d.entry?.handicap_index!=null){
-          setCachedHcp(d.entry.handicap_index, d.entry.total_rounds)
-          if(d.entry.rounds?.length) setServerRounds(d.entry.rounds)
-        }
-      })
-      .catch(()=>{})
-    setLinkMsg('✓ Devices linked! Reload to see your synced handicap.')
-    setLinkMode('off')
-  }
-
+    fetch('/api/golf-handicap?limit=10').then(r=>r.json()).then(d=>setBoard(d.leaderboard??[])).catch(()=>setBoard([]))
+  },[])
+  const me = getSavedUsername()
+  const n = Math.min(roundCount,5)
+  const meInTop = !!hcp && !!rank && rank<=(board?.length??0)
   return(
-    <div style={{width:'100%',background:'#111827',borderRadius:14,border:'1px solid rgba(255,255,255,0.07)',padding:'12px 14px'}}>
-      {/* Global / Club toggle */}
-      {activeClubCode&&(
-        <div style={{display:'flex',gap:4,marginBottom:10}}>
-          <button onClick={()=>setClubView(false)} style={{flex:1,background:!clubView?'rgba(255,255,255,0.1)':'rgba(255,255,255,0.04)',border:`1px solid ${!clubView?'rgba(255,255,255,0.2)':'rgba(255,255,255,0.06)'}`,borderRadius:8,padding:'6px 0',fontSize:11,fontWeight:800,color:!clubView?'white':'rgba(255,255,255,0.4)',cursor:'pointer',fontFamily:'inherit'}}>🌍 Global</button>
-          <button onClick={()=>setClubView(true)} style={{flex:1,background:clubView?'rgba(34,197,94,0.12)':'rgba(255,255,255,0.04)',border:`1px solid ${clubView?'rgba(34,197,94,0.4)':'rgba(255,255,255,0.06)'}`,borderRadius:8,padding:'6px 0',fontSize:11,fontWeight:800,color:clubView?'#22c55e':'rgba(255,255,255,0.4)',cursor:'pointer',fontFamily:'inherit'}}>🏌️ Club</button>
-        </div>
-      )}
-      {/* Handicap leaderboard — top 5 */}
-      <div style={{marginBottom:12}}>
-        <div style={{fontSize:9,fontWeight:800,color:'rgba(255,255,255,0.25)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>{clubView?'🏌️ Club Rankings':'🌍 Global Rankings'}</div>
-        {lbLoading&&<div style={{textAlign:'center',color:'rgba(255,255,255,0.3)',fontSize:13,padding:'8px 0'}}>Loading…</div>}
-        {!lbLoading&&lbData.length===0&&<div style={{textAlign:'center',color:'rgba(255,255,255,0.3)',fontSize:12,padding:'8px 0'}}>No entries yet</div>}
-        {lbData.slice(0,5).map((e,i)=>{
-          const [,color]=getHandicapTier(e.handicap_index)
-          const isMe = !!getSavedUsername() && e.username===getSavedUsername()
-          return(
-            <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'5px 6px',borderRadius:8,background:isMe?'rgba(255,255,255,0.05)':'transparent',marginBottom:2}}>
-              <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,0.25)',width:20,textAlign:'right'}}>#{i+1}</div>
-              <div style={{flex:1,fontSize:12,fontWeight:isMe?800:600,color:isMe?'white':'rgba(255,255,255,0.7)'}}>{e.username}</div>
-              <div style={{fontSize:10,fontWeight:800,color,marginRight:4}}>{e.tier}</div>
-              <div style={{fontSize:12,fontWeight:900,color:e.handicap_index>0?'#22c55e':'rgba(255,255,255,0.6)',minWidth:30,textAlign:'right'}}>
-                {e.handicap_index>0?`+${e.handicap_index}`:Math.abs(e.handicap_index)}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-      {/* Tier table */}
-      <div style={{display:'grid',gridTemplateColumns:'auto 1fr auto',gap:'4px 10px',marginBottom:hcp?10:0,borderTop:'1px solid rgba(255,255,255,0.06)',paddingTop:10}}>
-        {TIER_ROWS.map(([range,label,color])=>{
-          const active = hcp?.tier===label
-          return(
-            <React.Fragment key={label}>
-              <div style={{fontSize:10,fontWeight:700,color:'rgba(255,255,255,0.3)',alignSelf:'center'}}>{range}</div>
-              <div style={{fontSize:11,fontWeight:800,color:active?color:'rgba(255,255,255,0.45)',alignSelf:'center'}}>{label}</div>
-              <div style={{width:6,height:6,borderRadius:'50%',background:active?color:'rgba(255,255,255,0.1)',alignSelf:'center',justifySelf:'end'}}/>
-            </React.Fragment>
-          )
-        })}
-      </div>
-      <div style={{background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.08)',borderRadius:8,padding:'7px 10px',fontSize:10,color:'rgba(255,255,255,0.4)',lineHeight:1.6}}>
-        {hcp
-          ? <>⛳ Handicap calculated from your best 5 rounds. Keep playing to improve it.</>
-          : <>{roundCount} / 5 rounds played. Keep playing to unlock your handicap.</>
-        }
-      </div>
-      <div style={{background:'rgba(249,115,22,0.08)',border:'1px solid rgba(249,115,22,0.2)',borderRadius:8,padding:'7px 10px',fontSize:10,color:'rgba(255,255,255,0.5)',lineHeight:1.6}}>
-        🔥 <span style={{color:'rgba(249,115,22,0.9)',fontWeight:800}}>Keep your daily streak</span> to maintain your handicap. Miss a day and it will gradually worsen.
-      </div>
-      {/* Device linking */}
-      <div style={{borderTop:'1px solid rgba(255,255,255,0.06)',marginTop:10,paddingTop:10}}>
-        <div style={{fontSize:9,fontWeight:800,color:'rgba(255,255,255,0.25)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:8}}>Link Another Device</div>
-        {linkMode==='off'&&(
-          <div style={{display:'flex',gap:6}}>
-            <button onClick={generateCode} style={{flex:1,background:'rgba(255,255,255,0.07)',border:'none',borderRadius:8,padding:'7px 0',fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.6)',cursor:'pointer',fontFamily:'inherit'}}>Get code</button>
-            <button onClick={()=>setLinkMode('claim')} style={{flex:1,background:'rgba(255,255,255,0.07)',border:'none',borderRadius:8,padding:'7px 0',fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.6)',cursor:'pointer',fontFamily:'inherit'}}>Enter code</button>
+    <>
+      <div className="gs-hero" data-testid="handicap-hero">
+        {hcp ? <>
+          <div className="gs-hero-big">{fmtIndex(hcp.index)}<small>{hcp.tier}{rank?` · #${rank}`:''}</small></div>
+          <div className="gs-hero-stats">
+            <div><b>{streak>0&&<StreakFlame size={14}/>}{streak}</b>day streak</div>
+            <div><b>{hcp.totalRounds}</b>rounds</div>
           </div>
-        )}
-        {linkMode==='generate'&&(
-          <div style={{textAlign:'center'}}>
-            <div style={{fontSize:10,color:'rgba(255,255,255,0.4)',marginBottom:4}}>Enter this on your other device · expires in 10 min</div>
-            <div style={{fontSize:26,fontWeight:900,color:'white',letterSpacing:'0.15em'}}>{linkCode}</div>
-            <button onClick={()=>setLinkMode('off')} style={{marginTop:8,background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:11,cursor:'pointer',fontFamily:'inherit'}}>Cancel</button>
-          </div>
-        )}
-        {linkMode==='claim'&&(
-          <div style={{display:'flex',gap:6}}>
-            <input value={linkInput} onChange={e=>setLinkInput(e.target.value.toUpperCase())} placeholder="CODE" maxLength={6}
-              style={{flex:1,background:'#0a0f1e',border:'1px solid rgba(255,255,255,0.15)',borderRadius:8,padding:'7px 10px',fontSize:14,fontWeight:900,color:'white',fontFamily:'inherit',letterSpacing:'0.15em',textTransform:'uppercase',outline:'none'}}/>
-            <button onClick={claimCode} style={{background:'#22c55e',border:'none',borderRadius:8,padding:'7px 12px',fontSize:11,fontWeight:900,color:'#0a0f1e',cursor:'pointer',fontFamily:'inherit'}}>Link</button>
-            <button onClick={()=>setLinkMode('off')} style={{background:'rgba(255,255,255,0.07)',border:'none',borderRadius:8,padding:'7px 10px',fontSize:11,fontWeight:800,color:'rgba(255,255,255,0.4)',cursor:'pointer',fontFamily:'inherit'}}>✕</button>
-          </div>
-        )}
-        {linkMsg&&<div style={{fontSize:11,color:linkMsg.startsWith('✓')?'#22c55e':'#ef4444',marginTop:6,fontWeight:700}}>{linkMsg}</div>}
+          <div className="gs-hero-note">Miss a day and it drops 0.15</div>
+        </> : <>
+          <div className="gs-hero-big">{n}<small>/5 rounds to your handicap</small></div>
+          <div className="gs-progress" role="progressbar" aria-valuemin={0} aria-valuemax={5} aria-valuenow={n}><span style={{width:`${n/5*100}%`}}/></div>
+          <div className="gs-hero-note">Your best 5 Solo or Tournament rounds set your index.</div>
+        </>}
       </div>
-    </div>
+      <div className="gs-lbl">World top 10</div>
+      {board===null ? <div className="gs-note">Loading…</div>
+        : board.length===0 ? <div className="gs-note">No handicaps yet.</div>
+        : <ol className="gs-board" aria-label="World top 10 handicaps">
+            {board.map((e,i)=>(
+              <li key={e.username+i} data-you={(meInTop&&rank===i+1&&!!me&&e.username===me)||undefined}>
+                <span className="gs-board-pos">{i+1}</span>
+                <span className="gs-board-name">{e.username}</span>
+                <span className="gs-board-score">{fmtIndex(e.handicap_index)}</span>
+              </li>
+            ))}
+            {hcp&&rank&&!meInTop&&<>
+              <li className="gs-board-gap" aria-hidden>···</li>
+              <li data-you><span className="gs-board-pos">{rank}</span><span className="gs-board-name">You</span><span className="gs-board-score">{fmtIndex(hcp.index)}</span></li>
+            </>}
+          </ol>}
+    </>
   )
 }
 
@@ -6225,6 +6132,8 @@ const GS_BOARD_CSS = `
 .gs-hero-stats b{display:flex;align-items:center;gap:4px;font-size:16px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;}
 .gs-hero-note{margin-top:12px;font-size:13px;color:rgba(255,255,255,.5);line-height:1.4;}
 .gs-board-head{display:flex;justify-content:space-between;align-items:baseline;}
+.gs-progress{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:14px;overflow:hidden;}
+.gs-progress span{display:block;height:100%;border-radius:2px;background:#e8c26a;}
 `
 
 const ordinal=(n:number)=>{ const v=n%100; return n+(v>=11&&v<=13?'th':(['th','st','nd','rd'][n%10]??'th')) }
@@ -6622,20 +6531,13 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     )
   }
 
-  // ── Handicap / Clubs screens ──────────────────────────────────────────────────
+  // ── Handicap: all-time board ──────────────────────────────────────────────────
   if(setupStep==='handicap') return(
     <div className="gs-page">
-      <style>{GS_CSS}</style>
-      <div className="gs-col">
-        {setupStep==='handicap'
-          ? <>
-              <GsHeader title="Handicap" sub={hcp?`${hcp.index>0?`+${hcp.index}`:Math.abs(hcp.index)} · ${hcp.tier}${globalRank?` · #${globalRank} worldwide`:''}`:`Play ${5-Math.min(roundCount,4)} more round${5-Math.min(roundCount,4)===1?'':'s'} to get your handicap`} onBack={()=>setSetupStep('home')} />
-              <HandicapExpandedContent hcp={hcp} roundCount={roundCount} />
-            </>
-          : <>
-              <GsHeader title="Clubs" sub="Play and compare with your group" onBack={()=>setSetupStep('home')} />
-              <ClubExpandedPanel onViewLobby={onViewLobby} />
-            </>}
+      <style>{GS_CSS+GS_BOARD_CSS}</style>
+      <div className="gs-col gs-solo">
+        <GsHeader title="Handicap" sub="All-time · best 5 rounds" />
+        <HandicapBoard hcp={hcp} roundCount={roundCount} streak={streak} rank={globalRank} />
       </div>
     </div>
   )

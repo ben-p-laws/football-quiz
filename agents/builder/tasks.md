@@ -28,4 +28,9 @@
 - [x] 2026-12-02-0300: ui-reviewer 010 golf shot and hole results built (queue rank 9, on top of 008)
 - [x] 2026-12-02-0305: game-designer 001 Route Map built (queue rank 10)
 - [x] 2026-12-02-2000: ux-tester 018 golf player-data cache (P0) built, over to UX Tester; Ben merges
-- [ ] Next run: top approved row of the **Focus** section in `queue.md` (Ben, 2026-12-02: 3D golf and social video only). Until the PM rewrites the queue, build only P0s and stop.
+- [x] 2026-12-03-1100: ui-reviewer 019 leaderboard name filter built (queue F1); Ben merges
+- [x] 2026-12-03-1200: game-designer 014 3D golf M1 built (queue F2, off main d2785c9, commit fc1d0cf)
+- [x] 2026-12-03-1400: game-designer 015 3D golf M2 built (queue F3, on top of 014, commit bea9439)
+- [x] 2026-12-03-1530: game-designer 016 3D golf M3 built (queue F4, on top of 015, commit e5821c8); load target not met, lobby link gated
+- [x] 2026-12-03-1630: game-designer 015 rebased onto main, UX Tester points 1-3 fixed (0c40a38), built again
+- [ ] Next run: top approved row of the **Focus** section in `queue.md` (none left after F4). Waiting on Ben: does the 4G load target block 016's merge (tree GLB bake + Ultra HDR follow-up)? Lobby link after the map check and Ben's phone test.

@@ -4,14 +4,12 @@ Rewritten 2026-12-02 19:13 by the PM (task 004) for Ben's new focus (`agents/sha
 
 ## Focus
 
-Updated 2026-12-03 by the setup session from Ben's answers in chat. Build top down.
+Re-ranked 2026-12-03 12:19 by the PM. F1-F4 of the earlier list are all built; 019 and 014 are verified and wait on Ben's merge (below). Build top down.
 
 | rank | path | severity | why (one line) |
 |---|---|---|---|
-| F1 | ui-reviewer/proposals/019-leaderboard-name-filter.md | P1 | share: offensive names top leaderboards on screens we ask players to share; Ben unpaused it. Touches `app/api`, so Ben merges. |
-| F2 | game-designer/proposals/014-3d-golf-m1-playable-hole.md | P1 | 3D golf stage 1: playable random hole on `/football-golf/3d`, not linked. Stack per 013 (approved). |
-| F3 | game-designer/proposals/015-3d-golf-m2-hud-and-map.md | P1 | 3D golf stage 2: the 2D game's panels over 3D (ui 021, approved) and the baked map. On top of F2. |
-| F4 | game-designer/proposals/016-3d-golf-m3-feel-and-launch.md | P1 | 3D golf stage 3: camera, ball trail, sound, loading. Lobby link only once the map matches the course art. On top of F3. |
+
+**3D golf paused (Ben, 2026-12-07):** 014, 015 and 016 merged to main and pushed; Ben's brother owns the 3D work now. Nothing 3D to build.
 
 3D golf guardrail: own route, never changes the 2D game or anything in `agents/protected.md`. Shared logic goes in new files, not edits to protected symbols.
 
@@ -25,6 +23,7 @@ Kept with their old rank from the 06:40 queue so they can come back in order. Al
 
 | old rank | path | severity | note |
 |---|---|---|---|
+| new | ux-tester/proposals/019-golf-seasons-list-stops-at-1000-rows.md | P2 | Proposed 2026-12-03. Roulette seasons wrong (golf API reads 1000 rows). Roulette is paused; Ben decides. |
 | 0 | game-designer/proposals/001-route-map.md | P2 | Built on `agent/game-designer-001-route-map` (not merged). Two data bugs to fix in the build script before Ben merges. |
 | 2 | ui-reviewer/proposals/020-grid-play-and-result.md | P2 | Grid clipped at 390, no Share. |
 | 3 | game-designer/proposals/006-scouts-map.md | P3 | After Route Map. |
@@ -42,8 +41,11 @@ Kept with their old rank from the 06:40 queue so they can come back in order. Al
 
 ## Waiting for Ben's merge
 
-Ben merged all 7 branches from the 06:40 list into `main` (commits `5e93d78` to `f2a7e25`).
+Merge in this order. Both verified, both off `main`, neither touches `protected.md`.
 
-Still open: `agent/game-designer-001-route-map`, not ready (2 data bugs, paused above).
+1. `agent/ui-reviewer-019-leaderboard-name-filter` (dad02fc). Name filter on every leaderboard. Touches `app/api`, so Ben merges.
+2. `agent/game-designer-014-3d-golf-m1` (fc1d0cf). 3D golf M1 on `/football-golf/3d`, not linked anywhere. Only `package.json`/lock changed outside new files.
 
-After the golf merges: the UX Tester's H2H harness `picker.mjs` breaks on the ui 008 picker (a test script, not the app). Fix it before the UX Tester playtests 3D golf.
+Not yet: `agent/game-designer-015-3d-golf-m2` (back to approved, F1) and `agent/game-designer-016-3d-golf-m3` (F2, stacked on 015). `agent/game-designer-001-route-map` stays paused (2 data bugs).
+
+Still open: the UX Tester's H2H harness `picker.mjs` broke on the ui 008 picker (test script only).

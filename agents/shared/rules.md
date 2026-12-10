@@ -15,6 +15,8 @@ Everything else is paused: no new-game pitches, no audits of other games, no pol
 
 Before doing anything else, read: this file, `agents/config.json`, `agents/protected.md`, `agents/shared/status.md`, `agents/shared/proposals.md`, `agents/shared/environment.md`, and your own `agents/<you>/agent.md` and `agents/<you>/tasks.md`.
 
+**Update (Ben, 2026-12-07): 3D golf is paused for the team.** Stages 014-016 are merged to main and Ben's brother takes the 3D work from here. No agent builds, verifies, playtests or designs 3D golf until Ben says otherwise. The team's only focus is social video. P0 bugs anywhere still count.
+
 ## Who approves
 Ben. Nothing you propose is built until he approves it (a proposal's `status:` line set to `approved`, from the Agent Hub or by hand).
 

@@ -8,8 +8,8 @@ Run the first task that isn't done. When a task finishes, mark it done here and 
 | 002 | [Golf H2H round end and lobby](tasks/002-golf-h2h-round-end-and-lobby.md) | done (run 2026-11-28-1417) |
 | 003 | [Golf solo, daily and leftovers](tasks/003-golf-solo-and-daily.md) | done, partial (run 2026-11-29-1843): verify, solo, daily done; rest moved to 004 |
 | 004 | [Golf leftovers and the tournament](tasks/004-golf-leftovers-and-tournament.md) | paused 2026-12-02, Ben: focus on 3D golf (run 2026-12-02-0600: items 1, 5 done and solo Pebble/Wii at 1440; still to do: 2, 3, random holes + start hole, 6, the Finish Hole double-shot lead) |
-| 006 | [Write up the golf seasons list bug](tasks/006-seasons-list-bug.md) | ready (run before 005's waiting) |
-| 005 | [Playtest 3D golf](tasks/005-3d-golf-playtest.md) | ready (verify and golf P0s only until a 3D milestone is built; P0 018 filed 1915, verified 2122) |
+| 006 | [Write up the golf seasons list bug](tasks/006-seasons-list-bug.md) | done (run 2026-12-03-1044): filed 019 |
+| 005 | [Playtest 3D golf](tasks/005-3d-golf-playtest.md) | paused 2026-12-07 (3D golf handed to Ben's brother) |
 
 ## Standing work (after the numbered tasks)
 **Paused 2026-12-02:** only item 1 (verify, for every agent's built work) runs, plus P0 bugs and 3D golf. Items 2-5 resume when Ben says so.
