@@ -34,3 +34,5 @@ ok(isRateLimited(new Date(now.getTime()-60e3),now,9) && !isRateLimited(new Date(
 
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
+
+export {}
