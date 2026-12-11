@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useCallback, useRef, type ReactNode } from "react"
+import { Fragment, useEffect, useState, useCallback, useRef, type CSSProperties, type ReactNode } from "react"
 import NavBar from "./NavBar"
 import s from "./Minimise.module.css"
 
@@ -54,14 +54,15 @@ type LbEntry = { username: string; score: number; created_at: string }
 const LS_USERNAME = "topbins_minimise_username"
 const LS_BEST = "topbins_minimise_best"
 
-function tier(rank: number) {
-  if (rank >= UNRANKED) return 0
-  if (rank <= 10) return 1
-  if (rank <= 20) return 2
-  if (rank <= 30) return 3
-  return 4
-}
 const rankText = (rank: number) => rank >= UNRANKED ? String(UNRANKED) : `#${rank}`
+// One colour per rank band, the same whatever else the player could have scored
+function band(rank: number) {
+  if (rank >= UNRANKED) return "out"
+  if (rank <= 10) return "1"
+  if (rank <= 20) return "2"
+  if (rank <= 35) return "3"
+  return "4"
+}
 
 function weightedSample(pool: PoolEntry[], n: number): PoolEntry[] {
   const picked = new Set<string>()
@@ -149,11 +150,50 @@ function Leaderboard({ rows, me, limit }: { rows: LbEntry[]; me: string; limit: 
   )
 }
 
+function BoardToggle({ board, onChange }: { board: "week" | "all"; onChange: (b: "week" | "all") => void }) {
+  return (
+    <div className={s.seg} role="group" aria-label="Leaderboard period">
+      <button aria-pressed={board === "week"} onClick={() => onChange("week")}>This week</button>
+      <button aria-pressed={board === "all"} onClick={() => onChange("all")}>All time</button>
+    </div>
+  )
+}
+
+// Game-over leaderboard: the top 5, with this game slotted in where it would rank
+// (unless it's already there as your saved best)
+function TopFive({ rows, me, score, pos }: { rows: LbEntry[]; me: string; score: number; pos: number }) {
+  const saved = !!me && rows.some(r => r.username === me && r.score === score)
+  const top = rows.slice(0, 5).map((r, i) => ({ key: r.username, pos: i + 1, name: r.username, score: r.score, mine: r.username === me, game: false }))
+  if (saved) {
+    const i = rows.findIndex(r => r.username === me)
+    if (i >= 5) top.push({ key: me, pos: i + 1, name: me, score: rows[i].score, mine: true, game: false })
+  } else {
+    const game = { key: "__game", pos, name: "This game", score, mine: true, game: true }
+    if (pos <= 5) { top.splice(pos - 1, 0, game); top.length = Math.min(top.length, 5); top.forEach((r, i) => { if (!r.game) r.pos = i + 1 }) }
+    else top.push(game)
+  }
+  return (
+    <>
+      {top.map((r, i) => <Fragment key={r.key}>
+        {i === 5 && <div className={s.gap} aria-hidden="true">···</div>}
+        <div className={s.row + " " + s.rowFlush + (r.mine ? " " + s.me : "")}>
+          <span className={s.pos} data-top={r.pos === 1 || undefined}>{r.pos > 20 ? "20+" : r.pos}</span>
+          <span className={s.rowT}>{r.name}{r.mine && !r.game && " (you)"}</span>
+          <span className={s.rowV}>{r.score}</span>
+        </div>
+      </Fragment>)}
+    </>
+  )
+}
+
 export default function MinimiseGame() {
   const [loading, setLoading] = useState(true)
   const [pidRanks, setPidRanks] = useState<Record<string, Record<string, number>>>({})
   const [weightedPool, setWeightedPool] = useState<PoolEntry[]>([])
   const [leaderboard, setLeaderboard] = useState<LbEntry[]>([])
+  const [weekly, setWeekly] = useState<LbEntry[]>([])
+  const [board, setBoard] = useState<"week" | "all">("week")
+  const [review, setReview] = useState(false)
   const [clubs, setClubs] = useState<string[]>([])
   const [selectedClub, setSelectedClub] = useState("")
 
@@ -178,7 +218,12 @@ export default function MinimiseGame() {
   const [confirm, setConfirm] = useState<null | "lobby">(null)
   const [spin, setSpin] = useState(0)
   const [showHowInGame, setShowHowInGame] = useState(false)
+  const [pb, setPb] = useState(0)
+  const [announce, setAnnounce] = useState("")
   const menuRef = useRef<HTMLDivElement>(null)
+  const nameRef = useRef<HTMLDivElement>(null)
+  const laneRefs = useRef<Partial<Record<CatId, HTMLElement | null>>>({})
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
 
   const fetchData = useCallback(async (showLoading = false, club = "") => {
     if (showLoading) setLoading(true)
@@ -189,6 +234,7 @@ export default function MinimiseGame() {
         setPidRanks(d.pidRanks)
         setWeightedPool(d.weightedPool)
         setLeaderboard(d.leaderboard)
+        setWeekly(d.weekly ?? [])
         if (d.clubs?.length) setClubs(d.clubs)
         return d
       }
@@ -203,7 +249,15 @@ export default function MinimiseGame() {
     // Read on mount only: the server render can't see this device's saved name
     const saved = localStorage.getItem(LS_USERNAME)
     if (saved) setUsername(saved)
+    setPb(Number(localStorage.getItem(LS_BEST)) || 0)
   }, [fetchData])
+
+  // Keys: 1–8 place the player, R restarts. One listener; it calls the latest handler.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyHandler.current(e)
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [])
 
   // Close the ⋯ menu on outside click / Escape
   useEffect(() => {
@@ -242,6 +296,7 @@ export default function MinimiseGame() {
     setCurrentIdx(0)
     setAssignments({})
     setLastFilled(null)
+    setReview(false)
     setGameOver(false)
     setTotalScore(0)
     setNewBest(false)
@@ -261,6 +316,24 @@ export default function MinimiseGame() {
     window.scrollTo({ top: 0 })
   }
 
+  // The player's name flies from the card into the chosen lane (skipped for reduced motion)
+  function flyName(catId: CatId) {
+    const from = nameRef.current, lane = laneRefs.current[catId]
+    if (!from || !lane || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const f = from.getBoundingClientRect(), l = lane.getBoundingClientRect()
+    const ghost = document.createElement("div")
+    ghost.className = `${s.playerName} ${s.ghost}`
+    ghost.textContent = from.textContent
+    Object.assign(ghost.style, { left: `${f.left}px`, top: `${f.top}px`, width: `${f.width}px`, height: `${f.height}px` })
+    document.body.appendChild(ghost)
+    const scale = 15 / parseFloat(getComputedStyle(from).fontSize)
+    const dx = l.left + 46 - f.left, dy = l.top + l.height / 2 + 4 - (f.top + f.height / 2)
+    ghost.animate(
+      [{ transform: "none", opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: .2 }],
+      { duration: 300, easing: "cubic-bezier(.3, .7, .3, 1)" },
+    ).onfinish = () => ghost.remove()
+  }
+
   function assign(catId: CatId) {
     const player = gamePlayers[currentIdx]
     const rank = pidRanks[player.pid]?.[catId] ?? UNRANKED
@@ -271,8 +344,10 @@ export default function MinimiseGame() {
       const r = pidRanks[player.pid]?.[c.id] ?? UNRANKED
       if (r < bestRank) { bestRank = r; bestCatId = c.id }
     }
+    flyName(catId)
     const next = { ...assignments, [catId]: { playerName: player.name, catId, rank, bestCatId, bestRank } }
     setAssignments(next)
+    setAnnounce(`${player.name}: ${CATS.find(c => c.id === catId)!.label}, ${rank >= UNRANKED ? `not in the top ${RANKED_TOP}, ${UNRANKED}` : `rank ${rank}`}`)
     setLastFilled(catId)
 
     if (currentIdx + 1 < N) { setCurrentIdx(i => i + 1); return }
@@ -281,15 +356,15 @@ export default function MinimiseGame() {
     setTotalScore(score)
     setGameOver(true)
     const prevBest = Number(localStorage.getItem(LS_BEST)) || 0
-    if (!prevBest || score < prevBest) { localStorage.setItem(LS_BEST, String(score)); setNewBest(!!prevBest) }
+    if (!prevBest || score < prevBest) { localStorage.setItem(LS_BEST, String(score)); setNewBest(!!prevBest); setPb(score) }
     if (username) submitScore(username, score, next)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
   const currentPlayer = gamePlayers[currentIdx]
   const scoreSoFar = Object.values(assignments).reduce((sum, a) => sum + (a?.rank ?? 0), 0)
-  const myEntry = leaderboard.find(r => r.username === username)
-  const myPos = myEntry ? leaderboard.indexOf(myEntry) + 1 : 0
+  const lobbyRows = board === "week" ? weekly : leaderboard
+  const myPos = username ? lobbyRows.findIndex(r => r.username === username) + 1 : 0
 
   if (loading) return <div className={s.page}><NavBar /><LoadingAnimation /></div>
 
@@ -313,7 +388,7 @@ export default function MinimiseGame() {
                 <div key={p.cat} className={s.heroTile}>
                   <span className={s.ico}><Icon name={p.cat} size={16} /></span>
                   <span>{p.name}</span>
-                  <b className={s.rank} data-tier="1">#1</b>
+                  <b className={s.rank}>#1</b>
                 </div>
               ))}
             </div>
@@ -368,14 +443,18 @@ export default function MinimiseGame() {
             )}
           </div>
 
-          {leaderboard.length > 0 && <>
-            <h2 className={s.sec}>Leaderboard{myPos ? ` · you're #${myPos}` : ""}</h2>
+          {(leaderboard.length > 0 || weekly.length > 0) && <>
+            <div className={s.secRow}>
+              <h2 className={s.sec}>Leaderboard{myPos ? ` · you're #${myPos}` : ""}</h2>
+              <BoardToggle board={board} onChange={setBoard} />
+            </div>
             <div className={s.group}>
-              <Leaderboard rows={leaderboard} me={username} limit={showAllLb ? leaderboard.length : 5} />
-              {leaderboard.length > 5 && (
+              {lobbyRows.length === 0 && <div className={s.row}><span className={s.rowT} style={{ color: "rgba(255,255,255,.5)" }}>No scores yet this week. Be the first.</span></div>}
+              <Leaderboard rows={lobbyRows} me={username} limit={showAllLb ? lobbyRows.length : 5} />
+              {lobbyRows.length > 5 && (
                 <button className={s.row + " " + s.rowFlush} aria-expanded={showAllLb} onClick={() => setShowAllLb(v => !v)}>
                   <span className={s.pos} aria-hidden="true" />
-                  <span className={s.rowT} style={{ color: "rgba(255,255,255,.5)" }}>{showAllLb ? "Show less" : `Top ${leaderboard.length}`}</span>
+                  <span className={s.rowT} style={{ color: "rgba(255,255,255,.5)" }}>{showAllLb ? "Show less" : `Top ${lobbyRows.length}`}</span>
                   <span className={s.chev} data-open={showAllLb || undefined}><Chevron /></span>
                 </button>
               )}
@@ -394,27 +473,51 @@ export default function MinimiseGame() {
     backToLobby()
   }
   const restart = () => { setSpin(n => n + 1); startGame() }
-  const lbPos = leaderboard.filter(r => r.score < totalScore).length + 1
-  const onBoard = leaderboard.length < 20 || lbPos <= 20
+  // Where this game ranks on a board (boards hold the top 20)
+  const rankOn = (rows: LbEntry[]) => {
+    const pos = rows.filter(r => r.score < totalScore).length + 1
+    return { pos, on: rows.length < 20 || pos <= 20 }
+  }
+  const shown = board === "week" ? weekly : leaderboard
+  const shownRank = rankOn(shown)
+  // Every pick costs at least 1, so once score + picks left reaches your best, this run can't beat it
+  const dead = !gameOver && currentIdx > 0 && pb > 0 && scoreSoFar + (N - currentIdx) >= pb
+
+  keyHandler.current = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, select, textarea")) return
+    if (e.key === "r" || e.key === "R") { e.preventDefault(); restart(); return }
+    const n = Number(e.key)
+    if (!gameOver && n >= 1 && n <= N && !assignments[CATS[n - 1].id]) { e.preventDefault(); assign(CATS[n - 1].id) }
+  }
 
   return (
     <div className={s.page}>
       <NavBar />
       <main className={s.wrap}>
-        {/* Top bar: progress, running score, ⋯ menu */}
-        <div className={s.bar}>
-          <div className={s.barMain}>
-            <div className={s.barStep}>
-              {gameOver ? "Game over" : <><span className={s.stepWord}>Player </span>{currentIdx + 1} of {N}</>}{selectedClub && ` · ${selectedClub}`}
+        <div className={s.srOnly} aria-live="polite">{announce}</div>
+        {/* HUD: where you are, your score against your best, Restart, ⋯ */}
+        <div className={s.hud}>
+          <div className={s.hudMain}>
+            <div className={s.hudStep}>
+              {gameOver ? "Game over" : `${currentIdx + 1} of ${N}`}{selectedClub && ` · ${selectedClub}`}
             </div>
-            <div className={s.dots} aria-hidden="true">
-              {CATS.map((_, i) => <span key={i} className={s.dot} data-s={gameOver || i < currentIdx ? "done" : i === currentIdx ? "now" : undefined} />)}
-            </div>
+            {gameOver ? (
+              <div className={s.hudLine} aria-live="polite">
+                <span className={s.hudScore}>{totalScore}</span>
+                <span className={s.hudPb} data-pb={newBest || undefined}>{newBest ? "new best!" : pb ? `best ${pb}` : "lower is better"}</span>
+              </div>
+            ) : (
+              <div className={s.hudLine}>
+                <span className={s.hudScore} data-dead={dead || undefined}>{scoreSoFar}</span>
+                <span className={s.hudPb} data-dead={dead || undefined}>
+                  {dead ? `can't beat ${pb}` : pb ? `best ${pb}` : "lower is better"}
+                </span>
+              </div>
+            )}
           </div>
-          {!gameOver && <div className={s.barScore}><small>Score</small><b>{scoreSoFar}</b></div>}
-          <button className={s.restartBtn} onClick={restart} aria-label="Restart with 8 new players">
+          <button className={s.restartBtn} data-hot={dead || gameOver || undefined} onClick={restart} aria-label="Restart with 8 new players" aria-keyshortcuts="R">
             <span key={spin} className={s.restartIco} data-spin={spin > 0 || undefined}><Icon name="restart" size={17} /></span>
-            Restart
+            {gameOver ? "Play again" : "Restart"}
           </button>
           <div className={s.menuWrap} ref={menuRef}>
             <button className={s.menuBtn} aria-label="Game menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setConfirm(null) }}>
@@ -454,75 +557,77 @@ export default function MinimiseGame() {
         )}
 
         {gameOver ? (
-          <>
-            <section className={s.result} aria-live="polite">
-              <div className={s.resultLabel}>Final score</div>
-              <div className={s.resultScore}>{totalScore}</div>
-              <div className={s.resultSub}>Best possible is 8 · lower is better</div>
-              <div className={s.chips}>
-                {newBest && <span className={s.chip} data-pb>New personal best</span>}
-                {leaderboard.length > 0 && (
-                  <span className={s.chip}>{onBoard ? `#${lbPos} on the leaderboard` : `Outside the top ${leaderboard.length}`}</span>
-                )}
-              </div>
-              <div className={s.resultActions}>
-                <button className={s.btn + " " + s.btnWide} onClick={() => startGame()}>Play again</button>
-                <button className={s.link} onClick={backToLobby}>Lobby & leaderboard</button>
+          username || submitted ? (
+            <section className={s.player} data-over>
+              <div className={s.overLine}>
+                <span>{submitted ? "Saved to the leaderboard as" : "Playing as"} <b>{username}</b></span>
               </div>
             </section>
-
-            {!username && !submitted && (
-              <form className={s.save} onSubmit={e => { e.preventDefault(); const u = saveName(nameInput); if (u) submitScore(u, totalScore, assignments) }}>
-                <div className={s.saveT}>Save to the leaderboard</div>
-                <div className={s.saveSub}>Pick a name once; we&apos;ll remember it on this device.</div>
-                <div className={s.saveRow}>
-                  <input className={s.input} placeholder="Your name" value={nameInput} onChange={e => setNameInput(e.target.value)} maxLength={20} aria-label="Your name" />
-                  <button className={s.btn} type="submit" disabled={!nameInput.trim()}>Save</button>
-                </div>
-              </form>
-            )}
-            {submitted && <div className={s.saved}>Saved as {username}</div>}
-          </>
+          ) : (
+            <form className={s.player + " " + s.saveCard} data-over
+              onSubmit={e => { e.preventDefault(); const u = saveName(nameInput); if (u) submitScore(u, totalScore, assignments) }}>
+              <input className={s.saveInput} placeholder="Name to save your score"
+                value={nameInput} onChange={e => setNameInput(e.target.value)} maxLength={20} aria-label="Your name, to save this score" />
+              <button className={s.btn + " " + s.saveBtn} type="submit" disabled={!nameInput.trim()}>Save</button>
+            </form>
+          )
         ) : (
           <section className={s.player} aria-live="polite" aria-label="Player to place">
-            <div key={`${spin}-${currentIdx}`} className={s.playerName} data-enter title={currentPlayer?.name}>{currentPlayer?.name ?? "…"}</div>
+            <div ref={nameRef} key={`${spin}-${currentIdx}`} className={s.playerName} data-enter title={currentPlayer?.name}>{currentPlayer?.name ?? "…"}</div>
           </section>
         )}
 
-        <h2 className={s.sec}>{gameOver ? "Your board" : "Categories"}</h2>
-        <div className={s.board} style={{ marginTop: 0 }}>
-          {CATS.map(cat => {
+        {gameOver && (
+          <div className={s.group} style={{ marginTop: 8 }}>
+            <button className={s.row} aria-expanded={review} aria-controls="mn-board" onClick={() => setReview(v => !v)}>
+              <span className={s.ico}><Icon name="list" /></span>
+              <span className={s.rowT}>Review your board</span>
+              <span className={s.chev} data-open={review || undefined}><Chevron /></span>
+            </button>
+          </div>
+        )}
+        {(!gameOver || review) && <div id="mn-board" className={s.lanes} role="list" aria-label={gameOver ? "Your board" : "Categories"} data-over={gameOver || undefined}>
+          {CATS.map((cat, i) => {
             const a = assignments[cat.id]
-            const icon = <span className={s.tileIco}><Icon name={cat.id} size={18} /></span>
+            const ref = (el: HTMLElement | null) => { laneRefs.current[cat.id] = el }
+            const icon = <span className={s.laneIco}><Icon name={cat.id} size={18} /></span>
             if (!a) return (
-              <button key={cat.id} className={s.tile} disabled={gameOver} onClick={() => assign(cat.id)}>
-                <span className={s.tileHead}>{icon}<span className={s.tileName}>{cat.label}</span></span>
+              <button key={cat.id} ref={ref} role="listitem" className={s.lane} disabled={gameOver}
+                onClick={() => assign(cat.id)} aria-label={`Place in ${cat.label}`} aria-keyshortcuts={String(i + 1)}>
+                <span className={s.laneFill} />
+                <span className={s.laneKey} aria-hidden="true">{i + 1}</span>
+                {icon}
+                <span className={s.laneText}><span className={s.laneLabel}>{cat.label}</span></span>
               </button>
             )
             const missed = a.bestCatId !== a.catId
             return (
-              <div key={cat.id} className={s.tile} data-filled data-pop={lastFilled === cat.id || undefined}
-                title={`${cat.label}: ${a.playerName}`}
-                aria-label={`${cat.label}: ${a.playerName}, ${a.rank >= UNRANKED ? `not in the top ${RANKED_TOP}, ${UNRANKED} points` : `rank ${a.rank}`}`}>
-                <span className={s.tileHead}>
-                  {icon}
-                  <span className={s.tileName}>{cat.short}</span>
-                  <span className={s.rank} data-tier={tier(a.rank)}>{rankText(a.rank)}</span>
+              <div key={cat.id} ref={ref} role="listitem" className={s.lane} data-filled data-q={band(a.rank)}
+                data-new={lastFilled === cat.id || undefined}
+                style={{ "--w": Math.min(a.rank, UNRANKED) / UNRANKED } as CSSProperties}
+                title={missed ? `Best open: ${catShort(a.bestCatId)} #${a.bestRank}` : undefined}
+                aria-label={`${cat.label}: ${a.playerName}, ${a.rank >= UNRANKED ? `not in the top ${RANKED_TOP}, ${UNRANKED} points` : `rank ${a.rank}`}${missed ? `. Best open was ${catShort(a.bestCatId)} #${a.bestRank}` : ""}`}>
+                <span className={s.laneFill} />
+                <span className={s.laneKey} aria-hidden="true" style={{ visibility: "hidden" }}>{i + 1}</span>
+                {icon}
+                <span className={s.laneText}>
+                  <span className={s.laneLabel}>{gameOver ? cat.short : cat.label}</span>
+                  <span className={s.lanePlayer}>{a.playerName}</span>
                 </span>
-                <span className={s.tilePlayer}>{a.playerName}</span>
-                <span className={s.tileNote}>
-                  {missed
-                    ? <>Best: <em>{catShort(a.bestCatId)} #{a.bestRank}</em></>
-                    : a.rank >= UNRANKED ? <>Not in top {RANKED_TOP}</> : <>Best pick</>}
-                </span>
+                <span className={s.lanePts}>{rankText(a.rank)}</span>
               </div>
             )
           })}
-        </div>
+        </div>}
 
-        {gameOver && leaderboard.length > 0 && <>
-          <h2 className={s.sec}>Leaderboard</h2>
-          <div className={s.group}><Leaderboard rows={leaderboard} me={username} limit={10} /></div>
+        {gameOver && <>
+          <div className={s.secRow}>
+            <h2 className={s.sec}>Leaderboard</h2>
+            <BoardToggle board={board} onChange={setBoard} />
+          </div>
+          <div className={s.group + " " + s.lbCompact}>
+            <TopFive rows={shown} me={username} score={totalScore} pos={shownRank.on ? shownRank.pos : 21} />
+          </div>
         </>}
       </main>
     </div>

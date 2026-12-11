@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { weekStartLondon } from '@/lib/golf/weekly'
 import { unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
 
@@ -128,6 +129,22 @@ const getMinimiseData = unstable_cache(
   { revalidate: 86400 }
 )
 
+type ScoreRow = { username: string; score: number; created_at: string }
+
+// Each player's best score, lowest first, top 20
+function bestPerUser(rows: ScoreRow[]) {
+  const best: Record<string, ScoreRow> = {}
+  for (const r of rows) if (!best[r.username] || r.score < best[r.username].score) best[r.username] = r
+  return Object.values(best).sort((a, b) => a.score - b.score).slice(0, 20)
+}
+
+// 'YYYY-MM-DD' (a London date) → the UTC instant of its London midnight (handles BST)
+function londonMidnightUtc(day: string) {
+  const guess = Date.parse(day + 'T00:00:00Z')
+  const londonHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', hourCycle: 'h23' }).format(guess))
+  return new Date(guess - londonHour * 3600e3).toISOString()
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
@@ -135,25 +152,19 @@ export async function GET(req: Request) {
 
     const { pidRanks, weightedPool, clubs } = await getMinimiseData(club)
 
-    const { data: lbData } = await getClient()
-      .from('minimise_scores')
-      .select('username, score, player_slots, created_at')
-      .order('score', { ascending: true })
-      .limit(100)
-
-    const bestScores: Record<string, { score: number; player_slots: unknown; created_at: string }> = {}
-    for (const row of lbData || []) {
-      if (!bestScores[row.username] || row.score < bestScores[row.username].score) {
-        bestScores[row.username] = { score: row.score, player_slots: row.player_slots, created_at: row.created_at }
-      }
-    }
-    const leaderboard = Object.entries(bestScores)
-      .map(([username, d]) => ({ username, ...d }))
-      .sort((a, b) => a.score - b.score)
-      .slice(0, 20)
+    // Same week as Football Golf's weekly board: Monday 00:00 London time
+    const weekStart = weekStartLondon(new Date())
+    const [{ data: allData }, { data: weekData }] = await Promise.all([
+      getClient().from('minimise_scores').select('username, score, created_at')
+        .order('score', { ascending: true }).limit(100),
+      getClient().from('minimise_scores').select('username, score, created_at')
+        .gte('created_at', londonMidnightUtc(weekStart)).order('score', { ascending: true }).limit(100),
+    ])
+    const leaderboard = bestPerUser(allData || [])
+    const weekly = bestPerUser(weekData || [])
 
     return NextResponse.json(
-      { weightedPool, pidRanks, leaderboard, clubs },
+      { weightedPool, pidRanks, leaderboard, weekly, weekStart, clubs },
       { headers: { 'Cache-Control': 'no-store' } }
     )
   } catch (e) {
