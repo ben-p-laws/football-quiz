@@ -48,6 +48,9 @@ The approved v2 Reels template rebuilds the real game UI in HTML and renders it 
 - **Posting:** Ben AirDrops the MP4 and posts it himself, so put the finished files at the top of the run folder where they're easy to find.
 - **Main goal: comments.** Each video should make viewers want to answer in the comments. The first two videos got low views, so treat the old format as a starting point, not a rule.
 
+## Square image with every video (Ben, 2026-12-11)
+Every video also gets a square image post with the same question, the same 3 picks and the same result, so Ben has both a video and an image. Make it with the `football-golf-share-image` skill (`.claude/skills/football-golf-share-image/SKILL.md`) after the build-day re-count, from the numbers the video uses. Save it at the top of the run folder as `<video name>-square.png`, next to the MP4. Check that every name, number and result matches the video, and list it in the proposal's Files. It's part of the run: a run isn't done without it.
+
 ## Skills (read before every run)
 `.claude/skills/viral-hooks`, `viral-tiktok-content`, `viral-instagram-reels`, `viral-captions-and-ctas`. Use them for: the three-layer hook (visual, voice and on-screen text all doing the work by 1s), retention through to the end, native captions per platform, and a pinned comment. Where a skill and the brand or safe-area rules here conflict, this file wins.
 
@@ -107,6 +110,6 @@ Every run starts with the plan, not the render: write the beat table (time, on s
 ## Output
 Every file from a run goes in one folder: `log/output/social-video-<YYYY-MM-DD>/` (today's date, e.g. `social-video-2026-11-27`). That includes the template copy (`work/`), renders, the soundtrack, frame-check screenshots and the finished files. Nothing goes in `brag-output-*`, `log/evidence/`, `/tmp` or anywhere else; if the /brag skill says to make its own output folder, use this one instead. If the folder already exists from an earlier run that day, add `-2`, `-3`.
 
-Finished files: the MP4, a cover frame, `caption-tiktok.txt` and `caption-reels.txt` (written natively for each, per `viral-captions-and-ctas`), `pinned.txt` (the pinned comment with the answer), `notes.md` (course, hole, questions, answers, result, hook archetype used). Then a proposal (`type: video`, `severity: P3`, `area: golf-solo`) pointing at those files, for Ben to approve before he posts.
+Finished files: the MP4, the square image (`<video name>-square.png`, see "Square image with every video"), a cover frame, `caption-tiktok.txt` and `caption-reels.txt` (written natively for each, per `viral-captions-and-ctas`), `pinned.txt` (the pinned comment with the answer), `notes.md` (course, hole, questions, answers, result, hook archetype used). Then a proposal (`type: video`, `severity: P3`, `area: golf-solo`) pointing at those files, for Ben to approve before he posts.
 
 If rendering fails or the result isn't birdie or par, retry once. If it still fails, set status `blocked` with the reason and don't ship a bad video.

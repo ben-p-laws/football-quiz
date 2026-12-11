@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Instrument+Sans:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1080px;height:1080px;overflow:hidden;background:#0a0f1e}
+body{font-family:Inter,system-ui,sans-serif;color:#fff;position:relative;-webkit-font-smoothing:antialiased}
+.glow{position:absolute;inset:0;background:radial-gradient(55% 40% at 50% 36%,rgba(52,140,72,.24),transparent 70%)}
+.top{position:absolute;left:56px;right:56px;top:52px;display:flex;align-items:flex-start;justify-content:space-between}
+.top h1{font-size:64px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.top p{margin-top:10px;font-size:22px;color:rgba(255,255,255,.55)}
+.wm{font-family:"Instrument Sans",system-ui,sans-serif;font-size:40px;font-weight:700;letter-spacing:-.035em;line-height:1;color:oklch(97% .01 265);white-space:nowrap;padding-top:8px;text-align:right}
+.wm span{color:#E3232C}
+.url{margin-top:10px;font-size:16px;font-weight:600;color:rgba(255,255,255,.6);text-align:right}
+.hole{position:absolute;transform:rotate(-2deg);filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}
+.hole img,.hole svg{position:absolute;inset:0;width:100%;height:100%}
+.card{position:absolute;left:200px;width:680px;bottom:46px;padding:26px 30px 24px;border-radius:27px;background:rgba(14,30,42,.9);border:2px solid rgba(255,255,255,.1);box-shadow:0 36px 75px rgba(0,0,0,.5);transform:rotate(-3deg)}
+.eyebrow{font-size:19px;font-weight:800;letter-spacing:1.8px;color:#8fa0b4;text-transform:uppercase}
+.q{margin-top:10px;font-size:31px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
+.picks{margin-top:18px;display:grid;gap:10px}
+.pick{display:flex;justify-content:space-between;align-items:center;font-size:25px;font-weight:600;background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.12);border-radius:15px;padding:13px 21px}
+.pick span{color:#d6f135;font-weight:800;font-variant-numeric:tabular-nums}
+.bar{margin-top:18px;height:9px;border-radius:9px;background:rgba(255,255,255,.08)}
+.bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#f26a2a,#d6f135)}
+.res{margin-top:13px;font-size:24px;font-weight:600}
+.res span{color:#4ade80}
+.res span.far{color:#f5b544}
+</style></head><body>
+<div class="glow"></div>
+<div class="top">
+  <div><h1>Football Golf</h1><p>Golf, played with football stats.</p></div>
+  <div><div class="wm">Top<span>Bins</span></div><div class="url">topbinsfooty.com</div></div>
+</div>
+<div class="hole" id="hole"><img id="img" alt=""><svg id="svg"></svg></div>
+<div class="card">
+  <div class="eyebrow" id="eyebrow"></div>
+  <div class="q" id="q"></div>
+  <div class="picks" id="picks"></div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="res" id="res"></div>
+</div>
+<script>
+// window.DATA and window.HOLE are injected by render.mjs before load.
+const D = window.DATA, H = window.HOLE
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
+const total = D.picks.reduce((s, p) => s + p.value, 0)
+const miss = total - D.target
+
+// Card
+document.getElementById('eyebrow').textContent = `Hole ${H.hole} · Par ${H.par} · ${D.target} yds`
+document.getElementById('q').textContent = D.question
+document.getElementById('picks').innerHTML = D.picks.map(p => `<div class="pick">${esc(p.name)}<span>${p.value}</span></div>`).join('')
+document.getElementById('bar').style.width = Math.min(100, Math.round(100 * total / D.target)) + '%'
+const where = miss === 0 ? 'hole in one!' : Math.abs(miss) <= 10 ? 'on the green' : `${Math.abs(miss)} yds ${miss < 0 ? 'short' : 'long'}`
+document.getElementById('res').innerHTML = `${total} yds · <span class="${Math.abs(miss) > 10 ? 'far' : ''}">${where}</span> ⛳`
+
+// Hole: fit between the header and the card, keep the art's aspect ratio
+const card = document.querySelector('.card').getBoundingClientRect()
+const holeTop = 148, maxW = 870, maxH = card.top - 30 - holeTop
+const s = Math.min(maxW / H.w, maxH / H.h)
+const w = H.w * s, h = H.h * s
+Object.assign(document.getElementById('hole').style, { left: (1080 - w) / 2 + 'px', top: holeTop + (maxH - h) / 2 + 'px', width: w + 'px', height: h + 'px' })
+document.getElementById('img').src = `../holes/${D.hole}.png`
+
+// Ball flight: tee -> landing point on the tee-pin line, scaled by yards; arc lifted up the image
+const [tx, ty] = H.tee, [px, py] = H.pin
+const f = total / D.target
+const bx = tx + (px - tx) * f, by = ty + (py - ty) * f
+const len = Math.hypot(bx - tx, by - ty)
+const cx = (tx + bx) / 2, cy = Math.min(ty, by) - len * 0.32
+const svg = document.getElementById('svg')
+svg.setAttribute('viewBox', `0 0 ${H.w} ${H.h}`)
+svg.innerHTML = `
+  <path d="M${tx},${ty} Q${cx},${cy} ${bx},${by}" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="round"/>
+  <g transform="translate(${px},${py})"><circle r="4" fill="#0a0f1e"/><line x1="0" y1="0" x2="0" y2="-30" stroke="rgba(255,255,255,.85)" stroke-width="1.2"/><polygon points="0,-30 18,-24 0,-18" fill="#dc2626"/></g>
+  ${miss === 0 ? '' : `<ellipse cx="${bx + 2}" cy="${by + 3}" rx="6.5" ry="3" fill="rgba(0,0,0,.35)"/><circle cx="${bx}" cy="${by}" r="4.8" fill="#fff"/>`}`
+window.READY = true
+</script>
+</body></html>
