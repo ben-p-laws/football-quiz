@@ -430,7 +430,9 @@
 /* 720px and up: copy | question card | landscape hole filling the rest (never overlapping the card) */
 @media (min-width: 720px) {
   /* Corners: card 24 → question card 24 (floats free, tilted) → rows / target 9 inside 15px padding */
-  .feat { align-items: center; column-gap: 24px; border-radius: 24px; }
+  /* Concentric with what sits in its corners, 25px in: pill (radius 13) and Tee off → 13 + 25 = 38 */
+  .feat { align-items: center; column-gap: 24px; border-radius: 38px; }
+  .btnPlay { border-radius: 13px; }
   .featBody { flex: 0 1 300px; min-width: 0; max-width: none; padding-right: 0; }
   .preview { border-radius: 24px; padding: 15px; }
   .pvTarget { border-radius: 9px; }
