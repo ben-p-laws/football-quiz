@@ -1,11 +1,12 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import type { CSSProperties, ReactNode } from 'react'
+import Link from 'next/link'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import s from './LandingPage.module.css'
 import Wordmark from './Wordmark'
 
-type Game = { name: string; desc: string; route: string; hue: number; icon: ReactNode; tag?: string }
+// done: daily games only; the row shows Done ✓ once today's game is finished on this device
+type Game = { name: string; desc: string; route: string; icon: ReactNode; done?: () => boolean }
 
 // 24×24 line icons, drawn with currentColor
 const I = {
@@ -27,63 +28,118 @@ const I = {
   sunrise: <><path d="M3 18h18M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M12 3.5v3M5.3 7.3l2 2M18.7 7.3l-2 2M3 21h18" opacity=".7"/></>,
 }
 
-const SECTIONS: { title: string; blurb: string; games: Game[] }[] = [
-  {
-    title: 'Premier League brain-teasers',
-    blurb: 'Stats, squads and stories since 1992',
-    games: [
-      { name: 'Grid',       desc: 'Find a Premier League player for each row and column', route: '/grid',       hue: 145, icon: I.grid,     tag: 'Daily' },
-      { name: 'Minimise',   desc: 'Assign each player to their best Premier League stat', route: '/minimise',   hue: 200, icon: I.minimise },
-      { name: 'Stat Clash', desc: 'Find the player closest to a Premier League stat target', route: '/stat-clash', hue: 25, icon: I.clash },
-      { name: 'Teammates',  desc: 'Find the player from their Premier League teammates',  route: '/teammates',  hue: 265, icon: I.team },
-      { name: 'Tenable',    desc: 'Build your own top 10 quiz',                           route: '/tenables',   hue: 330, icon: I.ladder },
-      { name: 'Bingo',      desc: 'Fill the football achievement grid',                   route: '/bingo',      hue: 95,  icon: I.bingo },
-    ],
-  },
-  {
-    title: 'Draft & build',
-    blurb: 'Pick smart, one round at a time',
-    games: [
-      { name: 'Perfect 10', desc: 'Draft the perfect player — one stat per round',   route: '/perfect10', hue: 55,  icon: I.ten },
-      { name: 'FPL Draft',  desc: 'Draft the ultimate FPL XI, one player per round', route: '/fpl-draft', hue: 160, icon: I.shirt },
-    ],
-  },
-  {
-    title: 'Arcade',
-    blurb: 'Quick-fire games with a twist',
-    games: [
-      { name: 'Around the World in 80 Goals', desc: 'Navigate the world map using your football knowledge', route: '/around-the-world', hue: 220, icon: I.globe },
-      { name: 'Casino',          desc: 'Use football trivia to build your stack',       route: '/blackjack', hue: 0,   icon: I.cards },
-      { name: 'Footy Countdown', desc: 'Letters, numbers and conundrum — seven rounds', route: '/countdown', hue: 285, icon: I.clock },
-    ],
-  },
-  {
-    title: 'Geography',
-    blurb: 'Not football — just as addictive',
-    games: [
-      { name: 'Halfway',     desc: 'Name the city halfway between two places',       route: '/geo/halfway',     hue: 40,  icon: I.halfway, tag: 'Daily' },
-      { name: 'First Light', desc: "Order five cities by when today's sun rises",    route: '/geo/first-light', hue: 15,  icon: I.sunrise, tag: 'Daily' },
-      { name: 'Population Circle',    desc: 'Estimate the population inside the circle on the map', route: '/geo/circle',     hue: 190, icon: I.circle },
-      { name: 'Population Challenge', desc: 'Find the city closest in population to the target',    route: '/geo/challenge',  hue: 235, icon: I.city },
-      { name: 'Population Guesser',   desc: 'Find the mystery city using population clues',         route: '/geo/population', hue: 175, icon: I.search },
-    ],
-  },
+// Each list shows its first SHOWN games; a "N more" row expands the rest
+const SHOWN = 4
+
+const FOOTBALL: Game[] = [
+  { name: 'Minimise',        desc: 'Each player to their best stat',           route: '/minimise',         icon: I.minimise },
+  { name: 'FPL Draft',       desc: 'Draft the best FPL XI, a player a round',  route: '/fpl-draft',        icon: I.shirt },
+  { name: 'Around the World in 80 Goals', desc: 'Cross the map with football knowledge', route: '/around-the-world', icon: I.globe },
+  { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten },
+  { name: 'Grid',            desc: 'A player for every row and column',       route: '/grid',             icon: I.grid,    done: gridDone },
+  { name: 'Stat Clash',      desc: 'Get closest to the stat target',           route: '/stat-clash',       icon: I.clash },
+  { name: 'Teammates',       desc: 'Guess the player from their teammates',    route: '/teammates',        icon: I.team },
+  { name: 'Tenable',         desc: 'Build your own top 10 quiz',               route: '/tenables',         icon: I.ladder },
+  { name: 'Bingo',           desc: 'Fill the achievement grid',                route: '/bingo',            icon: I.bingo },
+  { name: 'Casino',          desc: 'Football trivia to build your stack',      route: '/blackjack',        icon: I.cards },
+  { name: 'Footy Countdown', desc: 'Letters, numbers and the conundrum',       route: '/countdown',        icon: I.clock },
 ]
 
-const TOTAL = SECTIONS.reduce((n, sec) => n + sec.games.length, 1)
+const GEOGRAPHY: Game[] = [
+  { name: 'Population Circle',    desc: 'Estimate who lives inside the circle',  route: '/geo/circle',     icon: I.circle },
+  { name: 'Halfway',              desc: 'The city halfway between two places',   route: '/geo/halfway',     icon: I.halfway, done: () => streakDone('halfway_streak') },
+  { name: 'Population Challenge', desc: 'The city closest to the target',        route: '/geo/challenge',  icon: I.city },
+  { name: 'First Light',          desc: 'Order five cities by sunrise',          route: '/geo/first-light', icon: I.sunrise, done: () => streakDone('first_light_streak') },
+  { name: 'Population Guesser',   desc: 'Find the city from population clues',   route: '/geo/population', icon: I.search },
+]
+
+// Grid saves today's board under its local date; Halfway and First Light stamp their streak with today's UTC date when finished
+function localDate() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function readJSON<T>(key: string): T | null {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : null } catch { return null }
+}
+function gridDone() {
+  const d = localDate()
+  return ['rarity', 'popularity'].some(m => readJSON<{ done?: boolean }>(`topbins_grid_${d}_${m}`)?.done === true)
+}
+function streakDone(key: string) {
+  return readJSON<{ last?: string }>(key)?.last === new Date().toISOString().slice(0, 10)
+}
+
+const TOTAL = FOOTBALL.length + GEOGRAPHY.length + 1
 
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
       strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
   )
 }
 
+function Chevron() {
+  return (
+    <svg width="8" height="13" viewBox="0 0 8 13" fill="none" stroke="currentColor" strokeWidth={1.8}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5" /></svg>
+  )
+}
+
+function Group({ title, games, done }: { title: string; games: Game[]; done: Set<string> }) {
+  const [open, setOpen] = useState(false)
+  const hidden = games.length - SHOWN
+  const shown = open || hidden <= 0 ? games : games.slice(0, SHOWN)
+  return (
+    <section aria-label={title}>
+      <h2 className={s.groupTitle}>{title}</h2>
+      <div className={s.list}>
+        {shown.map(g => <Row key={g.route} game={g} done={done.has(g.route)} />)}
+        {hidden > 0 && (
+          <button type="button" className={s.row + ' ' + s.more} aria-expanded={open} onClick={() => setOpen(o => !o)}>
+            <span className={s.moreLabel}>{open ? 'Show less' : `${hidden} more`}</span>
+            <span className={s.chev + ' ' + s.moreChev} data-open={open || undefined}><Chevron /></span>
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// Featured card demo: the same shot as the social image (Augusta 6; tee/green from AUGUSTA_POSITIONS in FootballGolf)
+type Frac = [number, number]
+const TEE: Frac = [0.484, 0.87], PIN: Frac = [0.448, 0.178]
+const along = (k: number): Frac => [PIN[0] + (TEE[0] - PIN[0]) * k, PIN[1] + (TEE[1] - PIN[1]) * k]
+const DEMO = {
+  target: 177, tee: TEE, pin: PIN, land: along(0.05), rest: along(0.016),
+  // Career PL goals from player_seasons (Dec 2026): 97 + 61 + 17 = 175, two short = on the green.
+  // Target 177, not 180: 180 is the perfect score in football darts games.
+  q: 'PL goals by African players',
+  picks: [['Emmanuel Adebayor', 97], ['Yaya Touré', 61], ['Michael Essien', 17]] as [string, number][],
+}
+const DEMO_TOTAL = DEMO.picks.reduce((a, [, v]) => a + v, 0)
+const at = (f: Frac): CSSProperties => ({ left: `${f[0] * 100}%`, top: `${f[1] * 100}%` })
+
+function Row({ game, done }: { game: Game; done: boolean }) {
+  return (
+    <Link className={s.row} href={game.route}>
+      <span className={s.ico}><Icon>{game.icon}</Icon></span>
+      <span className={s.rowBody}>
+        <span className={s.rowName}>{game.name}</span>
+        <span className={s.rowDesc}>{game.desc}</span>
+      </span>
+      {done && <span className={s.rowValue} data-done>Done ✓</span>}
+      <span className={s.chev}><Chevron /></span>
+    </Link>
+  )
+}
+
 export default function LandingPage() {
-  const router = useRouter()
-  const go = (route: string) => router.push(route)
+  // Read on mount only: the server render can't see this device's saved games
+  const [done, setDone] = useState<Set<string>>(new Set())
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setDone(new Set([...FOOTBALL, ...GEOGRAPHY].filter(g => g.done?.()).map(g => g.route))) }, [])
 
   return (
     <>
@@ -95,69 +151,54 @@ export default function LandingPage() {
           <span className={s.topMeta}>{TOTAL} free games</span>
         </header>
 
-        {/* ── Featured game ─────────────────────────────────────── */}
-        <section className={s.feat} onClick={() => go('/football-golf')}>
-          <div className={s.featArt} aria-hidden="true">
-            <img src="/holes/augusta/hole_12.png?v=21" alt="" className={s.featHole} />
-          </div>
+        {/* ── Featured game: one link; hole + ball flight + a real question (same as the social image) ── */}
+        <Link href="/football-golf" className={s.feat} aria-label="Play Football Golf">
           <div className={s.featBody}>
-            <div className={s.featPill}><span className={s.featDot}></span>Trending game</div>
-            <h1 className={s.featName}>Football<br />Golf</h1>
-            <p className={s.featDesc}>Golf, played with football stats. Pick up to three players per shot, challenge your friends.</p>
-            <div className={s.courses}>
-              {[['augusta', 'Augusta'], ['pebble-beach', 'Pebble Beach'], ['wii-golf', 'Wii Golf']].map(([slug, label]) => (
-                <span key={slug} className={s.course}>
-                  <img src={`/course-logos/${slug}.png`} alt="" />{label}
-                </span>
-              ))}
-            </div>
-            <button className={s.btnPlay} onClick={e => { e.stopPropagation(); go('/football-golf') }}>
-              Tee off →
-            </button>
+            <span className={s.featPill}><span className={s.featDot}></span>Trending<span className={s.featPillMore}> game</span></span>
+            <h1 className={s.featName}>Football{' '}<br />Golf</h1>
+            <p className={s.featDesc}>Golf, played with<br className={s.phoneBr} /> football stats.<span className={s.featDescMore}> Pick up to three players per shot, challenge your friends.</span></p>
+            <span className={s.btnPlay}>Tee off →</span>
           </div>
 
-          {/* Desktop-only gameplay preview (real numbers from player_seasons) */}
+          <div className={s.featCourse} aria-hidden="true">
+            <div className={s.hole}>
+              <img src="/holes/augusta/hole_06.png?v=21" alt="" />
+              <span className={s.pt} style={at(DEMO.pin)}>
+                <svg className={s.pin} width="18" height="26" viewBox="0 0 15 22">
+                  <circle cx={3} cy={19} r={2.8} fill="#0a0f1e" />
+                  <line x1={3} y1={19} x2={3} y2={2} stroke="rgba(255,255,255,0.7)" strokeWidth={0.7} />
+                  <polygon points="3,2 14,6 3,11" fill="#dc2626" />
+                </svg>
+              </span>
+              <span className={s.flight} style={{
+                '--tx': DEMO.tee[0], '--ty': DEMO.tee[1], '--lx': DEMO.land[0], '--ly': DEMO.land[1],
+                '--rx': DEMO.rest[0], '--ry': DEMO.rest[1],
+              } as CSSProperties}>
+                <span className={s.pt}><span className={s.ballShadow} /><span className={s.ball} /></span>
+              </span>
+            </div>
+          </div>
+
           <div className={s.preview} aria-hidden="true">
-            <div className={s.pvHole}>Hole 12 · Par 3 · 155 yds</div>
-            <div className={s.pvQ}>Premier League goals by Spanish players</div>
-            {[['Fernando Torres', 85], ['David Silva', 60]].map(([n, g]) => (
-              <div key={n} className={s.pvPick}><span>{n}</span><b>{g}</b></div>
+            <div className={s.pvHead}>
+              <span className={s.pvTarget}><small>Target</small><b>{DEMO.target}</b></span>
+              <span className={s.pvQ}>{DEMO.q}</span>
+            </div>
+            {DEMO.picks.map(([n, v]) => (
+              <div key={n} className={s.pvPick}><span>{n}</span><b>{v}</b></div>
             ))}
-            <div className={s.pvPick + ' ' + s.pvEmpty}><span>Player 3 (optional)</span></div>
             <div className={s.pvResult}>
-              <span className={s.pvBar}><i style={{ width: '94%' }} /></span>
-              <span>145 yds · <em>on the green</em> ⛳</span>
+              <span className={s.pvBar}><i style={{ width: `${Math.round(DEMO_TOTAL / DEMO.target * 100)}%` }} /></span>
+              <span>{DEMO_TOTAL} yds · <em>on the green</em> ⛳</span>
             </div>
           </div>
-        </section>
+        </Link>
 
-        {/* ── Game sections ─────────────────────────────────────── */}
-        {SECTIONS.map(sec => (
-          <section key={sec.title} className={s.section}>
-            <div className={s.secHead}>
-              <h2 className={s.secTitle}>{sec.title}</h2>
-              <span className={s.secBlurb}>{sec.blurb}</span>
-            </div>
-            <div className={s.cards}>
-              {sec.games.map(game => (
-                <div key={game.route} className={s.card} role="button" tabIndex={0}
-                  style={{ '--h': game.hue } as CSSProperties}
-                  onClick={() => go(game.route)}
-                  onKeyDown={e => { if (e.key === 'Enter') go(game.route) }}>
-                  <span className={s.tile}><Icon>{game.icon}</Icon></span>
-                  <div className={s.cardBody}>
-                    <div className={s.cardNameRow}>
-                      <span className={s.cardName}>{game.name}</span>
-                      {game.tag && <span className={s.tag}>{game.tag}</span>}
-                    </div>
-                    <div className={s.cardDesc}>{game.desc}</div>
-                  </div>
-                  <span className={s.arrow}>›</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        ))}
+        {/* ── Games: Football and Geography side by side on desktop, stacked on phones ── */}
+        <div className={s.games}>
+          <Group title="Football" games={FOOTBALL} done={done} />
+          <Group title="Geography" games={GEOGRAPHY} done={done} />
+        </div>
 
         {/* ── Footer ───────────────────────────────────────────── */}
         <footer>

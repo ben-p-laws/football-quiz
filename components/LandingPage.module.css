@@ -15,7 +15,7 @@
 /* Centre the content column while letting the background bleed edge-to-edge */
 .top,
 .feat,
-.section,
+.games,
 .footer {
   max-width: 960px;
   margin-inline: auto;
@@ -44,10 +44,12 @@
   position: relative;
   display: flex;
   min-height: 300px;
-  margin: 0 var(--space-md) var(--space-lg);
+  margin: 0 var(--space-md);
   border-radius: 20px;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
-  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
   background:
     radial-gradient(120% 90% at 100% 0%, oklch(52% 0.13 150 / .55), transparent 60%),
     linear-gradient(160deg, oklch(26% 0.07 160), oklch(17% 0.045 230));
@@ -55,29 +57,14 @@
   box-shadow: 0 20px 50px -20px oklch(40% 0.12 150 / .55);
   transition: transform var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out);
 }
-.feat:hover { transform: translateY(-2px); box-shadow: 0 26px 60px -20px oklch(45% 0.14 150 / .7); }
+/* Instant press feedback, like the golf lobby's cards */
+.feat:active { transform: scale(.98); transition-duration: var(--dur-micro); }
+@media (hover: hover) { .feat:hover:not(:active) { transform: translateY(-2px); box-shadow: 0 26px 60px -20px oklch(45% 0.14 150 / .7); } }
+.feat:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 
 @media (min-width: 1000px) {
-  .feat { margin-inline: auto; }
+  .feat { margin-inline: auto; max-width: calc(960px - 2 * var(--space-md)); }
 }
-
-/* Course art peeks in from the right, tilted like a yardage book */
-.featArt {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 46%;
-  pointer-events: none;
-}
-.featHole {
-  position: absolute;
-  right: 10%;
-  top: 50%;
-  height: 112%;
-  transform: translateY(-50%) rotate(-18deg);
-  filter: drop-shadow(0 18px 24px rgb(0 0 0 / .45));
-  transition: transform var(--dur-long) var(--ease-out);
-}
-.feat:hover .featHole { transform: translateY(-51%) rotate(-15deg) scale(1.03); }
 
 .featBody {
   position: relative;
@@ -135,33 +122,6 @@
   margin: 0 0 16px;
 }
 
-.courses {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 18px;
-}
-.course {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: oklch(92% 0.02 160);
-  background: rgb(0 0 0 / .28);
-  border: 1px solid rgb(255 255 255 / .1);
-  border-radius: 100px;
-  padding: 3px 10px 3px 3px;
-}
-.course img {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  object-fit: contain;
-  background: #fff;
-  padding: 1px;
-}
-
 .btnPlay {
   display: inline-flex;
   align-items: center;
@@ -178,146 +138,111 @@
   box-shadow: 0 8px 20px -8px oklch(88% 0.195 115 / .7);
   transition: transform var(--dur-micro), box-shadow var(--dur-micro);
 }
-.btnPlay:hover  { transform: translateY(-1px); box-shadow: 0 10px 24px -8px oklch(88% 0.195 115 / .85); }
-.btnPlay:active { transform: translateY(0); }
-.btnPlay:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+@media (hover: hover) { .feat:hover .btnPlay { transform: translateY(-1px); box-shadow: 0 10px 24px -8px oklch(88% 0.195 115 / .85); } }
+.feat:active .btnPlay { transform: translateY(0); }
 
-@media (max-width: 480px) {
-  .feat { min-height: 360px; }
-  .featBody { max-width: 78%; padding: 20px; }
-  .featArt { width: 50%; }
-  .featHole { right: -6%; height: 100%; opacity: .6; }
-  /* fade the art out where it sits behind the copy */
-  .featArt {
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 65%);
-            mask-image: linear-gradient(90deg, transparent 0%, #000 65%);
-  }
-}
-
-/* ── Sections ──────────────────────────────────────────────── */
-.section {
+/* ── Game lists: same grouped-list look as the Football Golf lobby ── */
+.games {
   padding: 0 var(--space-md);
   margin-bottom: var(--space-lg);
-}
-.secHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-  margin: 0 2px 10px;
-}
-.secTitle {
-  font-family: var(--font-body);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--color-ink);
-  margin: 0;
-}
-.secBlurb {
-  font-size: 11.5px;
-  color: var(--color-muted);
-}
-
-.cards {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  align-items: start;
+  column-gap: 20px;
 }
 @media (min-width: 720px) {
-  .cards { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .games { grid-template-columns: 1fr 1fr; }
 }
 
-/* ── Game card ─────────────────────────────────────────────── */
-.card {
-  --h: 150;
+.groupTitle {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, .45);
+  margin: 28px 15px 7px;
+}
+.list {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .07);
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  min-height: 58px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 14px 12px 12px;
-  border-radius: 14px;
-  background:
-    linear-gradient(100deg, oklch(60% 0.14 var(--h) / .10), transparent 55%),
-    var(--color-paper-2);
-  border: 1px solid rgb(255 255 255 / .06);
-  cursor: pointer;
+  gap: 12px;
+  padding: 8px 14px;
+  color: #fff;
+  text-decoration: none;
   -webkit-tap-highlight-color: transparent;
-  transition: transform var(--dur-short) var(--ease-out), border-color var(--dur-short), background var(--dur-short);
+  transition: background .25s;
 }
-.card:hover {
-  transform: translateY(-2px);
-  border-color: oklch(72% 0.14 var(--h) / .45);
-  background:
-    linear-gradient(100deg, oklch(60% 0.14 var(--h) / .18), transparent 60%),
-    var(--color-paper-2);
+.row + .row::before {
+  content: '';
+  position: absolute;
+  left: 46px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, .07);
 }
-.card:active { transform: translateY(0); }
-.card:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.row:active { background: rgba(255, 255, 255, .07); transition-duration: 0s; }
+@media (hover: hover) { .row:hover { background: rgba(255, 255, 255, .03); } }
+.row:focus-visible { outline: 2px solid #22c55e; outline-offset: -2px; border-radius: 14px; }
 
-.tile {
+.ico {
   flex-shrink: 0;
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
+  width: 20px;
   display: grid;
   place-items: center;
-  color: oklch(88% 0.12 var(--h));
-  background: linear-gradient(145deg, oklch(55% 0.15 var(--h) / .45), oklch(35% 0.1 var(--h) / .35));
-  border: 1px solid oklch(75% 0.13 var(--h) / .3);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08);
-  transition: transform var(--dur-short) var(--ease-out);
+  color: rgba(255, 255, 255, .55);
 }
-.card:hover .tile { transform: rotate(-6deg) scale(1.06); }
-
-.cardBody { flex: 1; min-width: 0; }
-
-.cardNameRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.cardName {
+.rowBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rowName {
   font-size: 15px;
-  font-weight: 700;
-  color: var(--color-ink);
-  letter-spacing: -0.015em;
+  font-weight: 400;
+  letter-spacing: -.01em;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, .9);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tag {
-  flex-shrink: 0;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .07em;
-  text-transform: uppercase;
-  color: var(--color-accent-ink);
-  background: var(--color-accent-2);
-  border-radius: 4px;
-  padding: 1px 5px;
-  line-height: 1.6;
-}
-
-.cardDesc {
-  font-size: 12px;
-  color: var(--color-muted);
-  margin-top: 2px;
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.rowDesc {
+  font-size: 13px;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, .45);
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-.arrow {
-  font-size: 20px;
-  color: rgb(255 255 255 / .2);
+.rowValue {
   flex-shrink: 0;
-  line-height: 1;
-  transition: color var(--dur-micro), transform var(--dur-short) var(--ease-out);
+  font-size: 15px;
+  color: rgba(255, 255, 255, .5);
 }
-.card:hover .arrow { color: oklch(85% 0.12 var(--h)); transform: translateX(2px); }
+.rowValue[data-done] { color: #4ade80; }
+.chev { flex-shrink: 0; display: flex; color: rgba(255, 255, 255, .28); }
+
+/* "N more" row: same height as the rows' first line, text in the icon column's place */
+.more {
+  width: 100%;
+  min-height: 46px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.moreLabel { flex: 1; padding-left: 32px; font-size: 15px; color: rgba(255, 255, 255, .5); }
+.moreChev { transform: rotate(90deg); transition: transform .25s; }
+.moreChev[data-open] { transform: rotate(-90deg); }
+
+@media (prefers-reduced-motion: reduce) { .row, .moreChev { transition: none; } }
 
 /* ── Footer ────────────────────────────────────────────────── */
 .footer {
@@ -329,12 +254,6 @@
   gap: var(--space-sm);
   border-top: 1px solid var(--color-rule);
 }
-.footerWord {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: rgb(255 255 255 / .3);
-}
 .footerLinks {
   display: flex;
   gap: var(--space-lg);
@@ -342,7 +261,7 @@
 }
 .footerLinks a {
   font-size: 12px;
-  color: rgb(255 255 255 / .3);
+  color: rgb(255 255 255 / .55);
   text-decoration: none;
   font-weight: 500;
 }
@@ -350,45 +269,27 @@
 .footerLinks a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .feat, .featHole, .card, .tile, .arrow, .btnPlay { transition: none; }
+  .feat, .hole, .btnPlay, .preview { transition: none; }
   .featDot { animation: none; }
 }
 
-/* ── Desktop gameplay preview card (fills the hero's middle) ─ */
-.preview { display: none; }
-@media (min-width: 900px) {
-  .preview {
-    display: block;
-    position: absolute;
-    z-index: 1;
-    left: 56%;
-    top: 50%;
-    width: 250px;
-    transform: translate(-50%, -50%) rotate(-2.5deg);
-    padding: 16px;
-    border-radius: 16px;
-    background: oklch(16% 0.04 240 / .78);
-    border: 1px solid rgb(255 255 255 / .1);
-    box-shadow: 0 24px 50px -16px rgb(0 0 0 / .6);
-    backdrop-filter: blur(8px);
-    transition: transform var(--dur-long) var(--ease-out);
-  }
-  .feat:hover .preview { transform: translate(-50%, -52%) rotate(-1deg); }
-  .featHole { right: 3%; }
-  .featBody { max-width: 40%; }
+/* Question header: target on the left, question beside it */
+.pvHead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.pvTarget {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  padding: 5px 10px 6px;
+  border-radius: 10px;
+  background: oklch(88% 0.195 115 / .1);
+  border: 1px solid oklch(88% 0.195 115 / .25);
 }
-.pvHole {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--color-muted);
-}
+.pvTarget small { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); }
+.pvTarget b { font-size: 20px; font-weight: 800; line-height: 1.05; color: var(--color-accent-2); font-variant-numeric: tabular-nums; }
 .pvQ {
-  margin: 6px 0 12px;
   font-size: 16px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   letter-spacing: -0.015em;
   color: #fff;
 }
@@ -427,4 +328,130 @@
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2));
+}
+
+/* ── Featured card: hole with pin + ball flight, and the question card ──
+   Phones: stacked like the social image (title, hole, question, Tee off).
+   720px and up: copy left, question card in the middle, hole tilted on the right. */
+.featCourse { position: relative; pointer-events: none; }
+/* Portrait hole (tee bottom, green top), turned --rot. Pin and ball sit at fractions of the image. */
+.hole {
+  --rot: 80deg;
+  --lift: -16px;
+  position: absolute;
+  aspect-ratio: 300 / 639;
+  filter: drop-shadow(0 14px 20px rgb(0 0 0 / .45));
+  transition: transform var(--dur-long) var(--ease-out);
+}
+.hole img { display: block; width: 100%; height: 100%; }
+.pt { position: absolute; width: 0; height: 0; transform: rotate(calc(var(--rot) * -1)); }
+.pin { position: absolute; left: -3.5px; top: -23.5px; overflow: visible; }
+.flight { position: absolute; inset: 0; animation: ground 5.2s infinite both; }
+.ballShadow {
+  position: absolute; left: -3.5px; top: -1.5px; width: 7px; height: 3px; border-radius: 50%;
+  background: rgb(0 0 0 / .4); animation: shadow 5.2s infinite both;
+}
+.ball {
+  position: absolute; left: -3px; top: -6px; width: 6px; height: 6px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 .5px rgb(0 0 0 / .25), 0 0 6px rgb(255 255 255 / .3);
+  animation: air 5.2s infinite both;
+}
+/* Same flight as the lobby's Solo card: tee → land short of the pin → roll to rest */
+@keyframes ground {
+  0%, 10% { transform: translate(calc(var(--tx) * 100%), calc(var(--ty) * 100%)); animation-timing-function: linear; }
+  50% { transform: translate(calc(var(--lx) * 100%), calc(var(--ly) * 100%)); animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+  66%, 100% { transform: translate(calc(var(--rx) * 100%), calc(var(--ry) * 100%)); }
+}
+@keyframes air {
+  0% { opacity: 0; transform: translateY(0) scale(1); }
+  6%, 10% { opacity: 1; transform: translateY(0) scale(1); animation-timing-function: cubic-bezier(.3, .75, .55, 1); }
+  30% { transform: translateY(var(--lift)) scale(1.45); animation-timing-function: cubic-bezier(.45, 0, .7, .25); }
+  50% { transform: translateY(0) scale(1); animation-timing-function: cubic-bezier(.3, .75, .55, 1); }
+  54% { transform: translateY(-3.5px) scale(1.05); animation-timing-function: cubic-bezier(.45, 0, .7, .25); }
+  58%, 86% { opacity: 1; transform: translateY(0) scale(1); }
+  96%, 100% { opacity: 0; transform: translateY(0) scale(1); }
+}
+@keyframes shadow {
+  0% { opacity: 0; transform: scale(1); }
+  6%, 10% { opacity: 1; transform: scale(1); }
+  30% { opacity: .35; transform: scale(.7); }
+  50%, 86% { opacity: 1; transform: scale(1); }
+  96%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No flight: the ball just sits where the shot finished */
+  .flight, .ball, .ballShadow { animation: none; }
+  .flight { transform: translate(calc(var(--rx) * 100%), calc(var(--ry) * 100%)); }
+}
+
+/* Question card (as on the social image) */
+.preview {
+  position: relative;
+  z-index: 1;
+  padding: 16px;
+  border-radius: 16px;
+  background: oklch(16% 0.04 240 / .82);
+  border: 1px solid rgb(255 255 255 / .1);
+  box-shadow: 0 24px 50px -16px rgb(0 0 0 / .6);
+  -webkit-backdrop-filter: blur(8px);
+          backdrop-filter: blur(8px);
+  transform: rotate(-2deg);
+  transition: transform var(--dur-long) var(--ease-out);
+}
+
+/* Phones: one column. featBody's children join the card's own flow so Tee off can sit last.
+   Pill top-right beside the title; short caption; hole tucks under it; question card overlaps the hole. */
+@media (max-width: 719.98px) {
+  /* Concentric corners: card radius = pill radius + its inset from the card's outer edge.
+     Tee off (34px tall, r 17) sits 15px in; Trending (24px, r 12) sits 20px in → card radius 32.
+     Top and bottom match: title ink starts ~15px from the top edge, Tee off / question card end 15px from the bottom. */
+  .feat { flex-direction: column; padding: 13px 14px 17px; border-radius: 32px; }
+  .featBody { display: contents; }
+  .featPill { position: absolute; top: 19px; right: 19px; margin: 0; padding: 3px 8px; gap: 5px; }
+  .featPillMore, .featDescMore { display: none; }
+  .featName { order: 2; margin: 0 0 4px; font-size: clamp(1.7rem, 8.4vw, 2.6rem); }
+  .featName br { display: none; }
+  .featDesc { order: 3; margin: 0; position: relative; z-index: 1; }
+  /* Turned 80°, the hole's box is 2.27× its thickness wide; its PNG margins let a 2.1:1 strip hold it */
+  .featCourse { order: 4; aspect-ratio: 2.1; margin: -30px -8px 0; }
+  .hole { width: calc(100% / 2.27); left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--rot)); }
+  .preview { order: 5; align-self: flex-end; width: 64%; margin: -40px 0 0; padding: 10px; border-radius: 17px; }
+  .pvHead { gap: 9px; margin-bottom: 6px; }
+  .pvTarget { padding: 2px 7px 3px; border-radius: 7px; }
+  .pvTarget b { font-size: 14px; }
+  .pvQ { font-size: 12.5px; min-width: 0; }
+  .pvPick { font-size: 12px; line-height: 1.3; padding: 3px 9px; margin-bottom: 4px; border-radius: 7px; }
+  .pvPick:last-of-type { margin-bottom: 0; }
+  .pvResult { display: none; }
+  /* Tee off sits in the space left of the question card, level with its bottom */
+  .btnPlay { position: absolute; left: 14px; bottom: 14px; width: calc((100% - 28px) * .36 - 10px); justify-content: center; padding: 8px 0; font-size: 14px; line-height: 18px; white-space: nowrap; }
+}
+
+/* 720px and up: copy | question card | landscape hole filling the rest (never overlapping the card) */
+@media (min-width: 720px) {
+  /* Corners: card 24 → question card 24 (floats free, tilted) → rows / target 9 inside 15px padding */
+  .feat { align-items: center; column-gap: 24px; border-radius: 24px; }
+  .featBody { flex: 0 1 300px; min-width: 0; max-width: none; padding-right: 0; }
+  .preview { border-radius: 24px; padding: 15px; }
+  .pvTarget { border-radius: 9px; }
+  .featName { font-size: clamp(2.3rem, 5vw, 3.6rem); }
+  .preview { order: 1; flex: 0 0 clamp(220px, 26vw, 250px); margin-block: 18px; transform: rotate(-2.5deg); }
+  @media (hover: hover) { .feat:hover .preview { transform: translateY(-2px) rotate(-1deg); } }
+  .featCourse { order: 2; align-self: stretch; flex: 1 1 0; min-width: 160px; container-type: size; }
+  /* Same turn as the lobby: tee low-left, green high-right. Fit both the column's width and height. */
+  .hole {
+    --lift: -24px;
+    width: min(calc(100cqw / 2.27), calc(100cqh / 1.15));
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%) rotate(var(--rot));
+  }
+  @media (hover: hover) { .feat:hover .hole { transform: translate(-50%, -50%) rotate(calc(var(--rot) - 3deg)) scale(1.02); } }
+}
+@media (max-width: 359.98px) { .featDot { display: none; } .pvPick { font-size: 11px; } .pvPick span { white-space: nowrap; } .pvPick { gap: 6px; padding-inline: 7px; } }
+/* Phone-only line break in the caption, so it ends before the hole starts */
+@media (min-width: 720px) { .phoneBr { display: none; } }
+
+/* Reduce transparency: the question card goes solid */
+@media (prefers-reduced-transparency: reduce) {
+  .preview { background: oklch(16% 0.04 240); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
