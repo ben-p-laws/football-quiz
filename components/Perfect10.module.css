@@ -1,0 +1,66 @@
+/* Perfect 10: deck card, lanes and radar, on top of the shared kit (components/ui/kit.module.css). */
+.deck {
+  margin-top: 8px; height: 52px; padding: 0 16px;
+  display: grid; place-items: center;
+  border-radius: 16px; background: rgb(20 24 36); border: 1px solid rgba(255, 255, 255, .08);
+}
+.deckName { max-width: 100%; font-size: clamp(19px, 6.2vw, 23px); font-weight: 800; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: nameIn .28s cubic-bezier(.2, .9, .3, 1); }
+.deckShuffle { max-width: 100%; font-size: clamp(17px, 5.4vw, 20px); font-weight: 700; letter-spacing: -.02em; color: rgba(255, 255, 255, .35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deckNote { max-width: 100%; font-size: 14px; color: rgba(255, 255, 255, .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deckNote b { color: #fff; }
+@keyframes nameIn { from { opacity: 0; transform: translateY(5px); } }
+.saveCard { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 16px; place-items: initial; }
+.saveCard:focus-within { border-color: #ff6b70; }
+.saveInput { flex: 1; min-width: 0; height: 40px; padding: 0; margin: 0; line-height: 40px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 16px; outline: none; }
+.saveInput::placeholder { color: rgba(255, 255, 255, .45); }
+.saveBtn { min-height: 40px; padding: 0 18px; }
+
+.lanes { display: grid; gap: 4px; margin-top: 8px; }
+.lane {
+  --q: 255, 255, 255;
+  position: relative; width: 100%; height: 40px;
+  display: flex; align-items: center; gap: 10px; padding: 0 14px;
+  border-radius: 11px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07);
+  overflow: hidden; font: inherit; color: #fff; text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .2s cubic-bezier(.2, .9, .3, 1), border-color .2s, background .2s;
+}
+.lane > * { position: relative; z-index: 1; }
+button.lane { cursor: pointer; background: rgba(255, 255, 255, .055); border-color: rgba(255, 255, 255, .1); }
+button.lane:disabled { cursor: default; }
+button.lane:not(:disabled):active { transform: scale(.98); background: rgba(255, 255, 255, .1); transition-duration: .08s; }
+@media (hover: hover) { button.lane:not(:disabled):hover { border-color: rgba(255, 255, 255, .24); background: rgba(255, 255, 255, .075); } }
+button.lane:focus-visible { outline: 2px solid #ff6b70; outline-offset: 2px; }
+.lane[data-q='1'] { --q: 74, 222, 128; }
+.lane[data-q='2'] { --q: 163, 230, 53; }
+.lane[data-q='3'] { --q: 245, 181, 68; }
+.lane[data-q='4'] { --q: 251, 146, 60; }
+.lane[data-q='out'] { --q: 255, 107, 112; }
+.laneFill {
+  position: absolute; z-index: 0; left: 0; top: 0; bottom: 0;
+  width: calc(var(--w, 0) * 100%);
+  background: linear-gradient(90deg, rgba(var(--q), .03), rgba(var(--q), .13));
+  transition: width .6s cubic-bezier(.2, .9, .25, 1.04);
+}
+.laneFill::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(var(--q)); border-radius: 0 2px 2px 0; }
+.laneKey { flex-shrink: 0; width: 18px; height: 18px; border-radius: 5px; display: none; place-items: center; font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, .45); border: 1px solid rgba(255, 255, 255, .14); }
+@media (hover: hover) and (pointer: fine) { .laneKey { display: grid; } }
+.laneLabel { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lane[data-filled] .laneLabel { flex: 0 0 76px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .55); }
+.lanePlayer { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: fadeIn .25s both; }
+.lanePts { flex-shrink: 0; min-width: 22px; text-align: right; font-size: 16px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: rgb(var(--q)); }
+@keyframes fadeIn { from { opacity: 0; } }
+.lanes[data-over] { gap: 3px; }
+.lanes[data-over] .lane { height: 34px; border-radius: 10px; }
+
+.radar { display: block; margin: 0 auto; overflow: visible; }
+.radarShape { fill: rgba(227, 35, 44, .22); stroke: #ff6b70; stroke-width: 1.5; stroke-linejoin: round; transition: all .5s cubic-bezier(.2, .9, .3, 1); }
+.radarLabel { font-size: 9.5px; font-weight: 600; fill: rgba(255, 255, 255, .5); letter-spacing: .01em; }
+.heroRadar { display: grid; place-items: center; margin: -4px 0 -6px; }
+.overRadar { display: grid; place-items: center; margin-top: 6px; }
+
+@media (max-height: 620px) { .lane { height: 36px; } }
+@media (prefers-reduced-motion: reduce) {
+  .laneFill, .radarShape, .lane { transition: none; }
+  .deckName, .lanePlayer { animation: none; }
+}

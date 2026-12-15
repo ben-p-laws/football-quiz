@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { CITIES, City, formatPopFull, computeRank, diffColor, getContinent } from '@/lib/geo/city-data'
-import Link from 'next/link'
+import NavBar from '@/components/NavBar'
+import { Title, k } from '@/components/ui/kit'
 
 type GuessResult = {
   city: City
@@ -241,7 +242,8 @@ export default function PopulationGuesser() {
   }
 
   return (
-    <div style={{ background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit', paddingBottom: 48 }}>
+    <div className={k.page} style={{ background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit', paddingBottom: 48 }}>
+      <NavBar />
       <style>{`
         .geo-input::placeholder { color: #4a5568; }
         .geo-input:focus { outline: none; border-color: #dc2626 !important; }
@@ -251,16 +253,9 @@ export default function PopulationGuesser() {
 
       <div style={{ maxWidth: 560, margin: '0 auto', padding: '0 20px' }}>
 
-        {/* Header */}
-        <div style={{ padding: '16px 0 14px', borderBottom: '1px solid #1e2d4a', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</Link>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: 'white' }}>Population Guesser</div>
-            <div style={{ fontSize: 11, color: '#4a5568', marginTop: 1 }}>Guess the mystery city from its population</div>
-          </div>
-          <button className="geo-btn" onClick={respin} style={{ background: '#1e2d4a', border: 'none', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, color: '#8899bb', cursor: 'pointer' }}>
-            🔄 New city
-          </button>
+        <Title title="Population Guesser" sub="Find the mystery city. Every guess tells you whether it's bigger or smaller." />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+          <button type="button" className={k.btn + ' ' + k.btnGhost} onClick={respin} style={{ minHeight: 38, padding: '0 16px', fontSize: 14 }}>New city</button>
         </div>
 
         {/* Mystery target card — no population shown */}

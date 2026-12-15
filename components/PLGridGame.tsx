@@ -1,13 +1,12 @@
 'use client'
-
-import { useState, useEffect, useRef } from 'react'
+// Grid: name a PL player for every row × column. Played twice per grid: once for rarity, once for popularity.
+// Minimise design language: lobby with today's grid, HUD, tap-a-cell + pill search, answers after reveal.
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import NavBar from '@/components/NavBar'
+import { Page, Title, Group, Row, HowTo, Seg, Icon, Chevron, k } from './ui/kit'
+import g from './Grid.module.css'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
 
 // ── Types ───────────────────────────────────────────────────────────────────
 type Slot    = { label: string; tooltip: string }
@@ -46,7 +45,6 @@ const STAT_OPTIONS = [
   { value: 'scored_100_goals', label: '100+ PL Goals' },
 ]
 
-type CustomSlot = { category: string; team: string }
 
 // Abbreviate long team names so they fit in the grid header
 const SHORT_NAMES: Record<string, string> = {
@@ -116,1119 +114,416 @@ function resolveSlot(type: string, ref: string | null): Slot {
   return slots[type] ?? { label: type, tooltip: type }
 }
 
-// ── scoreLabel ───────────────────────────────────────────────────────────────
-function scoreLabel(score: number, mode: 'rarity' | 'popularity'): string {
-  if (mode === 'rarity') {
-    if (score <= 2)  return 'Ultra Rare'
-    if (score <= 6)  return 'Rare'
-    if (score <= 12) return 'Average'
-    return 'Common'
-  } else {
-    if (score <= 2)  return 'Top Pick'
-    if (score <= 6)  return 'Popular'
-    if (score <= 12) return 'Average'
-    return 'Obscure'
-  }
+
+type Mode = 'rarity' | 'popularity'
+type ModeState = { guesses: Record<string, Guess>; score: number; done: boolean }
+const EMPTY: ModeState = { guesses: {}, score: 0, done: false }
+const SUBMITTED_KEY = (date: string) => `topbins_grid_${date}_submitted`
+const KEYS = [0, 1, 2].flatMap(r => [0, 1, 2].map(c => `${r}_${c}`))
+const band = (gs?: Guess) => !gs ? undefined : !gs.valid ? 'out' : gs.score <= 2 ? '1' : gs.score <= 6 ? '2' : gs.score <= 12 ? '3' : '4'
+const word = (score: number, mode: Mode) => mode === 'rarity'
+  ? (score <= 2 ? 'Ultra rare' : score <= 6 ? 'Rare' : score <= 12 ? 'Average' : 'Common')
+  : (score <= 2 ? 'Top pick' : score <= 6 ? 'Popular' : score <= 12 ? 'Average' : 'Obscure')
+const dayLabel = (d: string, today: string) => d === today ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+const enc = (s: string) => s // stored as 'team:Arsenal' or a stat key
+const slotOf = (v: string): Slot | null => !v ? null : v.startsWith('team:') ? resolveSlot('team', v.slice(5)) : resolveSlot(v, null)
+const readMode = (date: string, m: Mode): ModeState => {
+  try { const s = JSON.parse(localStorage.getItem(STORAGE_KEY(date, m)) ?? 'null'); return s ? { guesses: s.guesses || {}, score: s.score || 0, done: !!s.done } : EMPTY } catch { return EMPTY }
 }
 
-// ── scoreColor ───────────────────────────────────────────────────────────────
-function scoreColor(rank: number) {
-  const pct   = 1 - Math.min(rank - 1, 19) / 19
-  const light = Math.round(15 + pct * 25)
-  const green = Math.round(30 + pct * 60)
-  return {
-    bg:     `rgb(${light}, ${green + 10}, ${light})`,
-    border: `rgb(${light * 2}, ${green + 40}, ${light * 2})`,
-    text:   `rgb(${light * 2}, ${green + 80}, ${light * 2})`,
-  }
-}
-
-// ── LoadingAnimation ─────────────────────────────────────────────────────────
-function LoadingAnimation() {
-  const [lit, setLit] = useState<number[]>([])
-  const colors = ['#22c55e','#dc2626','#f97316','#3b82f6','#22c55e','#dc2626','#f97316','#3b82f6','#22c55e']
-  useEffect(() => {
-    let cancelled = false
-    const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
-    async function cycle() {
-      while (!cancelled) {
-        setLit([])
-        await delay(300)
-        for (let i = 0; i < 9; i++) {
-          if (cancelled) return
-          setLit(prev => [...prev, i])
-          await delay(120)
-        }
-        await delay(700)
-      }
-    }
-    cycle()
-    return () => { cancelled = true }
-  }, [])
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '40px 16px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4, width: 120 }}>
-        {Array.from({ length: 9 }).map((_, i) => (
-          <div key={i} style={{
-            width: 36, height: 36, borderRadius: 6,
-            background: lit.includes(i) ? `${colors[i]}22` : '#0a0f1e',
-            border: `2px solid ${lit.includes(i) ? colors[i] : '#1e2d4a'}`,
-            transition: 'all 0.2s',
-          }} />
-        ))}
-      </div>
-      <div style={{ fontSize: 13, color: '#8899bb' }}>Loading Grid...</div>
-    </div>
-  )
-}
-
-// ── Style constants ──────────────────────────────────────────────────────────
-const s = {
-  page:  { background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit' },
-  card:  { background: '#111827', border: '1px solid #1e2d4a', borderRadius: '12px', padding: '16px' } as React.CSSProperties,
-  hdr:   { background: '#1e2d4a', border: '1px solid #2a3d5e', borderRadius: '8px', textAlign: 'center' as const, fontSize: '11px', fontWeight: 700, color: '#f97316', textTransform: 'uppercase' as const, letterSpacing: '0.04em', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  input: { width: '100%', background: '#0a0f1e', border: '1px solid #2a3d5e', borderRadius: '8px', padding: '10px 14px', fontSize: '16px', color: 'white', outline: 'none', boxSizing: 'border-box' as const },
-  pill:  (on: boolean, col = '#f97316') => ({ padding: '6px 18px', borderRadius: '20px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', border: `1px solid ${on ? col : '#2a3d5e'}`, background: on ? col : 'transparent', color: on ? 'white' : '#8899bb' } as React.CSSProperties),
-}
-
-const tooltipStyle: React.CSSProperties = {
-  display: 'none', position: 'absolute', background: '#0d1424', border: '1px solid #f97316',
-  borderRadius: '8px', padding: '8px 12px', fontSize: '11px', color: '#fed7aa',
-  zIndex: 20, whiteSpace: 'nowrap', marginTop: '4px', boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
-}
-
-function showTip(e: React.MouseEvent) {
-  const tip = (e.currentTarget as HTMLElement).querySelector('.tip') as HTMLElement | null
-  if (tip) tip.style.display = 'block'
-}
-function hideTip(e: React.MouseEvent) {
-  const tip = (e.currentTarget as HTMLElement).querySelector('.tip') as HTMLElement | null
-  if (tip) tip.style.display = 'none'
-}
-
-const hdrSelectStyle: React.CSSProperties = {
-  background: 'transparent', border: 'none', color: '#f97316', fontSize: '10px',
-  fontWeight: 700, textAlign: 'center', cursor: 'pointer', width: '100%',
-  outline: 'none', textTransform: 'uppercase', letterSpacing: '0.04em',
-}
-
-// ── CustomSlotHeader ─────────────────────────────────────────────────────────
-function CustomSlotHeader({ slot, placeholder, onSelect, minHeight }: {
-  slot: CustomSlot
-  placeholder: string
-  onSelect: (cat: string, team: string) => void
-  minHeight: number
-}) {
-  const [open, setOpen]           = useState(false)
-  const [teamsOpen, setTeamsOpen] = useState(false)
-  const resolved = slot.category && (slot.category !== 'team' || slot.team)
-    ? resolveSlot(slot.category, slot.team || null)
-    : null
-
-  const item: React.CSSProperties = {
-    padding: '9px 12px', fontSize: 12, color: 'white', cursor: 'pointer',
-    borderBottom: '1px solid #1e2d4a', display: 'flex',
-    justifyContent: 'space-between', alignItems: 'center',
-  }
-
-  return (
-    <div style={{ position: 'relative' }}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => { setOpen(false); setTeamsOpen(false) }}>
-
-      <div style={{ ...s.hdr, position: 'relative', minHeight, padding: '4px 6px', cursor: 'pointer' }}>
-        <span style={{ color: resolved ? '#f97316' : '#4a5568' }}>
-          {resolved?.label ?? placeholder}
-        </span>
-        {!resolved && <span style={{ fontSize: 8, color: '#4a5568', marginLeft: 2 }}>▾</span>}
-      </div>
-
-      {open && (
-        <div style={{
-          position: 'absolute', top: '100%', left: 0, zIndex: 200,
-          background: '#111827', border: '1px solid #2a3d5e', borderRadius: 8,
-          minWidth: 160, boxShadow: '0 8px 24px rgba(0,0,0,0.7)', overflow: 'visible',
-        }}>
-          {/* Teams with submenu */}
-          <div style={{ position: 'relative' }}
-            onMouseEnter={() => setTeamsOpen(true)}
-            onMouseLeave={() => setTeamsOpen(false)}>
-            <div style={{ ...item, background: teamsOpen ? '#1e2d4a' : 'transparent' }}>
-              <span>Teams</span>
-              <span style={{ color: '#8899bb', fontSize: 10 }}>›</span>
-            </div>
-            {teamsOpen && (
-              <div style={{
-                position: 'absolute', top: 0, left: '100%',
-                background: '#111827', border: '1px solid #2a3d5e', borderRadius: 8,
-                maxHeight: 260, overflowY: 'auto', minWidth: 210, zIndex: 201,
-                boxShadow: '0 8px 24px rgba(0,0,0,0.7)',
-              }}>
-                {TEAM_OPTIONS.map(t => (
-                  <div key={t}
-                    onMouseDown={() => { onSelect('team', t); setOpen(false); setTeamsOpen(false) }}
-                    style={{ ...item }}
-                    onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#1e2d4a'}
-                    onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}>
-                    {t}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {STAT_OPTIONS.map(o => (
-            <div key={o.value}
-              onMouseDown={() => { onSelect(o.value, ''); setOpen(false) }}
-              style={{ ...item }}
-              onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#1e2d4a'}
-              onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}>
-              {o.label}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Main component ───────────────────────────────────────────────────────────
 export default function PLGridGame() {
   const todayStr = getTodayStr()
+  const [view, setView] = useState<'lobby' | 'play'>('lobby')
+  const [gridMode, setGridMode] = useState<'daily' | 'custom'>('daily')
+  const [activeDate, setActiveDate] = useState(todayStr)
+  const [puzzle, setPuzzle] = useState<Puzzle | null>(null)
+  const [cells, setCells] = useState<Record<string, Answer[]>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [mode, setMode] = useState<Mode>('rarity')
+  const [st, setSt] = useState<Record<Mode, ModeState>>({ rarity: EMPTY, popularity: EMPTY })
+  const [seen, setSeen] = useState(false)
+  const [active, setActive] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [results, setResults] = useState<string[]>([])
+  const [hi, setHi] = useState(-1)
+  const [better, setBetter] = useState<string | null>(null)
+  const [lb, setLb] = useState<{ rarity: LBEntry[]; popularity: LBEntry[]; combined: LBEntry[] }>({ rarity: [], popularity: [], combined: [] })
+  const [lbTab, setLbTab] = useState<'combined' | 'rarity' | 'popularity'>('combined')
+  const [userName, setUserName] = useState('')
+  const [draft, setDraft] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [armGiveUp, setArmGiveUp] = useState(false)
+  const [how, setHow] = useState(false)
+  const [build, setBuild] = useState(false)
+  const [custom, setCustom] = useState<string[]>(['', '', '', '', '', ''])
+  const [customRows, setCustomRows] = useState<Slot[]>([])
+  const [customCols, setCustomCols] = useState<Slot[]>([])
+  const [building, setBuilding] = useState(false)
+  const [todayPeek, setTodayPeek] = useState<{ p: Puzzle; r: ModeState; q: ModeState; seen: boolean } | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
-  const [puzzle, setPuzzle]                   = useState<Puzzle | null>(null)
-  const [loading, setLoading]                 = useState(true)
-  const [error, setError]                     = useState(false)
-  const [allCells, setAllCells]               = useState<Record<string, Answer[]>>({})
-  const [mode, setMode]                       = useState<'rarity' | 'popularity'>('rarity')
-  const [rarityGuesses, setRarityGuesses]     = useState<Record<string, Guess>>({})
-  const [popGuesses, setPopGuesses]           = useState<Record<string, Guess>>({})
-  const [rarityScore, setRarityScore]         = useState(0)
-  const [popScore, setPopScore]               = useState(0)
-  const [activeCell, setActiveCell]           = useState<{ r: number; c: number } | null>(null)
-  const [search, setSearch]                   = useState('')
-  const [results, setResults]                 = useState<string[]>([])
-  const [searching, setSearching]             = useState(false)
-  const [rarityDone, setRarityDone]           = useState(false)
-  const [popDone, setPopDone]                 = useState(false)
-  const [answersSeen, setAnswersSeen]         = useState(false)
-  const [cellAnswers, setCellAnswers]         = useState<Record<string, Answer[]>>({})
-  const [overlayCell, setOverlayCell]         = useState<string | null>(null)
-  const [overlayPos, setOverlayPos]           = useState<{ top: number } | null>(null)
-  const [betterCell, setBetterCell]           = useState<string | null>(null)
-  const [betterPos, setBetterPos]             = useState<{ top: number } | null>(null)
-  const [betterList, setBetterList]           = useState<Array<{ name: string; rank: number; score: number }>>([])
-  const [betterLoading, setBetterLoading]     = useState(false)
-  const [leaderboard, setLeaderboard]         = useState<{ rarity: LBEntry[]; popularity: LBEntry[]; combined: LBEntry[] }>({ rarity: [], popularity: [], combined: [] })
-  const [lbTab, setLbTab]                     = useState<'rarity' | 'popularity' | 'combined'>('combined')
-  const [userName, setUserName]               = useState('')
-  const [submitted, setSubmitted]             = useState(false)
-  const [submitting, setSubmitting]           = useState(false)
-  const [showLeaderboard, setShowLeaderboard] = useState(false)
-  const [showSkipConfirm, setShowSkipConfirm] = useState(false)
-
-  // Date / mode state
-  const [activeDate, setActiveDate]           = useState(todayStr)
-  const [loadTrigger, setLoadTrigger]         = useState(0)
-  const [gridMode, setGridMode]               = useState<'daily' | 'custom'>('daily')
-
-  // Custom grid state
-  const [customRows, setCustomRows]           = useState<[CustomSlot, CustomSlot, CustomSlot]>([{ category: '', team: '' }, { category: '', team: '' }, { category: '', team: '' }])
-  const [customCols, setCustomCols]           = useState<[CustomSlot, CustomSlot, CustomSlot]>([{ category: '', team: '' }, { category: '', team: '' }, { category: '', team: '' }])
-  const [customCells, setCustomCells]         = useState<Record<string, Answer[]>>({})
-  const [customLoading, setCustomLoading]     = useState(false)
-  const [customReady, setCustomReady]         = useState(false)
-
-  const gridRef = useRef<HTMLDivElement>(null)
-
-  // ── Load puzzle + available dates via cached API route ────────────────────
-  useEffect(() => {
-    setLoading(true)
-    setError(false)
-    setPuzzle(null)
-    setAllCells({})
-    setRarityGuesses({})
-    setPopGuesses({})
-    setRarityScore(0)
-    setPopScore(0)
-    setRarityDone(false)
-    setPopDone(false)
-    setAnswersSeen(false)
-    setCellAnswers({})
-    setActiveCell(null)
-    setOverlayCell(null)
-    setSubmitted(false)
-    setMode('rarity')
-
-    async function load() {
-      try {
-        const res = await fetch(`/api/grid?date=${activeDate}`)
-        if (!res.ok) throw new Error('fetch failed')
-        const { date, rows, cols, cells, answerCounts } = await res.json()
-
-        if (!date) { setError(true); setLoading(false); return }
-
-        const puzz: Puzzle = { date, rows, cols, answerCounts: answerCounts || {} }
-        setPuzzle(puzz)
-        setAllCells(cells || {})
-
-        const rSaved    = localStorage.getItem(STORAGE_KEY(activeDate, 'rarity'))
-        const pSaved    = localStorage.getItem(STORAGE_KEY(activeDate, 'popularity'))
-        const seenSaved = localStorage.getItem(SEEN_KEY(activeDate))
-        const nameSaved = localStorage.getItem(NAME_KEY)
-
-        if (rSaved) {
-          const st = JSON.parse(rSaved)
-          setRarityGuesses(st.guesses || {})
-          setRarityScore(st.score || 0)
-          setRarityDone(st.done || false)
-        }
-        if (pSaved) {
-          const st = JSON.parse(pSaved)
-          setPopGuesses(st.guesses || {})
-          setPopScore(st.score || 0)
-          setPopDone(st.done || false)
-        }
-        if (seenSaved) setAnswersSeen(true)
-        if (nameSaved) setUserName(nameSaved)
-      } catch {
-        setError(true)
-      } finally {
-        setLoading(false)
-      }
-    }
-    load()
-  }, [activeDate, loadTrigger]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Load answers when revealed ─────────────────────────────────────────────
-  useEffect(() => {
-    if (!answersSeen) return
-    loadCellAnswers()
-    if (gridMode !== 'custom' && puzzle) loadLeaderboard()
-  }, [answersSeen]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function saveState(m: 'rarity' | 'popularity', guesses: Record<string, Guess>, score: number, done: boolean) {
-    localStorage.setItem(STORAGE_KEY(activeDate, m), JSON.stringify({ guesses, score, done }))
-  }
-
-  // ── Autocomplete search ────────────────────────────────────────────────────
-  useEffect(() => {
-    if (search.length < 2) { setResults([]); return }
-    const timer = setTimeout(async () => {
-      setSearching(true)
-      const { data } = await supabase
-        .from('player_seasons')
-        .select('name_display')
-        .ilike('name_display', `%${search}%`)
-        .limit(50)
-      const names = [...new Set((data || []).map((r: any) => r.name_display as string))].sort().slice(0, 8)
-      setResults(names)
-      setSearching(false)
-    }, 250)
-    return () => clearTimeout(timer)
-  }, [search])
-
-  // ── Submit guess ───────────────────────────────────────────────────────────
-  async function submitGuess(name: string) {
-    if (!activeCell) return
-    if (gridMode !== 'custom' && !puzzle) return
-    const { r, c } = activeCell
-    const key    = `${r}_${c}`
-    const guesses = mode === 'rarity' ? rarityGuesses : popGuesses
-    if (guesses[key]) return
-
-    let guess: Guess
-    if (gridMode === 'custom') {
-      const answers = customCells[key] || []
-      const found   = answers.find(a => a.player_name === name)
-      if (found) {
-        const useScore = mode === 'rarity' ? found.score : found.popularity_score
-        const useRank  = mode === 'rarity' ? found.rank  : found.popularity_rank
-        guess = { name, score: useScore, rank: useRank, valid: true }
-      } else {
-        guess = { name, score: INVALID_SCORE, rank: 0, valid: false }
-      }
-    } else {
-      const match = (allCells[key] || []).find(a => a.player_name === name)
-      if (match) {
-        const useScore = mode === 'rarity' ? match.score : match.popularity_score
-        const useRank  = mode === 'rarity' ? match.rank  : match.popularity_rank
-        guess = { name, score: useScore, rank: useRank, valid: true }
-      } else {
-        guess = { name, score: INVALID_SCORE, rank: 0, valid: false }
-      }
-    }
-
-    setSearch('')
-    setResults([])
-    setActiveCell(null)
-
-    if (mode === 'rarity') {
-      const next = { ...rarityGuesses, [key]: guess }
-      const nextScore = rarityScore + guess.score
-      const done = Object.keys(next).length >= MAX_GUESSES
-      setRarityGuesses(next)
-      setRarityScore(nextScore)
-      if (done) setRarityDone(true)
-      if (gridMode !== 'custom') saveState('rarity', next, nextScore, done)
-    } else {
-      const next = { ...popGuesses, [key]: guess }
-      const nextScore = popScore + guess.score
-      const done = Object.keys(next).length >= MAX_GUESSES
-      setPopGuesses(next)
-      setPopScore(nextScore)
-      if (done) setPopDone(true)
-      if (gridMode !== 'custom') saveState('popularity', next, nextScore, done)
-    }
-  }
-
-  // ── Give up current mode ───────────────────────────────────────────────────
-  function giveUp() {
-    const guesses = mode === 'rarity' ? rarityGuesses : popGuesses
-    const next = { ...guesses }
-    let added = 0
-    for (let r = 0; r < 3; r++) {
-      for (let c = 0; c < 3; c++) {
-        const key = `${r}_${c}`
-        if (!next[key]) {
-          next[key] = { name: 'Given up', score: INVALID_SCORE, rank: 0, valid: false }
-          added += INVALID_SCORE
-        }
-      }
-    }
-    if (mode === 'rarity') {
-      const nextScore = rarityScore + added
-      setRarityGuesses(next); setRarityScore(nextScore); setRarityDone(true)
-      if (gridMode !== 'custom') saveState('rarity', next, nextScore, true)
-    } else {
-      const nextScore = popScore + added
-      setPopGuesses(next); setPopScore(nextScore); setPopDone(true)
-      if (gridMode !== 'custom') saveState('popularity', next, nextScore, true)
-    }
-    setShowSkipConfirm(false)
-    setActiveCell(null)
-  }
-
-  // ── Load cell answers (on reveal) ──────────────────────────────────────────
-  function loadCellAnswers() {
-    if (gridMode === 'custom') {
-      setCellAnswers({ ...customCells })
-      return
-    }
-    const grouped: Record<string, Answer[]> = {}
-    for (const [key, answers] of Object.entries(allCells)) {
-      const sorted = [...answers].sort((a, b) => a.combined_appearances - b.combined_appearances)
-      grouped[key] = sorted.map((a, i) => ({ ...a, display_rank: i + 1 }))
-    }
-    setCellAnswers(grouped)
-  }
-
-  // ── Load leaderboard ───────────────────────────────────────────────────────
-  async function loadLeaderboard() {
-    if (!puzzle) return
-    const [rRes, pRes, cRes] = await Promise.all([
-      supabase.from('pl_grid_leaderboard').select('player_name, score, correct, rarity_score, popularity_score')
-        .eq('puzzle_date', puzzle.date).not('rarity_score', 'is', null).order('rarity_score', { ascending: true }).limit(10),
-      supabase.from('pl_grid_leaderboard').select('player_name, score, correct, rarity_score, popularity_score')
-        .eq('puzzle_date', puzzle.date).not('popularity_score', 'is', null).order('popularity_score', { ascending: true }).limit(10),
-      supabase.from('pl_grid_leaderboard').select('player_name, score, correct, rarity_score, popularity_score')
-        .eq('puzzle_date', puzzle.date).order('score', { ascending: true }).limit(10),
+  async function loadLb(date: string) {
+    const sel = 'player_name, score, correct, rarity_score, popularity_score'
+    const q = () => supabase.from('pl_grid_leaderboard').select(sel).eq('puzzle_date', date)
+    const [r, p, c] = await Promise.all([
+      q().not('rarity_score', 'is', null).order('rarity_score', { ascending: true }).limit(20),
+      q().not('popularity_score', 'is', null).order('popularity_score', { ascending: true }).limit(20),
+      q().order('score', { ascending: true }).limit(20),
     ])
-    setLeaderboard({
-      rarity:     (rRes.data || []).map(r => ({ player_name: r.player_name, score: r.rarity_score!, correct: r.correct, rarity_score: r.rarity_score, popularity_score: r.popularity_score })),
-      popularity: (pRes.data || []).map(r => ({ player_name: r.player_name, score: r.popularity_score!, correct: r.correct, rarity_score: r.rarity_score, popularity_score: r.popularity_score })),
-      combined:   (cRes.data || []).map(r => ({ player_name: r.player_name, score: r.score, correct: r.correct, rarity_score: r.rarity_score, popularity_score: r.popularity_score })),
-    })
+    const map = (rows: LBEntry[] | null, f: (e: LBEntry) => number) => (rows || []).map(e => ({ ...e, score: f(e) }))
+    setLb({ rarity: map(r.data, e => e.rarity_score!), popularity: map(p.data, e => e.popularity_score!), combined: map(c.data, e => e.score) })
   }
 
-  // ── Submit to leaderboard ──────────────────────────────────────────────────
-  async function submitToLeaderboard() {
-    if (!puzzle || !userName.trim() || submitted || gridMode === 'custom') return
-    setSubmitting(true)
-    const correctR = Object.values(rarityGuesses).filter(g => g.valid).length
-    const correctP = Object.values(popGuesses).filter(g => g.valid).length
-    await supabase.from('pl_grid_leaderboard').insert({
-      puzzle_date:      puzzle.date,
-      player_name:      userName.trim(),
-      score:            (rarityDone ? rarityScore : 0) + (popDone ? popScore : 0),
-      rarity_score:     rarityDone     ? rarityScore : null,
-      popularity_score: popDone        ? popScore    : null,
-      correct:          Math.max(correctR, correctP),
-    })
-    localStorage.setItem(NAME_KEY, userName.trim())
-    setSubmitted(true)
-    setSubmitting(false)
-    await loadLeaderboard()
-  }
-
-  // ── Reveal answers ─────────────────────────────────────────────────────────
-  function revealAnswers() {
-    setAnswersSeen(true)
-    if (gridMode !== 'custom') localStorage.setItem(SEEN_KEY(activeDate), 'true')
-    setShowSkipConfirm(false)
-    setActiveCell(null)
-    setBetterCell(null)
-  }
-
-  // ── Overlay toggle ─────────────────────────────────────────────────────────
-  function openOverlay(key: string, e: React.MouseEvent) {
-    if (!answersSeen) return
-    if (overlayCell === key) { setOverlayCell(null); setOverlayPos(null); return }
-    const cell = e.currentTarget as HTMLElement
-    const grid = gridRef.current
-    if (!grid) return
-    const cellRect = cell.getBoundingClientRect()
-    const gridRect = grid.getBoundingClientRect()
-    setOverlayCell(key)
-    setOverlayPos({ top: cellRect.bottom - gridRect.top + 4 })
-  }
-
-  // ── Better answers panel ───────────────────────────────────────────────────
-  async function openBetterAnswers(key: string, r: number, c: number, currentRank: number, e: React.MouseEvent) {
-    if (betterCell === key) { setBetterCell(null); setBetterPos(null); return }
-    const cell = e.currentTarget as HTMLElement
-    const grid = gridRef.current
-    if (!grid) return
-    const cellRect = cell.getBoundingClientRect()
-    const gridRect = grid.getBoundingClientRect()
-    setBetterCell(key)
-    setBetterPos({ top: cellRect.bottom - gridRect.top + 4 })
-    setBetterList([])
-    setBetterLoading(true)
-
-    if (gridMode === 'custom') {
-      const all = customCells[key] || []
-      const better = all
-        .filter(a => (mode === 'rarity' ? a.rank : a.popularity_rank) < currentRank)
-        .sort((a, b) => (mode === 'rarity' ? a.rank - b.rank : a.popularity_rank - b.popularity_rank))
-      setBetterList(better.map(a => ({ name: a.player_name, rank: mode === 'rarity' ? a.rank : a.popularity_rank, score: mode === 'rarity' ? a.score : a.popularity_score })))
-    } else {
-      const all = allCells[key] || []
-      const getRank  = (a: Answer) => mode === 'rarity' ? a.rank  : a.popularity_rank
-      const getScore = (a: Answer) => mode === 'rarity' ? a.score : a.popularity_score
-      const better = all.filter(a => getRank(a) < currentRank).sort((a, b) => getRank(a) - getRank(b))
-      setBetterList(better.map(a => ({ name: a.player_name, rank: getRank(a), score: getScore(a) })))
-    }
-    setBetterLoading(false)
-  }
-
-  // ── Play another (random daily puzzle) ────────────────────────────────────
-  function playAnother() {
-    const others = getLast14Days().filter(d => d !== activeDate)
-    if (others.length === 0) return
-    const next = others[Math.floor(Math.random() * others.length)]
-    setGridMode('daily')
-    setActiveDate(next)
-  }
-
-  // ── Enter custom build mode ────────────────────────────────────────────────
-  function enterCustomMode() {
-    setGridMode('custom')
-    setMode('rarity')
-    setRarityGuesses({})
-    setPopGuesses({})
-    setRarityScore(0)
-    setPopScore(0)
-    setRarityDone(false)
-    setPopDone(false)
-    setAnswersSeen(false)
-    setCellAnswers({})
-    setActiveCell(null)
-    setOverlayCell(null)
-    setShowSkipConfirm(false)
-    setCustomRows([{ category: '', team: '' }, { category: '', team: '' }, { category: '', team: '' }])
-    setCustomCols([{ category: '', team: '' }, { category: '', team: '' }, { category: '', team: '' }])
-    setCustomCells({})
-    setCustomReady(false)
-  }
-
-  // ── Exit custom mode → reload daily puzzle ─────────────────────────────────
-  function exitCustomMode() {
-    setGridMode('daily')
-    setLoadTrigger(t => t + 1)
-  }
-
-  // ── Generate custom grid ───────────────────────────────────────────────────
-  async function generateCustomGrid() {
-    if (customRows.some(t => !t) || customCols.some(t => !t)) return
-    setCustomLoading(true)
+  async function loadDaily(date: string, open: boolean) {
+    setLoading(true); setError(false); setGridMode('daily'); setActiveDate(date)
+    setActive(null); setBetter(null); setMenu(false); setArmGiveUp(false); setSearch(''); setResults([])
     try {
-      const enc = (s: CustomSlot) => s.category === 'team' ? `team:${s.team}` : s.category
-      const params = new URLSearchParams({
-        row0: enc(customRows[0]), row1: enc(customRows[1]), row2: enc(customRows[2]),
-        col0: enc(customCols[0]), col1: enc(customCols[1]), col2: enc(customCols[2]),
-      })
-      const res  = await fetch(`/api/grid-custom?${params}`)
-      const data = await res.json()
-      const cells = data.cells || {}
-      setCustomCells(cells)
-      setCustomReady(true)
-      setRarityGuesses({})
-      setPopGuesses({})
-      setRarityScore(0)
-      setPopScore(0)
-      setRarityDone(false)
-      setPopDone(false)
-      setAnswersSeen(false)
-      setCellAnswers({})
-      setActiveCell(null)
-      setMode('rarity')
-    } finally {
-      setCustomLoading(false)
-    }
+      const res = await fetch(`/api/grid?date=${date}`)
+      if (!res.ok) throw new Error('fetch failed')
+      const { date: d, rows, cols, cells: cl, answerCounts } = await res.json()
+      if (!d) throw new Error('no puzzle')
+      const p: Puzzle = { date: d, rows, cols, answerCounts: answerCounts || {} }
+      const r = readMode(date, 'rarity'), q = readMode(date, 'popularity')
+      const sn = !!localStorage.getItem(SEEN_KEY(date))
+      setPuzzle(p); setCells(cl || {})
+      setSt({ rarity: r, popularity: q }); setSeen(sn)
+      setMode(r.done && !q.done ? 'popularity' : 'rarity')
+      setSubmitted(!!localStorage.getItem(SUBMITTED_KEY(date)))
+      if (date === todayStr) setTodayPeek({ p, r, q, seen: sn })
+      if (open) setView('play')
+    } catch { setError(true) }
+    setLoading(false)
+    loadLb(date)
   }
 
-  // ── Derived ────────────────────────────────────────────────────────────────
-  const guesses      = mode === 'rarity' ? rarityGuesses : popGuesses
-  const currentScore = mode === 'rarity' ? rarityScore   : popScore
-  const currentDone  = mode === 'rarity' ? rarityDone    : popDone
-  const bothDone     = rarityDone && popDone
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      const n = localStorage.getItem(NAME_KEY) ?? ''
+      setUserName(n); setDraft(n)
+      loadDaily(todayStr, false)
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const gridRows: Slot[] = gridMode === 'custom'
-    ? customRows.map((s, i) => { const r = s.category && (s.category !== 'team' || s.team) ? resolveSlot(s.category, s.team || null) : null; return r ? { label: r.label, tooltip: r.tooltip } : { label: `Row ${i + 1}`, tooltip: '' } })
-    : (puzzle?.rows ?? [])
-  const gridCols: Slot[] = gridMode === 'custom'
-    ? customCols.map((s, i) => { const r = s.category && (s.category !== 'team' || s.team) ? resolveSlot(s.category, s.team || null) : null; return r ? { label: r.label, tooltip: r.tooltip } : { label: `Col ${i + 1}`, tooltip: '' } })
-    : (puzzle?.cols ?? [])
-  const effectiveAnswerCounts: Record<string, number> = gridMode === 'custom'
-    ? Object.fromEntries(Object.entries(customCells).map(([k, v]) => [k, (v as Answer[]).length]))
-    : (puzzle?.answerCounts ?? {})
+  // Player search (debounced, from all PL players)
+  useEffect(() => {
+    if (search.trim().length < 2) return
+    const t = setTimeout(async () => {
+      const { data } = await supabase.from('player_seasons').select('name_display').ilike('name_display', `%${search.trim()}%`).limit(50)
+      setResults([...new Set((data || []).map((r: { name_display: string }) => r.name_display))].sort().slice(0, 6)); setHi(-1)
+    }, 220)
+    return () => clearTimeout(t)
+  }, [search])
+  useEffect(() => { if (active) searchRef.current?.focus({ preventScroll: true }) }, [active])
 
-  const customAllSelected = customRows.every(s => s.category && (s.category !== 'team' || s.team)) &&
-                            customCols.every(s => s.category && (s.category !== 'team' || s.team))
+  const daily = gridMode === 'daily'
+  const rows = daily ? (puzzle?.rows ?? []) : customRows
+  const cols = daily ? (puzzle?.cols ?? []) : customCols
+  const cur = st[mode]
+  const other: Mode = mode === 'rarity' ? 'popularity' : 'rarity'
+  const bothDone = st.rarity.done && st.popularity.done
+  const combined = (st.rarity.done ? st.rarity.score : 0) + (st.popularity.done ? st.popularity.score : 0)
+  const counts = (key: string) => daily ? (puzzle?.answerCounts[key] ?? cells[key]?.length ?? 0) : (cells[key]?.length ?? 0)
+  const rankOf = (a: Answer, m: Mode) => m === 'rarity' ? a.rank : a.popularity_rank
+  const scoreOf = (a: Answer, m: Mode) => m === 'rarity' ? a.score : a.popularity_score
 
-  // ── Render ─────────────────────────────────────────────────────────────────
-  if (loading || (gridMode === 'daily' && (error || !puzzle))) return (
-    <div style={s.page}>
-      <NavBar />
-      <LoadingAnimation />
-    </div>
+  function commit(m: Mode, next: ModeState) {
+    setSt(s => ({ ...s, [m]: next }))
+    if (daily) localStorage.setItem(STORAGE_KEY(activeDate, m), JSON.stringify(next))
+    if (daily && activeDate === todayStr) setTodayPeek(tp => tp && { ...tp, [m === 'rarity' ? 'r' : 'q']: next })
+  }
+  function guess(name: string) {
+    if (!active || cur.guesses[active]) return
+    const a = (cells[active] || []).find(x => x.player_name === name)
+    const gs: Guess = a ? { name, score: scoreOf(a, mode), rank: rankOf(a, mode), valid: true } : { name, score: INVALID_SCORE, rank: 0, valid: false }
+    const guesses = { ...cur.guesses, [active]: gs }
+    commit(mode, { guesses, score: cur.score + gs.score, done: Object.keys(guesses).length >= MAX_GUESSES })
+    setSearch(''); setResults([])
+    const nextEmpty = KEYS.find(key => !guesses[key])
+    setActive(nextEmpty && Object.keys(guesses).length < MAX_GUESSES ? nextEmpty : null)
+  }
+  function giveUp() {
+    if (!armGiveUp) { setArmGiveUp(true); return }
+    const guesses = { ...cur.guesses }; let add = 0
+    for (const key of KEYS) if (!guesses[key]) { guesses[key] = { name: 'Given up', score: INVALID_SCORE, rank: 0, valid: false }; add += INVALID_SCORE }
+    commit(mode, { guesses, score: cur.score + add, done: true })
+    setActive(null); setMenu(false); setArmGiveUp(false)
+  }
+  async function save(name: string) {
+    if (!puzzle || !daily || submitted) return
+    setSubmitted(true)
+    const correct = Math.max(...(['rarity', 'popularity'] as Mode[]).map(m => Object.values(st[m].guesses).filter(x => x.valid).length))
+    const { error: e } = await supabase.from('pl_grid_leaderboard').insert({
+      puzzle_date: puzzle.date, player_name: name, score: combined,
+      rarity_score: st.rarity.done ? st.rarity.score : null, popularity_score: st.popularity.done ? st.popularity.score : null, correct,
+    })
+    if (e) { setSubmitted(false); return }
+    localStorage.setItem(NAME_KEY, name); localStorage.setItem(SUBMITTED_KEY(activeDate), '1'); setUserName(name)
+    loadLb(puzzle.date)
+  }
+  function reveal() {
+    setSeen(true); setActive(null); setBetter(null); setMenu(false)
+    if (daily) {
+      localStorage.setItem(SEEN_KEY(activeDate), 'true')
+      if (activeDate === todayStr) setTodayPeek(tp => tp && { ...tp, seen: true })
+      const n = (localStorage.getItem(NAME_KEY) ?? '').trim()
+      if (n && !submitted) save(n)
+      loadLb(activeDate)
+    }
+    setActive(KEYS[0])
+  }
+  // When a mode finishes, hop to the other one
+  const prevDone = useRef({ rarity: false, popularity: false })
+  useEffect(() => {
+    const was = prevDone.current; prevDone.current = { rarity: st.rarity.done, popularity: st.popularity.done }
+    if (view !== 'play' || seen) return
+    if (st[mode].done && !was[mode] && !st[other].done) Promise.resolve().then(() => setMode(other))
+  }, [st, mode, other, view, seen])
+
+  async function makeCustom() {
+    if (custom.some(v => !v)) return
+    setBuilding(true)
+    try {
+      const p = new URLSearchParams({ row0: enc(custom[0]), row1: enc(custom[1]), row2: enc(custom[2]), col0: enc(custom[3]), col1: enc(custom[4]), col2: enc(custom[5]) })
+      const data = await (await fetch(`/api/grid-custom?${p}`)).json()
+      setCells(data.cells || {}); setCustomRows(custom.slice(0, 3).map(v => slotOf(v)!)); setCustomCols(custom.slice(3).map(v => slotOf(v)!))
+      setGridMode('custom'); setSt({ rarity: EMPTY, popularity: EMPTY }); setSeen(false); setMode('rarity'); setActive(null); setBetter(null); setSubmitted(false); setMenu(false)
+      setView('play')
+    } catch { /* offline */ }
+    setBuilding(false)
+  }
+  function anotherGrid() {
+    const others = getLast14Days().filter(d => d !== activeDate)
+    loadDaily(others[Math.floor(Math.random() * others.length)], true)
+  }
+  const backToLobby = () => { setView('lobby'); setMenu(false); if (!daily || activeDate !== todayStr) loadDaily(todayStr, false) }
+
+  // ── Board ──────────────────────────────────────────────────────────────
+  const lbRows = lb[lbTab]
+  const thisScore = lbTab === 'combined' ? combined : st[lbTab].done ? st[lbTab].score : null
+  const slot = seen && daily && !submitted && thisScore !== null ? lbRows.filter(r => r.score < thisScore).length : -1
+  const thisGame = (pos: number) => (
+    <div className={k.row + ' ' + k.me}><span className={k.pos}>{pos > 20 ? '20+' : pos}</span><span className={k.rowT}>This game</span><span className={k.rowV} data-me>{thisScore}</span></div>
   )
+  const board = (limit: number) => {
+    const shown = lbRows.slice(0, limit)
+    return <>
+      {!lbRows.length && slot < 0 && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>No scores for this grid yet.</span></div>}
+      {shown.map((r, i) => {
+        const me = !!userName && submitted && r.player_name === userName
+        return <Fragment key={i}>
+          {slot === i && thisGame(i + 1)}
+          <div className={k.row + (me ? ' ' + k.me : '')}>
+            <span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span>
+            <span className={k.rowT}>{r.player_name}</span>
+            <span className={k.rowV} data-me={me || undefined}>{r.score}</span>
+          </div>
+        </Fragment>
+      })}
+      {slot >= shown.length && <>{lbRows.length > shown.length && <div className={k.gap}>…</div>}{thisGame(slot + 1)}</>}
+    </>
+  }
 
-  return (
-    <div style={s.page}>
-      <NavBar />
-      <div style={{ maxWidth: 620, margin: '0 auto', padding: '16px 12px 60px' }}>
-
-        {/* ── Header ── */}
-        <div style={{ textAlign: 'center', marginBottom: 14 }}>
-          {/* Mode / date controls */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-            {gridMode === 'daily' ? (
-              <>
-                <select
-                  value={activeDate}
-                  onChange={e => setActiveDate(e.target.value)}
-                  style={{
-                    background: '#1e2d4a', border: '1px solid #2a3d5e', borderRadius: 20,
-                    padding: '3px 10px', fontSize: 11, color: '#8899bb', cursor: 'pointer', outline: 'none',
-                  }}>
-                  {getLast14Days().map(d => (
-                    <option key={d} value={d}>{d === todayStr ? `Today (${d})` : d}</option>
-                  ))}
+  // ── Lobby ──────────────────────────────────────────────────────────────
+  if (view === 'lobby') {
+    const tp = todayPeek
+    const placed = (s?: ModeState) => s ? Object.keys(s.guesses).length : 0
+    const started = !!tp && (placed(tp.r) > 0 || placed(tp.q) > 0)
+    const finished = !!tp && (tp.seen || (tp.r.done && tp.q.done))
+    const pastDays = getLast14Days().filter(d => d !== todayStr)
+    return (
+      <Page>
+        <Title title="Grid" sub="Name a Premier League player for every row and column. Play it twice: rarest picks, then most popular." />
+        <section className={k.hero} aria-label="Today's grid">
+          {tp ? <div className={g.peek} aria-hidden="true">
+            <span />
+            {tp.p.cols.map((c, i) => <span key={i} className={g.peekHead}>{c.label}</span>)}
+            {tp.p.rows.map((r, ri) => <Fragment key={ri}>
+              <span className={g.peekHead}>{r.label}</span>
+              {[0, 1, 2].map(ci => { const gs = tp.r.guesses[`${ri}_${ci}`]; return <span key={ci} className={g.peekCell} data-q={band(gs)} /> })}
+            </Fragment>)}
+          </div> : <div className={g.peek} aria-hidden="true">{Array.from({ length: 16 }).map((_, i) => <span key={i} className={i < 4 || i % 4 === 0 ? g.peekHead : g.peekCell} />)}</div>}
+          <div className={k.heroFoot}>
+            <div className={k.heroText}>
+              <span className={k.eyebrow}>Today&apos;s grid</span><br />
+              {error && !tp ? 'Couldn’t load today’s grid' : !tp ? 'Loading…' : finished ? `Done · ${(tp.r.done ? tp.r.score : 0) + (tp.q.done ? tp.q.score : 0)} pts` : `Rarity ${placed(tp.r)}/9 · Popularity ${placed(tp.q)}/9`}
+            </div>
+            <button type="button" className={k.btn} disabled={!tp} onClick={() => loadDaily(todayStr, true)}>{finished ? 'See it' : started ? 'Continue' : 'Play'}</button>
+          </div>
+        </section>
+        <Group label="More ways to play">
+          <Row icon="bolt" label="Random past grid" chevron onClick={anotherGrid} />
+          <label className={k.row}>
+            <span className={k.ico}><Icon name="calendar" /></span><span className={k.rowT}>Past grids</span><span className={k.rowV}>Last 2 weeks</span><span className={k.chev}><Chevron /></span>
+            <select className={k.overlaySelect} value="" aria-label="Past grids" onChange={e => e.target.value && loadDaily(e.target.value, true)}>
+              <option value="">Pick a day</option>
+              {pastDays.map(d => <option key={d} value={d}>{dayLabel(d, todayStr)}</option>)}
+            </select>
+          </label>
+          <Row icon="grid" label="Build your own" chevron open={build} ariaExpanded={build} onClick={() => setBuild(v => !v)} />
+          {build && <div className={g.builder}>
+            {custom.map((v, i) => (
+              <label key={i} className={g.pickRow}>
+                <span className={g.pickLab}>{i < 3 ? `Row ${i + 1}` : `Column ${i - 2}`}</span>
+                <span className={g.pickVal} data-empty={!v || undefined}>{slotOf(v)?.label ?? 'Choose'}</span>
+                <span className={k.chev}><Chevron /></span>
+                <select className={k.overlaySelect} value={v} aria-label={i < 3 ? `Row ${i + 1}` : `Column ${i - 2}`} onChange={e => setCustom(cs => cs.map((x, j) => j === i ? e.target.value : x))}>
+                  <option value="">Choose</option>
+                  <optgroup label="Achievements">{STAT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+                  <optgroup label="Clubs">{TEAM_OPTIONS.map(t => <option key={t} value={`team:${t}`}>{t}</option>)}</optgroup>
                 </select>
-                <button onClick={playAnother}
-                  style={{ background: '#1e2d4a', border: '1px solid #2a3d5e', borderRadius: 20, padding: '3px 10px', fontSize: 11, color: '#8899bb', cursor: 'pointer' }}>
-                  🎲 Random
-                </button>
-                <button onClick={enterCustomMode}
-                  style={{ background: '#1e2d4a', border: '1px solid #2a3d5e', borderRadius: 20, padding: '3px 10px', fontSize: 11, color: '#8899bb', cursor: 'pointer' }}>
-                  🔧 Build your own
-                </button>
-              </>
-            ) : (
-              <>
-                <button onClick={exitCustomMode}
-                  style={{ background: '#1e2d4a', border: '1px solid #2a3d5e', borderRadius: 20, padding: '3px 10px', fontSize: 11, color: '#8899bb', cursor: 'pointer' }}>
-                  ← Daily Grid
-                </button>
-                <div style={{ background: '#1e2d4a', borderRadius: 20, padding: '3px 12px', fontSize: 11, color: '#f97316', fontWeight: 700 }}>
-                  🔧 Custom Grid
-                </div>
-              </>
-            )}
-          </div>
+              </label>
+            ))}
+            <button type="button" className={k.btn + ' ' + k.btnBlock} disabled={custom.some(v => !v) || building} onClick={makeCustom}>{building ? 'Building…' : 'Make my grid'}</button>
+          </div>}
+          <HowTo open={how} onToggle={() => setHow(v => !v)}>
+            <p>Tap a square and name a player who fits both its row and its column. Nine squares, one guess each.</p>
+            <p><b>Rarity</b>: the fewer appearances your pick has, the lower (better) your score. <b>Popularity</b>: the opposite. A wrong guess costs 25.</p>
+            <p>Finish both, then reveal every answer. Lowest combined score tops the daily board.</p>
+          </HowTo>
+        </Group>
+        <h2 className={k.sec}>Today&apos;s leaderboard</h2>
+        <div className={k.group + ' ' + k.lbCompact}>{board(5)}</div>
+      </Page>
+    )
+  }
 
-          <div style={{ fontSize: 24, fontWeight: 800, color: 'white', marginBottom: 4 }}>
-            Top<span style={{ color: '#dc2626' }}>Bins</span> Grid
+  // ── Play ───────────────────────────────────────────────────────────────
+  if (loading || (daily && (error || !puzzle))) return (
+    <Page back={{ label: 'Grid', onClick: backToLobby }}>
+      <div className={g.loading}>{error ? 'Couldn’t load this grid.' : 'Loading grid…'}</div>
+    </Page>
+  )
+  const filled = Object.keys(cur.guesses).length
+  const [ar, ac] = active ? active.split('_').map(Number) : [0, 0]
+  const activeAnswers = active ? [...(cells[active] || [])].sort((a, b) => mode === 'popularity' ? b.combined_appearances - a.combined_appearances : a.combined_appearances - b.combined_appearances) : []
+  return (
+    <Page back={{ label: 'Grid', onClick: backToLobby }}>
+      <div className={k.hud}>
+        <div className={k.hudMain}>
+          <div className={k.hudStep}>{daily ? dayLabel(activeDate, todayStr) : 'Your grid'} · {seen ? 'answers' : mode === 'rarity' ? 'Rarity' : 'Popularity'}</div>
+          <div className={k.hudLine}>
+            <span className={k.hudScore}>{seen ? st.rarity.score + st.popularity.score : cur.score}<span className={g.pts}> pts</span></span>
+            <span className={k.hudPb}>{seen ? `R ${st.rarity.score} · P ${st.popularity.score}` : cur.done ? 'done' : `${filled}/9 placed`}</span>
           </div>
-          <div style={{ fontSize: 12, color: '#8899bb', marginBottom: 12 }}>
-            {gridMode === 'custom' && !customReady
-              ? 'Hover the grid headers to choose rows and columns'
-              : 'Find a PL player for each row × column combination'}
-          </div>
-
-          {/* Score row — only show when playing */}
-          {(gridMode === 'daily' || customReady) && (
-            <div style={{ display: 'flex', justifyContent: 'center', gap: 16, marginBottom: 2 }}>
-              {[
-                { label: 'Rarity', value: rarityScore, done: rarityDone, col: '#22c55e' },
-                { label: 'Popularity', value: popScore, done: popDone, col: '#f97316' },
-                { label: 'Combined', value: (rarityDone ? rarityScore : 0) + (popDone ? popScore : 0), done: bothDone, col: '#8899bb' },
-              ].map(({ label, value, done, col }) => (
-                <div key={label} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 10, color: '#8899bb', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: done ? col : 'white' }}>{value}</div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
-
-
-        {/* ── Mode tabs + Give Up — only when grid is active ── */}
-        {(gridMode === 'daily' || customReady) && !answersSeen && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 10 }}>
-            <button
-              onClick={() => { if (!rarityDone) setMode('rarity') }}
-              style={{ ...s.pill(mode === 'rarity', '#22c55e'), cursor: rarityDone ? 'default' : 'pointer', opacity: rarityDone ? 0.7 : 1 }}>
-              🎯 Rarity {rarityDone ? '✓' : ''}
-            </button>
-            <button
-              onClick={() => { if (!popDone) setMode('popularity') }}
-              style={{ ...s.pill(mode === 'popularity', '#f97316'), cursor: popDone ? 'default' : 'pointer', opacity: popDone ? 0.7 : 1 }}>
-              ⭐ Popularity {popDone ? '✓' : ''}
-            </button>
-            {!currentDone && (
-              <button
-                onClick={() => setShowSkipConfirm(true)}
-                style={{ padding: '6px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', border: '1px solid #dc2626', background: 'transparent', color: '#dc2626' }}>
-                Give Up
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* ── Scoring guide ── */}
-        {(gridMode === 'daily' || customReady) && !currentDone && !answersSeen && (
-          <div style={{ textAlign: 'center', fontSize: 11, color: '#8899bb', marginBottom: 10 }}>
-            {mode === 'rarity'
-              ? '🎯 Pick rarer players — fewer combined appearances scores better'
-              : '⭐ Pick popular players — more combined appearances scores better'}
-          </div>
-        )}
-
-        {/* ── Switch mode prompt ── */}
-        {(gridMode === 'daily' || customReady) && currentDone && !bothDone && !answersSeen && (
-          <div style={{ ...s.card, marginBottom: 12, textAlign: 'center' }}>
-            <div style={{ fontSize: 13, color: '#f97316', fontWeight: 700, marginBottom: 8 }}>
-              {mode === 'rarity' ? '🎯 Rarity done! Now try Popularity.' : '⭐ Popularity done! Now try Rarity.'}
-            </div>
-            <button
-              onClick={() => setMode(mode === 'rarity' ? 'popularity' : 'rarity')}
-              style={s.pill(true, '#f97316')}>
-              Switch to {mode === 'rarity' ? 'Popularity' : 'Rarity'} Mode
-            </button>
-          </div>
-        )}
-
-        {/* ── Skip confirm ── */}
-        {showSkipConfirm && (
-          <div style={{ ...s.card, marginBottom: 12, textAlign: 'center', border: '1px solid #dc2626' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'white', marginBottom: 6 }}>
-              Give up on {mode} mode?
-            </div>
-            <div style={{ fontSize: 11, color: '#8899bb', marginBottom: 12 }}>
-              Empty cells count as +25 pts each.
-            </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-              <button onClick={giveUp} style={s.pill(true, '#dc2626')}>Yes, Give Up</button>
-              <button onClick={() => setShowSkipConfirm(false)} style={s.pill(false)}>Cancel</button>
-            </div>
-          </div>
-        )}
-
-        {/* ── Both done → reveal prompt ── */}
-        {(gridMode === 'daily' || customReady) && bothDone && !answersSeen && (
-          <div style={{ ...s.card, marginBottom: 12, textAlign: 'center' }}>
-            <div style={{ fontSize: 14, fontWeight: 800, color: 'white', marginBottom: 8 }}>Both modes complete! 🎉</div>
-            <div style={{ fontSize: 12, color: '#8899bb', marginBottom: 12 }}>
-              Combined score: {rarityScore + popScore} pts
-            </div>
-            <button onClick={revealAnswers} style={s.pill(true, '#22c55e')}>
-              See Answers
-            </button>
-          </div>
-        )}
-
-        {/* ── 3×3 Grid ── */}
-        {(gridMode === 'daily' || gridMode === 'custom') && (
-          <div ref={gridRef} style={{ position: 'relative', marginBottom: 12 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '117px 1fr 1fr 1fr', gap: 3 }}>
-
-              {/* Top-left corner */}
-              <div />
-
-              {/* Column headers */}
-              {[0, 1, 2].map(ci => (
-                gridMode === 'custom' ? (
-                  <CustomSlotHeader key={ci}
-                    slot={customCols[ci]}
-                    placeholder={`Col ${ci + 1}`}
-                    onSelect={(cat, team) => { const n = [...customCols] as [CustomSlot,CustomSlot,CustomSlot]; n[ci] = { category: cat, team }; setCustomCols(n) }}
-                    minHeight={48}
-                  />
-                ) : (
-                  <div key={ci}
-                    style={{ ...s.hdr, position: 'relative', minHeight: 48, padding: '4px 6px' }}
-                    onMouseEnter={showTip}
-                    onMouseLeave={hideTip}>
-                    <span>{gridCols[ci].label}</span>
-                    <span className="tip" style={{ ...tooltipStyle, left: '50%', transform: 'translateX(-50%)', top: '100%' }}>
-                      {gridCols[ci].tooltip}
-                    </span>
-                  </div>
-                )
-              ))}
-
-              {/* Rows */}
-              {[0, 1, 2].map(ri => (
-                <>
-                  {/* Row header */}
-                  {gridMode === 'custom' ? (
-                    <CustomSlotHeader key={`rh${ri}`}
-                      slot={customRows[ri]}
-                      placeholder={`Row ${ri + 1}`}
-                      onSelect={(cat, team) => { const n = [...customRows] as [CustomSlot,CustomSlot,CustomSlot]; n[ri] = { category: cat, team }; setCustomRows(n) }}
-                      minHeight={64}
-                    />
-                  ) : (
-                    <div key={`rh${ri}`}
-                      style={{ ...s.hdr, position: 'relative', minHeight: 64, padding: '4px 6px' }}
-                      onMouseEnter={showTip}
-                      onMouseLeave={hideTip}>
-                      <span>{gridRows[ri].label}</span>
-                      <span className="tip" style={{ ...tooltipStyle, left: '100%', top: '50%', transform: 'translateY(-50%)', marginTop: 0, marginLeft: 4 }}>
-                        {gridRows[ri].tooltip}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Cells */}
-                  {[0, 1, 2].map(ci => {
-                    const key    = `${ri}_${ci}`
-                    const guess  = guesses[key]
-                    const count  = effectiveAnswerCounts[key] ?? 0
-                    const active = activeCell?.r === ri && activeCell?.c === ci
-                    const colors = guess?.valid ? scoreColor(guess.rank) : null
-
-                    let bg = '#0a0f1e', brd = '#1e2d4a'
-                    if (active)       { bg = '#0a1628'; brd = '#f97316' }
-                    else if (guess) {
-                      if (guess.valid) { bg = colors!.bg; brd = colors!.border }
-                      else             { bg = '#2a1010'; brd = '#7f1d1d' }
-                    }
-
-                    const notReady = gridMode === 'custom' && !customReady
-                    if (notReady) { bg = '#080d18'; brd = '#0f1828' }
-
-                    const canShowBetter = guess?.valid && guess.rank > 1 && !answersSeen
-                    return (
-                      <button key={`cell${ri}_${ci}`}
-                        onClick={(e) => {
-                          if (notReady) return
-                          if (answersSeen) { openOverlay(key, e); return }
-                          if (canShowBetter) { openBetterAnswers(key, ri, ci, guess!.rank, e); return }
-                          if (currentDone || guess) return
-                          setActiveCell(active ? null : { r: ri, c: ci })
-                          setSearch(''); setResults([])
-                        }}
-                        style={{
-                          background: bg, border: `2px solid ${brd}`, borderRadius: 8,
-                          minHeight: 64, cursor: notReady ? 'default' : (answersSeen || canShowBetter) ? 'pointer' : (currentDone || guess ? 'default' : 'pointer'),
-                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                          padding: '6px 4px', gap: 2, transition: 'border-color 0.15s', position: 'relative',
-                        }}>
-                        {!guess && !answersSeen && (
-                          <>
-                            <span style={{ fontSize: 20, color: active ? '#f97316' : '#4a5568' }}>{active ? '?' : '+'}</span>
-                            {count > 0 && <span style={{ fontSize: 9, color: '#4a5568' }}>{count} answers</span>}
-                          </>
-                        )}
-                        {!guess && answersSeen && (
-                          <span style={{ fontSize: 10, color: '#8899bb' }}>tap to see ▼</span>
-                        )}
-                        {guess && (
-                          <>
-                            <span style={{
-                              fontSize: 11, fontWeight: 700, textAlign: 'center', lineHeight: 1.2,
-                              color: guess.valid ? (colors?.text ?? '#22c55e') : '#f87171',
-                            }}>
-                              {guess.name === 'Given up' ? '—' : guess.name}
-                            </span>
-                            {!answersSeen && (
-                              <span style={{
-                                fontSize: 9, fontWeight: 700, borderRadius: 10, padding: '1px 6px',
-                                background: guess.valid ? colors!.border : '#7f1d1d',
-                                color:      guess.valid ? colors!.text  : '#fca5a5',
-                              }}>
-                                {guess.valid
-                                  ? `${scoreLabel(guess.score, mode)} · ${guess.score}`
-                                  : `+${INVALID_SCORE} pts`}
-                              </span>
-                            )}
-                            {canShowBetter && (
-                              <span style={{ fontSize: 8, color: '#8899bb' }}>Better Answers</span>
-                            )}
-                            {answersSeen && (
-                              <span style={{ fontSize: 9, color: '#8899bb' }}>tap ▼</span>
-                            )}
-                          </>
-                        )}
-                      </button>
-                    )
-                  })}
-                </>
-              ))}
-            </div>
-
-            {/* ── Answer overlay ── */}
-            {answersSeen && overlayCell && overlayPos && (() => {
-              const answers = cellAnswers[overlayCell]
-              if (!answers) return null
-              const [ri, ci] = overlayCell.split('_').map(Number)
-              const rowName  = gridRows[ri]?.label ?? ''
-              const colName  = gridCols[ci]?.label ?? ''
-              const sorted   = [...answers].sort((a, b) =>
-                mode === 'popularity'
-                  ? b.combined_appearances - a.combined_appearances
-                  : a.combined_appearances - b.combined_appearances
-              )
-              const myR = rarityGuesses[overlayCell]
-              const myP = popGuesses[overlayCell]
-              return (
-                <div style={{
-                  position: 'absolute', top: overlayPos.top, left: 0, right: 0,
-                  background: '#0d1424', border: '1px solid #1e2d4a', borderRadius: 10,
-                  zIndex: 30, padding: 12, maxHeight: 320, overflowY: 'auto',
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, alignItems: 'flex-start' }}>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#f97316' }}>{rowName} × {colName}</div>
-                      <div style={{ fontSize: 10, color: '#8899bb' }}>
-                        {mode === 'rarity' ? 'Fewest appearances first' : 'Most appearances first'}
-                      </div>
-                    </div>
-                    <button onClick={() => { setOverlayCell(null); setOverlayPos(null) }}
-                      style={{ background: 'none', border: 'none', color: '#8899bb', cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>✕</button>
-                  </div>
-
-                  {(myR || myP) && (
-                    <div style={{ marginBottom: 8, padding: '6px 8px', background: '#111827', borderRadius: 6 }}>
-                      <div style={{ fontSize: 10, color: '#8899bb', marginBottom: 4 }}>Your picks:</div>
-                      {myR && <div style={{ fontSize: 11, color: myR.valid ? '#22c55e' : '#f87171' }}>🎯 {myR.name} {myR.valid ? `(${myR.score} pts)` : '✗'}</div>}
-                      {myP && <div style={{ fontSize: 11, color: myP.valid ? '#f97316' : '#f87171' }}>⭐ {myP.name} {myP.valid ? `(${myP.score} pts)` : '✗'}</div>}
-                    </div>
-                  )}
-
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-                    <thead>
-                      <tr style={{ color: '#8899bb' }}>
-                        <td style={{ padding: '2px 4px' }}>#</td>
-                        <td style={{ padding: '2px 4px' }}>Player</td>
-                        <td style={{ padding: '2px 4px', textAlign: 'right' }}>Appearances</td>
-                        <td style={{ padding: '2px 4px', textAlign: 'right' }}>Score</td>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sorted.map((a, idx) => {
-                        const isMyR    = myR?.name === a.player_name && myR.valid
-                        const isMyP    = myP?.name === a.player_name && myP.valid
-                        const useScore = mode === 'rarity' ? a.score : a.popularity_score
-                        return (
-                          <tr key={a.player_name} style={{ borderTop: '1px solid #1e2d4a', color: (isMyR || isMyP) ? '#f97316' : 'white' }}>
-                            <td style={{ padding: '3px 4px', color: '#8899bb' }}>{idx + 1}</td>
-                            <td style={{ padding: '3px 4px' }}>
-                              {a.player_name}
-                              {isMyR && <span style={{ marginLeft: 4, fontSize: 9, color: '#22c55e' }}>← 🎯</span>}
-                              {isMyP && <span style={{ marginLeft: 4, fontSize: 9, color: '#f97316' }}>← ⭐</span>}
-                            </td>
-                            <td style={{ padding: '3px 4px', textAlign: 'right', color: '#8899bb' }}>{a.combined_appearances}</td>
-                            <td style={{ padding: '3px 4px', textAlign: 'right' }}>{useScore}</td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )
-            })()}
-          </div>
-        )}
-
-        {/* ── Better answers panel ── */}
-        {betterCell && betterPos && (
-          <div style={{
-            position: 'absolute', top: betterPos.top, left: '50%', transform: 'translateX(-50%)',
-            width: 220,
-            background: '#111827', border: '1px solid #2a3d5e', borderRadius: 8,
-            padding: '8px 10px', zIndex: 50, boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <div style={{ fontSize: 10, color: '#f97316', fontWeight: 700 }}>
-                {mode === 'rarity' ? '🎯 Rarer picks' : '⭐ More popular picks'}
-              </div>
-              <button onClick={() => { setBetterCell(null); setBetterPos(null) }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#8899bb', fontSize: 12, padding: 0, lineHeight: 1 }}>
-                ✕
-              </button>
-            </div>
-            {betterLoading && <div style={{ fontSize: 11, color: '#8899bb' }}>Loading...</div>}
-            {!betterLoading && betterList.length === 0 && (
-              <div style={{ fontSize: 11, color: '#8899bb' }}>Already the best!</div>
-            )}
-            {!betterLoading && betterList.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflowY: 'auto' }}>
-                {betterList.map((a) => {
-                  const c = scoreColor(a.rank)
-                  return (
-                    <div key={a.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                      <span style={{ fontSize: 11, color: 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
-                      <span style={{ fontSize: 9, fontWeight: 700, borderRadius: 8, padding: '1px 6px', background: c.border, color: c.text, flexShrink: 0 }}>
-                        {a.score}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ── Generate button for custom mode ── */}
-        {gridMode === 'custom' && customAllSelected && !customReady && (
-          <div style={{ textAlign: 'center', marginBottom: 12 }}>
-            <button
-              onClick={generateCustomGrid}
-              disabled={customLoading}
-              style={{ ...s.pill(true, '#22c55e'), opacity: customLoading ? 0.5 : 1 }}>
-              {customLoading ? 'Generating…' : '▶ Generate Grid'}
-            </button>
-          </div>
-        )}
-
-        {/* ── Search card ── */}
-        {activeCell && !currentDone && !answersSeen && (
-          <div style={{ ...s.card, marginBottom: 12 }}>
-            <div style={{ fontSize: 12, color: '#8899bb', marginBottom: 8 }}>
-              {gridRows[activeCell.r]?.label} × {gridCols[activeCell.c]?.label}
-            </div>
-            <div style={{ position: 'relative' }}>
-              <input
-                autoFocus
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && results[0]) submitGuess(results[0]) }}
-                placeholder="Search for a player..."
-                style={s.input}
-              />
-              {searching && (
-                <div style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 11, color: '#8899bb' }}>…</div>
-              )}
-              {results.length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#111827', border: '1px solid #1e2d4a', borderRadius: 8, marginTop: 4, zIndex: 50, overflow: 'hidden' }}>
-                  {results.map(name => (
-                    <div key={name}
-                      onMouseDown={() => submitGuess(name)}
-                      style={{ padding: '10px 14px', fontSize: 14, color: 'white', cursor: 'pointer', borderBottom: '1px solid #1e2d4a' }}
-                      onMouseEnter={e => (e.currentTarget as HTMLElement).style.background = '#1e2d4a'}
-                      onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}>
-                      {name}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ── Post-game section ── */}
-        {answersSeen && (
-          <div style={{ marginTop: 16 }}>
-            <div style={{ ...s.card, marginBottom: 12, textAlign: 'center' }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: 'white', marginBottom: 12 }}>Game Over</div>
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 24, marginBottom: 16 }}>
-                <div><div style={{ fontSize: 10, color: '#8899bb' }}>Rarity</div><div style={{ fontSize: 22, fontWeight: 800, color: '#22c55e' }}>{rarityScore}</div></div>
-                <div><div style={{ fontSize: 10, color: '#8899bb' }}>Popularity</div><div style={{ fontSize: 22, fontWeight: 800, color: '#f97316' }}>{popScore}</div></div>
-                <div><div style={{ fontSize: 10, color: '#8899bb' }}>Combined</div><div style={{ fontSize: 22, fontWeight: 800, color: 'white' }}>{rarityScore + popScore}</div></div>
-              </div>
-              {gridMode === 'custom' ? (
-                <div style={{ fontSize: 12, color: '#8899bb' }}>Custom grids don't count for the leaderboard</div>
-              ) : !submitted ? (
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <input
-                    value={userName}
-                    onChange={e => setUserName(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') submitToLeaderboard() }}
-                    placeholder="Your name"
-                    style={{ ...s.input, width: 160 }}
-                  />
-                  <button
-                    onClick={submitToLeaderboard}
-                    disabled={submitting || !userName.trim()}
-                    style={{ ...s.pill(true, '#f97316'), opacity: (submitting || !userName.trim()) ? 0.5 : 1 }}>
-                    {submitting ? '…' : 'Submit Score'}
-                  </button>
-                </div>
-              ) : (
-                <div style={{ fontSize: 12, color: '#22c55e' }}>Score submitted ✓</div>
-              )}
-            </div>
-
-            {/* Leaderboard — daily only */}
-            {gridMode === 'daily' && (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: 'white' }}>Leaderboard</span>
-                  <button onClick={() => setShowLeaderboard(v => !v)}
-                    style={{ background: 'none', border: 'none', color: '#8899bb', cursor: 'pointer', fontSize: 12 }}>
-                    {showLeaderboard ? '▲ Hide' : '▼ Show'}
-                  </button>
-                </div>
-
-                {showLeaderboard && (
-                  <div style={s.card}>
-                    <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-                      {(['combined', 'rarity', 'popularity'] as const).map(tab => (
-                        <button key={tab} onClick={() => setLbTab(tab)}
-                          style={{ ...s.pill(lbTab === tab, tab === 'rarity' ? '#22c55e' : tab === 'popularity' ? '#f97316' : '#8899bb'), fontSize: 11, padding: '4px 12px' }}>
-                          {tab === 'combined' ? '🏆 Combined' : tab === 'rarity' ? '🎯 Rarity' : '⭐ Popularity'}
-                        </button>
-                      ))}
-                    </div>
-                    {leaderboard[lbTab].length === 0 ? (
-                      <div style={{ fontSize: 12, color: '#8899bb', textAlign: 'center' }}>No entries yet</div>
-                    ) : leaderboard[lbTab].map((entry, i) => (
-                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #1e2d4a', fontSize: 12 }}>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span style={{ color: i < 3 ? '#f97316' : '#8899bb', fontWeight: 700, width: 20 }}>{i + 1}</span>
-                          <span style={{ color: 'white' }}>{entry.player_name}</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: 12 }}>
-                          <span style={{ color: '#22c55e' }}>{entry.rarity_score != null ? `🎯${entry.rarity_score}` : '—'}</span>
-                          <span style={{ color: '#f97316' }}>{entry.popularity_score != null ? `⭐${entry.popularity_score}` : '—'}</span>
-                          <span style={{ color: 'white', fontWeight: 700 }}>{entry.score}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
-        {/* ── Reveal button if not seen yet and at least one mode done ── */}
-        {(gridMode === 'daily' || customReady) && !answersSeen && !bothDone && (rarityDone || popDone) && (
-          <div style={{ textAlign: 'center', marginTop: 12 }}>
-            <button onClick={revealAnswers}
-              style={{ ...s.pill(false), fontSize: 12 }}>
-              Reveal Answers (locks remaining modes)
-            </button>
-          </div>
-        )}
-
+        {(seen || !daily) && <button type="button" className={k.restartBtn} data-hot={seen || undefined} onClick={seen ? anotherGrid : () => { setSt({ rarity: EMPTY, popularity: EMPTY }); setMode('rarity'); setActive(null) }} aria-label={seen ? 'Another grid' : 'Restart'}>
+          <span className={k.restartIco}><Icon name="restart" size={17} /></span>{seen ? 'Another' : 'Restart'}
+        </button>}
+        <div className={k.menuWrap}>
+          <button type="button" className={k.menuBtn} aria-label="More" aria-expanded={menu} onClick={() => { setMenu(v => !v); setArmGiveUp(false) }}><Icon name="dots" /></button>
+          {menu && <div className={k.menu}>
+            {!seen && !cur.done && <button type="button" className={k.row + ' ' + k.menuDanger} onClick={giveUp}><span className={k.ico}><Icon name="flag" /></span><span className={k.rowT}>{armGiveUp ? 'Tap again: empty squares cost 25' : `Give up ${mode}`}</span></button>}
+            {!seen && (st.rarity.done || st.popularity.done) && <Row icon="list" label={bothDone ? 'See the answers' : 'Reveal answers (ends both modes)'} onClick={reveal} />}
+            <Row icon="grid" label="Back to lobby" onClick={backToLobby} />
+          </div>}
+        </div>
       </div>
-    </div>
+
+      {!seen && <div className={g.modes}>
+        <Seg label="Mode" value={mode} onChange={m => { setMode(m); setActive(null); setBetter(null) }} options={[{ v: 'rarity', l: `Rarity${st.rarity.done ? ' ✓' : ''}` }, { v: 'popularity', l: `Popularity${st.popularity.done ? ' ✓' : ''}` }]} />
+        <span className={g.modeHint}>{mode === 'rarity' ? 'Fewer apps score better' : 'More apps score better'}</span>
+      </div>}
+
+      <div className={g.grid} lang="en" data-seen={seen || undefined}>
+        <span />
+        {cols.map((c, i) => <span key={i} className={g.head} title={c.tooltip}>{c.label}</span>)}
+        {rows.map((r, ri) => <Fragment key={ri}>
+          <span className={g.head} title={r.tooltip}>{r.label}</span>
+          {[0, 1, 2].map(ci => {
+            const key = `${ri}_${ci}`, gs = cur.guesses[key], n = counts(key)
+            return (
+              <button key={key} type="button" className={g.cell} data-q={seen ? undefined : band(gs)} data-active={active === key || undefined}
+                aria-label={`${r.label} and ${cols[ci]?.label}${gs ? `: ${gs.name}` : ''}`}
+                onClick={() => {
+                  if (seen) { setActive(key); return }
+                  if (gs) { setBetter(b => b === key ? null : key); setActive(null); return }
+                  if (cur.done) return
+                  setBetter(null); setActive(a => a === key ? null : key); setSearch(''); setResults([])
+                }}>
+                {seen ? <>
+                  <span className={g.cellName}>{n} answers</span>
+                  {(['rarity', 'popularity'] as Mode[]).map(m => st[m].guesses[key] && <span key={m} className={g.cellMini} data-q={band(st[m].guesses[key])}>{m === 'rarity' ? 'R' : 'P'} {st[m].guesses[key].valid ? st[m].guesses[key].score : '✗'}</span>)}
+                </> : gs ? <>
+                  <span className={g.cellName}>{gs.name === 'Given up' ? '—' : gs.name}</span>
+                  <span className={g.cellScore}>{gs.valid ? `+${gs.score}` : `✗ +${INVALID_SCORE}`}</span>
+                  {gs.valid && n > 0 && <span className={g.cellRank}>#{gs.rank} of {n}</span>}
+                </> : <>
+                  <span className={g.plus}>{active === key ? '?' : '+'}</span>
+                  {n > 0 && <span className={g.cellRank}>{n} answers</span>}
+                </>}
+              </button>
+            )
+          })}
+        </Fragment>)}
+      </div>
+
+      {!seen && active && !cur.guesses[active] && <div className={g.searchCard}>
+        <div className={g.searchLab}><b>{rows[ar]?.label}</b> × <b>{cols[ac]?.label}</b></div>
+        <div className={g.searchWrap}>
+          <input ref={searchRef} className={g.search} value={search} placeholder="Name a player" aria-label="Name a player" autoComplete="off" spellCheck={false}
+            onChange={e => { setSearch(e.target.value); if (e.target.value.trim().length < 2) setResults([]) }}
+            onKeyDown={e => {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(h + 1, results.length - 1)) }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, -1)) }
+              else if (e.key === 'Enter' && results.length) guess(results[Math.max(0, hi)])
+              else if (e.key === 'Escape') setActive(null)
+            }} />
+          {results.length > 0 && search.trim().length >= 2 && <div className={g.sugg} role="listbox">
+            {results.map((n, i) => <button key={n} type="button" role="option" aria-selected={i === hi} className={g.suggRow} onMouseDown={e => { e.preventDefault(); guess(n) }}>{n}</button>)}
+          </div>}
+        </div>
+      </div>}
+
+      {!seen && better && cur.guesses[better] && (() => {
+        const gs = cur.guesses[better]
+        const list = gs.valid ? (cells[better] || []).filter(a => rankOf(a, mode) < gs.rank).sort((a, b) => rankOf(a, mode) - rankOf(b, mode)) : []
+        const [br, bc] = better.split('_').map(Number)
+        return <div className={g.panel}>
+          <div className={g.panelHead}><span><b>{rows[br]?.label}</b> × <b>{cols[bc]?.label}</b></span><button type="button" className={g.x} aria-label="Close" onClick={() => setBetter(null)}><Icon name="cross" size={14} /></button></div>
+          <div className={g.panelNote}>{gs.valid ? <>{gs.name}: <b>{word(gs.score, mode)}</b>, #{gs.rank} of {counts(better)}. {list.length ? `${list.length} ${mode === 'rarity' ? 'rarer' : 'more popular'} pick${list.length > 1 ? 's' : ''} existed.` : 'Nobody beats that.'}</> : <>{gs.name === 'Given up' ? 'Given up.' : `${gs.name} doesn’t fit both.`} Answers show when you reveal.</>}</div>
+          {list.length > 0 && <div className={g.blurList} aria-label="Hidden until you reveal">{list.slice(0, 5).map((a, i) => <span key={i} className={g.blur}>{a.player_name.replace(/\S/g, '•')}<b>+{scoreOf(a, mode)}</b></span>)}</div>}
+        </div>
+      })()}
+
+      {!seen && cur.done && !bothDone && <div className={g.nudge}>
+        <span>{mode === 'rarity' ? 'Rarity' : 'Popularity'} done: {cur.score} pts.</span>
+        <button type="button" className={k.btn} onClick={() => setMode(other)}>Play {other}</button>
+      </div>}
+      {!seen && bothDone && <div className={g.nudge}>
+        <span>Both done: <b>{st.rarity.score + st.popularity.score}</b> pts.</span>
+        <button type="button" className={k.btn} onClick={reveal}>See answers</button>
+      </div>}
+
+      {seen && active && <div className={g.panel}>
+        <div className={g.panelHead}><span><b>{rows[ar]?.label}</b> × <b>{cols[ac]?.label}</b></span>
+          <Seg label="Sort" value={mode} onChange={setMode} options={[{ v: 'rarity', l: 'Fewest' }, { v: 'popularity', l: 'Most' }]} /></div>
+        <div className={g.answers}>
+          {activeAnswers.map((a, i) => {
+            const mine = (['rarity', 'popularity'] as Mode[]).filter(m => st[m].guesses[active]?.name === a.player_name)
+            return <div key={a.player_name} className={g.ans} data-mine={mine.length > 0 || undefined}>
+              <span className={g.ansPos}>{i + 1}</span>
+              <span className={g.ansName}>{a.player_name}{mine.map(m => <em key={m}>{m === 'rarity' ? 'R' : 'P'}</em>)}</span>
+              <span className={g.ansApps}>{a.combined_appearances} apps</span>
+            </div>
+          })}
+          {!activeAnswers.length && <div className={g.panelNote}>No valid answers.</div>}
+        </div>
+      </div>}
+
+      {seen && daily && <>
+        {submitted && userName
+          ? <div className={g.card}><span className={g.note}>Saved to the leaderboard as <b>{userName}</b></span></div>
+          : <form className={g.card + ' ' + g.saveCard} onSubmit={e => { e.preventDefault(); const n = draft.trim(); if (n) save(n) }}>
+              <input className={g.saveInput} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Name to save your score" maxLength={20} aria-label="Your name" />
+              <button className={k.btn + ' ' + g.saveBtn} disabled={!draft.trim() || submitted}>Save</button>
+            </form>}
+        <div className={k.secRow}><h2 className={k.sec}>Leaderboard</h2>
+          <Seg label="Board" value={lbTab} onChange={setLbTab} options={[{ v: 'combined', l: 'Both' }, { v: 'rarity', l: 'Rarity' }, { v: 'popularity', l: 'Pop.' }]} /></div>
+        <div className={k.group + ' ' + k.lbCompact}>{board(5)}</div>
+      </>}
+      {seen && !daily && <div className={g.card}><span className={g.note}>Your own grids don’t go on the leaderboard.</span></div>}
+    </Page>
   )
 }

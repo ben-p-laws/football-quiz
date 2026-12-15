@@ -1,7 +1,9 @@
 'use client'
-
-import { useState, useEffect, useRef } from 'react'
-import NavBar from './NavBar'
+// Footy Countdown — 4 letters rounds, 2 numbers rounds, a conundrum. Minimise design language:
+// lobby, HUD with one-tap Restart, tap-to-spell letter tiles, concise full time.
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { Page, Title, Group, Row, HowTo, Icon, k } from './ui/kit'
+import c from './Countdown.module.css'
 
 const ROUND_TYPES = ['letters', 'letters', 'numbers', 'letters', 'letters', 'numbers', 'conundrum'] as const
 type RoundType = typeof ROUND_TYPES[number]
@@ -80,843 +82,367 @@ function getRoundLabel(idx: number): string {
   return 'Final Conundrum'
 }
 
-const s = {
-  page:  { minHeight: '100vh', background: '#0a0f1e', fontFamily: 'inherit', paddingBottom: 60 } as React.CSSProperties,
-  card:  { background: '#111827', border: '1px solid #1e2d4a', borderRadius: 12, padding: '16px 20px' } as React.CSSProperties,
-  btn:   (color = '#dc2626'): React.CSSProperties => ({ background: color, border: 'none', borderRadius: 10, padding: '12px 24px', fontSize: 14, fontWeight: 700, color: 'white', cursor: 'pointer' }),
-  ghost: { background: '#111827', border: '1px solid #1e2d4a', borderRadius: 10, padding: '8px 14px', fontSize: 12, fontWeight: 600, color: '#8899bb', cursor: 'pointer' } as React.CSSProperties,
-  label: { fontSize: 11, fontWeight: 700, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase' } as React.CSSProperties,
-  input: { background: '#0a0f1e', border: '1px solid #1e2d4a', borderRadius: 10, padding: '12px 16px', fontSize: 16, color: 'white', outline: 'none', width: '100%', fontFamily: 'inherit', boxSizing: 'border-box' } as React.CSSProperties,
+
+const LS_BEST = 'topbins_countdown_best'
+const nat = (n: string) => n.replace(/^[a-z]{2,3}\s+/, '')
+const MAX_TOTAL = 70
+const band = (score: number, max: number) => score >= max ? '1' : score >= max * .7 ? '2' : score >= max * .4 ? '3' : score > 0 ? '4' : 'out'
+const roundMax = (t: RoundType, best = 10) => t === 'letters' ? Math.max(best, 1) : 10
+const short = (t: RoundType) => t === 'letters' ? 'L' : t === 'numbers' ? 'N' : 'C'
+type Review = { type: RoundType; score: number; max: number; line: string; sub: string }
+
+// Letter tiles you can tap to spell; used letters dim as you type.
+function Tiles({ letters, word, onTap, big }: { letters: string[]; word: string; onTap?: (i: number) => void; big?: boolean }) {
+  const used = new Set<number>()
+  for (const ch of normalize(word)) { const i = letters.findIndex((l, j) => l === ch && !used.has(j)); if (i >= 0) used.add(i) }
+  return (
+    <div className={c.tiles} data-big={big || undefined}>
+      {letters.map((l, i) => (
+        <button key={i} type="button" className={c.tile} data-used={used.has(i) || undefined} disabled={!onTap || used.has(i)} onMouseDown={e => e.preventDefault()} onClick={() => onTap?.(i)} aria-label={l}>{l}</button>
+      ))}
+    </div>
+  )
 }
 
-const ROW1 = ['F', 'O', 'O', 'T', 'Y']
-const ROW2 = ['C', 'O', 'U', 'N', 'T', 'D', 'O', 'W', 'N']
-
-function LoadingAnimation() {
-  const [d1, setD1] = useState<string[]>(() => [...ROW1].sort(() => Math.random() - 0.5))
-  const [d2, setD2] = useState<string[]>(() => [...ROW2].sort(() => Math.random() - 0.5))
-  const [solved, setSolved] = useState<number[]>([])
-
-  useEffect(() => {
-    let cancelled = false
-    const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
-    async function cycle() {
-      while (!cancelled) {
-        setD1([...ROW1].sort(() => Math.random() - 0.5))
-        setD2([...ROW2].sort(() => Math.random() - 0.5))
-        setSolved([])
-        await delay(600)
-        for (let i = 0; i < ROW1.length; i++) {
-          if (cancelled) return
-          setD1(prev => { const n = [...prev]; n[i] = ROW1[i]; return n })
-          setSolved(prev => [...prev, i])
-          await delay(200)
-        }
-        for (let i = 0; i < ROW2.length; i++) {
-          if (cancelled) return
-          setD2(prev => { const n = [...prev]; n[i] = ROW2[i]; return n })
-          setSolved(prev => [...prev, ROW1.length + i])
-          await delay(160)
-        }
-        await delay(900)
-      }
-    }
-    cycle()
-    return () => { cancelled = true }
-  }, [])
-
-  const tile = (letter: string, idx: number) => {
-    const ok = solved.includes(idx)
-    return (
-      <div key={idx} style={{
-        width: 28, height: 36, borderRadius: 6,
-        background: ok ? '#dc2626' : '#111827',
-        border: `1px solid ${ok ? '#dc2626' : '#4a5568'}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 15, fontWeight: 800,
-        color: ok ? 'white' : '#4a5568',
-        transition: 'all 0.18s ease',
-      }}>{letter}</div>
-    )
-  }
-
+function Timer({ left, total }: { left: number; total: number }) {
+  const pct = left / total
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
-        <div style={{ display: 'flex', gap: 4 }}>{d1.map((l, i) => tile(l, i))}</div>
-        <div style={{ display: 'flex', gap: 4 }}>{d2.map((l, i) => tile(l, ROW1.length + i))}</div>
-      </div>
-      <p style={{ color: '#4a5568', fontSize: 12, margin: 0 }}>Loading Countdown</p>
+    <div className={c.timer} data-low={left <= 10 || undefined} data-crit={left <= 5 || undefined}>
+      <span className={c.timerBar}><span style={{ transform: `scaleX(${pct})` }} /></span>
+      <span className={c.timerNum}>{left}s</span>
     </div>
   )
 }
 
 export default function FootyCountdown() {
-  const [loading, setLoading]                     = useState(true)
-  const [surnameEntries, setSurnameEntries]       = useState<SurnameEntry[]>([])
-  const [numberPlayers, setNumberPlayers]         = useState<NumberPlayer[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [surnameEntries, setSurnameEntries] = useState<SurnameEntry[]>([])
+  const [numberPlayers, setNumberPlayers] = useState<NumberPlayer[]>([])
   const [conundrumCandidates, setConundrumCandidates] = useState<ConundrumCandidate[]>([])
-  const [leaderboard, setLeaderboard]             = useState<LbEntry[]>([])
-
-  const [username, setUsername]     = useState('')
-  const [usernameSet, setUsernameSet] = useState(false)
-
-  const [phase, setPhase]           = useState<'lobby' | 'playing' | 'result' | 'game_over'>('lobby')
-  const [roundIndex, setRoundIndex] = useState(0)
-  const [roundScores, setRoundScores] = useState<number[]>([])
-
-  // Pre-generated per-game data
-  const [numbersRoundPlayers, setNumbersRoundPlayers] = useState<[NumberPlayer, NumberPlayer] | null>(null)
-  const [conundrumPlayer, setConundrumPlayer]         = useState<ConundrumCandidate | null>(null)
-  const [conundrumJumbled, setConundrumJumbled]       = useState('')
-
-  // Letters state
-  const [letters, setLetters]         = useState<string[]>([])
-  const [letterInput, setLetterInput] = useState('')
-  const letterInputRef                = useRef('')
-  const [timeLeft, setTimeLeft]       = useState(LETTERS_TIME)
-  const [letterResult, setLetterResult] = useState<LetterResult | null>(null)
-
-  // Numbers state
-  const [currentPlayer, setCurrentPlayer]   = useState<NumberPlayer | null>(null)
-  const [cluesShown, setCluesShown]         = useState<0 | 1 | 2 | 3>(0)
-  const [numberSearch, setNumberSearch]     = useState('')
-  const [selectedGuess, setSelectedGuess]   = useState<NumberPlayer | null>(null)
-  const [showDropdown, setShowDropdown]     = useState(false)
-  const [numberResult, setNumberResult]     = useState<NumberResult | null>(null)
-
-  // Conundrum state
-  const [conundrumInput, setConundrumInput]       = useState('')
-  const conundrumInputRef                         = useRef('')
-  const [conundrumTimeLeft, setConundrumTimeLeft] = useState(CONUNDRUM_TIME)
-  const [conundrumResult, setConundrumResult]     = useState<ConundrumResult | null>(null)
-
+  const [leaderboard, setLeaderboard] = useState<LbEntry[]>([])
+  const [username, setUsername] = useState('')
+  const [draft, setDraft] = useState('')
   const [submitted, setSubmitted] = useState(false)
-  const hasAutoSubmitted          = useRef(false)
-
-  const roundType: RoundType = ROUND_TYPES[roundIndex] ?? 'letters'
+  const [best, setBest] = useState(0)
+  const [newBest, setNewBest] = useState(false)
+  const [phase, setPhase] = useState<'lobby' | 'play' | 'result' | 'over'>('lobby')
+  const [ri, setRi] = useState(0)
+  const [reviews, setReviews] = useState<Review[]>([])
+  const [np, setNp] = useState<[NumberPlayer, NumberPlayer] | null>(null)
+  const [con, setCon] = useState<ConundrumCandidate | null>(null)
+  const [conJ, setConJ] = useState('')
+  const [letters, setLetters] = useState<string[]>([])
+  const [input, setInput] = useState('')
+  const [left, setLeft] = useState(LETTERS_TIME)
+  const [letterResult, setLetterResult] = useState<LetterResult | null>(null)
+  const [clues, setClues] = useState<0 | 1 | 2 | 3>(0)
+  const [q, setQ] = useState('')
+  const [hi, setHi] = useState(-1)
+  const [numberResult, setNumberResult] = useState<NumberResult | null>(null)
+  const [conResult, setConResult] = useState<ConundrumResult | null>(null)
+  const [how, setHow] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [review, setReview] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [spin, setSpin] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    fetch('/api/countdown')
-      .then(r => r.json())
-      .then(d => {
-        setSurnameEntries(d.surnameEntries || [])
-        setNumberPlayers(d.numberPlayers || [])
-        setConundrumCandidates(d.conundrumCandidates || [])
-        setLeaderboard(d.leaderboard || [])
-        setLoading(false)
-      })
-    const saved = localStorage.getItem(LS_USERNAME)
-    if (saved) { setUsername(saved); setUsernameSet(true) }
+    Promise.resolve().then(() => {
+      const n = localStorage.getItem(LS_USERNAME) ?? ''
+      setUsername(n); setDraft(n); setBest(Number(localStorage.getItem(LS_BEST)) || 0)
+    })
+    fetch('/api/countdown').then(r => r.json()).then(d => {
+      setSurnameEntries(d.surnameEntries || []); setNumberPlayers(d.numberPlayers || []); setConundrumCandidates(d.conundrumCandidates || []); setLeaderboard(d.leaderboard || []); setLoaded(true)
+    }).catch(() => setLoaded(true))
   }, [])
 
-  // Timer countdown
-  useEffect(() => {
-    if (phase !== 'playing') return
-    if (roundType === 'letters' && timeLeft > 0) {
-      const id = setTimeout(() => setTimeLeft(t => t - 1), 1000)
-      return () => clearTimeout(id)
-    }
-    if (roundType === 'conundrum' && conundrumTimeLeft > 0) {
-      const id = setTimeout(() => setConundrumTimeLeft(t => t - 1), 1000)
-      return () => clearTimeout(id)
-    }
-  }, [phase, roundType, timeLeft, conundrumTimeLeft])
+  const type: RoundType = ROUND_TYPES[ri] ?? 'letters'
+  const total = reviews.reduce((t, r) => t + r.score, 0)
 
-  // Time-up auto-submit
-  useEffect(() => {
-    if (phase !== 'playing') { hasAutoSubmitted.current = false; return }
-    if (roundType === 'letters' && timeLeft === 0 && !hasAutoSubmitted.current) {
-      hasAutoSubmitted.current = true
-      finishLetters(letterInputRef.current)
-    }
-    if (roundType === 'conundrum' && conundrumTimeLeft === 0 && !hasAutoSubmitted.current) {
-      hasAutoSubmitted.current = true
-      finishConundrum(conundrumInputRef.current)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, roundType, timeLeft, conundrumTimeLeft])
-
-  function handleSetUsername() {
-    const t = username.trim()
-    if (!t) return
-    setUsername(t)
-    localStorage.setItem(LS_USERNAME, t)
-    setUsernameSet(true)
+  function begin(idx: number) {
+    const t = ROUND_TYPES[idx]
+    setRi(idx); setInput(''); setQ(''); setHi(-1); setLetterResult(null); setNumberResult(null); setConResult(null); setClues(0)
+    if (t === 'letters') { setLetters(generateLetters()); setLeft(LETTERS_TIME) }
+    if (t === 'conundrum') setLeft(CONUNDRUM_TIME)
+    setPhase('play')
   }
-
-  function startGame() {
-    const shuffled = [...numberPlayers].sort(() => Math.random() - 0.5)
-    const np: [NumberPlayer, NumberPlayer] = [shuffled[0] ?? numberPlayers[0], shuffled[1] ?? numberPlayers[1]]
-    const cand = conundrumCandidates[Math.floor(Math.random() * conundrumCandidates.length)]
-
-    setNumbersRoundPlayers(np)
-    setConundrumPlayer(cand ?? null)
-    setConundrumJumbled(cand ? jumble(cand.surname) : '')
-    setRoundScores([])
-    setSubmitted(false)
-    setRoundIndex(0)
-
-    const newLetters = generateLetters()
-    setLetters(newLetters)
-    setLetterInput('')
-    letterInputRef.current = ''
-    setLetterResult(null)
-    setTimeLeft(LETTERS_TIME)
-    hasAutoSubmitted.current = false
-    setPhase('playing')
+  function start() {
+    if (!loaded || !numberPlayers.length) return
+    const sh = [...numberPlayers].sort(() => Math.random() - 0.5)
+    const players: [NumberPlayer, NumberPlayer] = [sh[0], sh[1] ?? sh[0]]
+    const cand = conundrumCandidates[Math.floor(Math.random() * conundrumCandidates.length)] ?? null
+    setNp(players); setCon(cand); setConJ(cand ? jumble(cand.surname) : '')
+    setReviews([]); setSubmitted(false); setNewBest(false); setReview(false); setMenu(false); setSpin(x => x + 1)
+    begin(0)
   }
-
-  function startRound(idx: number) {
-    const type = ROUND_TYPES[idx]
-    hasAutoSubmitted.current = false
-    if (type === 'letters') {
-      const newLetters = generateLetters()
-      setLetters(newLetters)
-      setLetterInput('')
-      letterInputRef.current = ''
-      setLetterResult(null)
-      setTimeLeft(LETTERS_TIME)
-      setPhase('playing')
-    } else if (type === 'numbers') {
-      const nIdx = ROUND_TYPES.slice(0, idx + 1).filter(t => t === 'numbers').length - 1
-      const player = numbersRoundPlayers?.[nIdx as 0 | 1] ?? numberPlayers[Math.floor(Math.random() * numberPlayers.length)]
-      setCurrentPlayer(player)
-      setCluesShown(0)
-      setNumberSearch('')
-      setSelectedGuess(null)
-      setNumberResult(null)
-      setShowDropdown(false)
-      setPhase('playing')
-    } else {
-      setConundrumInput('')
-      conundrumInputRef.current = ''
-      setConundrumTimeLeft(CONUNDRUM_TIME)
-      setConundrumResult(null)
-      setPhase('playing')
-    }
-  }
+  const numberPlayer = type === 'numbers' && np ? np[ROUND_TYPES.slice(0, ri + 1).filter(t => t === 'numbers').length - 1] : null
 
   function finishLetters(word: string) {
-    const upper    = normalize(word)
-    const bestEntry = getBestEntry(letters, surnameEntries)
-    let score = 0, valid = false
-    if (upper.length > 0 && canFormWord(upper, letters) && surnameEntries.some(e => e.surname === upper)) {
-      score = upper.length
-      valid = true
+    const up = normalize(word), bestEntry = getBestEntry(letters, surnameEntries)
+    const valid = up.length > 0 && canFormWord(up, letters) && surnameEntries.some(e => e.surname === up)
+    const score = valid ? up.length : 0
+    const res: LetterResult = { word: up, valid, score, best: bestEntry?.surname || '', bestFullName: bestEntry?.fullName || '', bestScore: bestEntry?.surname.length || 0 }
+    setLetterResult(res)
+    setReviews(r => [...r, { type: 'letters', score, max: roundMax('letters', res.bestScore), line: up ? `${up}${valid ? '' : ' ✗'}` : 'No answer', sub: res.best ? `Best: ${res.best} (${res.bestScore})` : '' }])
+    setPhase('result')
+  }
+  function finishNumbers(guess: NumberPlayer | null) {
+    if (!numberPlayer) return
+    const correct = !!guess && normalize(guess.name) === normalize(numberPlayer.name)
+    const score = correct ? (clues === 0 ? 10 : clues === 1 ? 7 : clues === 2 ? 5 : 3) : 0
+    setNumberResult({ correct, score, player: numberPlayer })
+    setReviews(r => [...r, { type: 'numbers', score, max: 10, line: numberPlayer.name, sub: guess ? (correct ? `${clues} clue${clues === 1 ? '' : 's'} used` : `You said ${guess.name}`) : 'Gave up' }])
+    setPhase('result')
+  }
+  function finishConundrum(word: string) {
+    if (!con) return
+    const correct = normalize(word) === con.surname
+    setConResult({ correct, answer: con.surname })
+    setReviews(r => [...r, { type: 'conundrum', score: correct ? 10 : 0, max: 10, line: con.surname, sub: con.name }])
+    setPhase('result')
+  }
+  function submitWord() { if (type === 'letters') finishLetters(input); else if (type === 'conundrum') finishConundrum(input) }
+
+  // Timer — ticks in a callback; time-up submits whatever is typed.
+  const finishRef = useRef<() => void>(() => {})
+  useEffect(() => { finishRef.current = submitWord })
+  useEffect(() => {
+    if (phase !== 'play' || type === 'numbers') return
+    const id = setTimeout(() => { if (left <= 1) { setLeft(0); finishRef.current() } else setLeft(left - 1) }, 1000)
+    return () => clearTimeout(id)
+  }, [phase, type, left])
+  useEffect(() => { if (phase === 'play') inputRef.current?.focus({ preventScroll: true }) }, [phase, ri])
+
+  async function save(name: string, score: number) {
+    setSubmitted(true)
+    try {
+      const d = await (await fetch('/api/countdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, score }) })).json()
+      if (d.leaderboard) setLeaderboard(d.leaderboard)
+      localStorage.setItem(LS_USERNAME, name); setUsername(name)
+    } catch { setSubmitted(false) }
+  }
+  function next() {
+    if (ri + 1 < ROUND_TYPES.length) { begin(ri + 1); return }
+    setPhase('over')
+    const prev = Number(localStorage.getItem(LS_BEST)) || 0
+    if (total > prev) { localStorage.setItem(LS_BEST, String(total)); setBest(total); setNewBest(prev > 0) }
+    const n = (localStorage.getItem(LS_USERNAME) ?? '').trim()
+    if (n) save(n, total)
+  }
+
+  // R restarts (outside text fields), Enter advances from a result
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  useEffect(() => {
+    keyRef.current = e => {
+      if (e.target instanceof HTMLInputElement) return
+      if ((e.key === 'r' || e.key === 'R') && phase !== 'lobby') start()
+      if (e.key === 'Enter' && phase === 'result') next()
     }
-    setLetterResult({
-      word: upper, valid, score,
-      best: bestEntry?.surname || '',
-      bestFullName: bestEntry?.fullName || '',
-      bestScore: bestEntry?.surname.length || 0,
-    })
-    setRoundScores(prev => [...prev, score])
-    setPhase('result')
+  })
+  useEffect(() => { const h = (e: KeyboardEvent) => keyRef.current(e); document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h) }, [])
+
+  const myPos = username ? leaderboard.findIndex(r => r.username === username) + 1 : 0
+  const thisGame = (pos: number) => <div className={k.row + ' ' + k.me}><span className={k.pos}>{pos > 20 ? '20+' : pos}</span><span className={k.rowT}>This game</span><span className={k.rowV} data-me>{total}</span></div>
+  const lbRows = (limit: number, slot = -1) => {
+    const shown = leaderboard.slice(0, limit)
+    return <>
+      {!leaderboard.length && slot < 0 && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>No scores yet.</span></div>}
+      {shown.map((r, i) => {
+        const me = !!username && r.username === username
+        return <Fragment key={i}>
+          {slot === i && thisGame(i + 1)}
+          <div className={k.row + (me ? ' ' + k.me : '')}><span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span><span className={k.rowT}>{r.username}</span><span className={k.rowV} data-me={me || undefined}>{r.score}</span></div>
+        </Fragment>
+      })}
+      {slot >= shown.length && <>{leaderboard.length > shown.length && <div className={k.gap}>…</div>}{thisGame(slot + 1)}</>}
+    </>
   }
 
-  function handleLettersSubmit() {
-    if (phase !== 'playing') return
-    hasAutoSubmitted.current = true
-    finishLetters(letterInputRef.current)
-  }
-
-  function handleNumbersSubmit() {
-    if (!currentPlayer || !selectedGuess) return
-    const correct = normalize(selectedGuess.name) === normalize(currentPlayer.name)
-    const pts     = cluesShown === 0 ? 10 : cluesShown === 1 ? 7 : 5
-    const score   = correct ? pts : 0
-    setNumberResult({ correct, score, player: currentPlayer })
-    setRoundScores(prev => [...prev, score])
-    setPhase('result')
-  }
-
-  function handleNumbersGiveUp() {
-    if (!currentPlayer) return
-    setNumberResult({ correct: false, score: 0, player: currentPlayer })
-    setRoundScores(prev => [...prev, 0])
-    setPhase('result')
-  }
-
-  function finishConundrum(input: string) {
-    if (!conundrumPlayer) return
-    const correct = normalize(input) === conundrumPlayer.surname
-    const score   = correct ? 10 : 0
-    setConundrumResult({ correct, answer: conundrumPlayer.surname })
-    setRoundScores(prev => [...prev, score])
-    setPhase('result')
-  }
-
-  function handleConundrumSubmit() {
-    if (phase !== 'playing') return
-    hasAutoSubmitted.current = true
-    finishConundrum(conundrumInputRef.current)
-  }
-
-  function nextRound() {
-    const next = roundIndex + 1
-    if (next >= ROUND_TYPES.length) {
-      const total = roundScores.reduce((a, b) => a + b, 0)
-      setPhase('game_over')
-      if (username && !submitted) {
-        setSubmitted(true)
-        fetch('/api/countdown', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, score: total }),
-        }).then(r => r.json()).then(d => setLeaderboard(d.leaderboard || []))
-      }
-    } else {
-      setRoundIndex(next)
-      startRound(next)
-    }
-  }
-
-  const totalScore  = roundScores.reduce((a, b) => a + b, 0)
-  const pointsAvail = cluesShown === 0 ? 10 : cluesShown === 1 ? 7 : cluesShown === 2 ? 5 : 3
-
-  const renderHeader = () => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-      <div>
-        <div style={s.label}>{getRoundLabel(roundIndex)}</div>
-        <div style={{ fontSize: 12, color: '#4a5568', marginTop: 2 }}>Round {roundIndex + 1} of {ROUND_TYPES.length}</div>
-      </div>
-      <div style={{ ...s.card, padding: '8px 16px', textAlign: 'center' }}>
-        <div style={{ fontSize: 20, fontWeight: 800, color: '#dc2626' }}>{totalScore}</div>
-        <div style={{ fontSize: 10, color: '#8899bb', textTransform: 'uppercase' }}>Total pts</div>
-      </div>
-    </div>
-  )
-
-  const renderLeaderboard = () => {
-    if (!leaderboard.length) return null
-    const top10    = leaderboard.slice(0, 10)
-    const userIdx  = leaderboard.findIndex(r => r.username === username)
-    const inTop10  = userIdx >= 0 && userIdx < 10
-    return (
-      <div style={{ ...s.card, marginBottom: 16 }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: 'white', marginBottom: 12 }}>🏆 Leaderboard</div>
-        {top10.map((row, i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #1e2d4a' }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: i === 0 ? '#f59e0b' : '#4a5568', width: 22, fontWeight: i === 0 ? 700 : 400 }}>#{i + 1}</span>
-              <span style={{ fontSize: 13, color: row.username === username ? '#dc2626' : 'white', fontWeight: row.username === username ? 700 : 400 }}>{row.username}</span>
-            </div>
-            <span style={{ fontSize: 13, fontWeight: 700, color: row.username === username ? '#dc2626' : '#8899bb' }}>{row.score} pts</span>
-          </div>
-        ))}
-        {!inTop10 && userIdx >= 0 && (() => {
-          const row = leaderboard[userIdx]
-          return (
-            <>
-              <div style={{ padding: '4px 0', color: '#2a3d5e', fontSize: 11 }}>···</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 4px', background: 'rgba(220,38,38,0.06)', borderRadius: 6 }}>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <span style={{ fontSize: 12, color: '#dc2626', width: 22, fontWeight: 700 }}>#{userIdx + 1}</span>
-                  <span style={{ fontSize: 13, color: '#dc2626', fontWeight: 700 }}>{row.username}</span>
-                </div>
-                <span style={{ fontSize: 13, fontWeight: 700, color: '#dc2626' }}>{row.score} pts</span>
-              </div>
-            </>
-          )
-        })()}
-      </div>
-    )
-  }
-
-  // ── Loading ──────────────────────────────────────────────────────────────
-  if (loading) return (
-    <div style={s.page}>
-      <NavBar />
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '80vh' }}>
-        <LoadingAnimation />
-      </div>
-    </div>
-  )
-
-  // ── Username ─────────────────────────────────────────────────────────────
-  if (!usernameSet) return (
-    <div style={s.page}>
-      <NavBar />
-      <div style={{ maxWidth: 400, margin: '80px auto', padding: '0 20px' }}>
-        <div style={{ marginBottom: 24, textAlign: 'center' }}>
-          <div style={s.label}>TopBins</div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'white', margin: '8px 0' }}>Footy Countdown</h1>
-          <p style={{ fontSize: 13, color: '#8899bb', margin: 0 }}>Enter your name to track scores on the leaderboard</p>
-        </div>
-        <div style={{ ...s.card, marginBottom: 12 }}>
-          <div style={{ ...s.label, marginBottom: 10 }}>Your name</div>
-          <input style={s.input} value={username}
-            onChange={e => setUsername(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSetUsername()}
-            placeholder="Enter your name..." autoFocus />
-          <p style={{ fontSize: 11, color: '#4a5568', margin: '8px 0 0' }}>Saved across all TopBins games</p>
-        </div>
-        <button onClick={handleSetUsername} style={{ ...s.btn(), width: '100%', fontSize: 15, padding: '14px' }}>Continue</button>
-      </div>
-    </div>
-  )
-
-  // ── Lobby ─────────────────────────────────────────────────────────────────
+  // ── Lobby ──────────────────────────────────────────────────────────────
   if (phase === 'lobby') return (
-    <div style={s.page}>
-      <NavBar />
-      <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <div style={s.label}>TopBins</div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'white', margin: '8px 0 4px' }}>Footy Countdown</h1>
-          <p style={{ fontSize: 13, color: '#8899bb' }}>7 rounds · Letters, Numbers & Conundrum · Max 70 pts</p>
+    <Page>
+      <Title title="Footy Countdown" sub="Spell surnames from random letters, name players from their numbers, crack the conundrum." />
+      <section className={k.hero} aria-label="New game">
+        <div className={c.heroTiles} aria-hidden="true">{'ARESHERA'.split('').map((l, i) => <span key={i} className={c.tile} data-hl={i < 7 || undefined}>{l}</span>)}</div>
+        <div className={c.heroWord} aria-hidden="true">SHEARER <b>+7</b></div>
+        <div className={k.heroFoot}>
+          <div className={k.heroText}>7 rounds · up to {MAX_TOTAL} pts</div>
+          <button type="button" className={k.btn} onClick={start} disabled={!loaded}>{loaded ? 'Play' : 'Loading…'}</button>
         </div>
+      </section>
+      <Group label="The rounds">
+        <Row icon="cards" label="Letters ×4" value="60s" />
+        <Row icon="ten" label="Numbers ×2" value="10 pts" />
+        <Row icon="swap" label="Conundrum" value="30s" />
+        <HowTo open={how} onToggle={() => setHow(v => !v)}>
+          <p><b>Letters</b>: make the longest Premier League surname you can from 16 letters. Type it or tap the tiles. Points = letters used.</p>
+          <p><b>Numbers</b>: six career stats, one mystery player. Name them for 10, or take clues for 7, 5 or 3.</p>
+          <p><b>Conundrum</b>: unscramble a surname in 30 seconds for 10.</p>
+        </HowTo>
+        {best > 0 && <Row icon="trophy" label="Your best" value={`${best} / ${MAX_TOTAL}`} />}
+      </Group>
+      <h2 className={k.sec}>Leaderboard{myPos ? ` · you're #${myPos}` : ''}</h2>
+      <div className={k.group + ' ' + k.lbCompact}>
+        {lbRows(showAll ? leaderboard.length : 5)}
+        {leaderboard.length > 5 && <Row label={showAll ? 'Show less' : `Top ${leaderboard.length}`} chevron open={showAll} onClick={() => setShowAll(v => !v)} />}
+      </div>
+    </Page>
+  )
 
-        <div style={{ ...s.card, marginBottom: 16 }}>
-          <div style={{ ...s.label, marginBottom: 12 }}>How to Play</div>
-          {[
-            { icon: '🔤', title: 'Letters (×4)', desc: '16 random letters · 60 seconds · Find the longest PL player surname you can make · score = surname length' },
-            { icon: '🔢', title: 'Numbers (×2)', desc: 'Guess the mystery player from their 6 stats · 10 pts · Reveal nationality (7), seasons (5) or clubs (3) for clues' },
-            { icon: '🔀', title: 'Conundrum (×1)', desc: 'Unscramble a jumbled PL player surname · 30 seconds · 10 pts' },
-          ].map(({ icon, title, desc }) => (
-            <div key={title} style={{ display: 'flex', gap: 12, marginBottom: 14 }}>
-              <span style={{ fontSize: 20, flexShrink: 0, marginTop: 1 }}>{icon}</span>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'white', marginBottom: 2 }}>{title}</div>
-                <div style={{ fontSize: 12, color: '#8899bb', lineHeight: 1.4 }}>{desc}</div>
-              </div>
+  const over = phase === 'over'
+  const hud = (
+    <div className={k.hud}>
+      <div className={k.hudMain}>
+        <div className={k.hudStep}>{over ? 'Full time' : `${getRoundLabel(ri)} · ${ri + 1} of ${ROUND_TYPES.length}`}</div>
+        <div className={k.hudLine}>
+          <span className={k.hudScore}>{total}<span className={c.pts}> / {MAX_TOTAL}</span></span>
+          <span className={k.hudPb} data-pb={(over && newBest) || undefined}>{over && newBest ? 'new best!' : best ? `best ${best}` : 'higher is better'}</span>
+        </div>
+      </div>
+      <button type="button" className={k.restartBtn} data-hot={over || undefined} onClick={start} aria-label="Restart (R)">
+        <span className={k.restartIco} key={spin} data-spin><Icon name="restart" size={17} /></span>{over ? 'Play again' : 'Restart'}
+      </button>
+      <div className={k.menuWrap}>
+        <button type="button" className={k.menuBtn} aria-label="More" aria-expanded={menu} onClick={() => setMenu(v => !v)}><Icon name="dots" /></button>
+        {menu && <div className={k.menu}><Row icon="list" label="Back to lobby" onClick={() => { setPhase('lobby'); setMenu(false) }} /></div>}
+      </div>
+    </div>
+  )
+  const strip = <div className={c.strip}>{ROUND_TYPES.map((t, i) => {
+    const r = reviews[i]
+    return <span key={i} data-q={r ? band(r.score, r.max) : undefined} data-now={(!over && i === ri) || undefined}>{r ? r.score : short(t)}</span>
+  })}</div>
+  const nextBtn = <button type="button" className={k.btn + ' ' + k.btnBlock} onClick={next}>{ri + 1 >= ROUND_TYPES.length ? 'See full time' : 'Next round'}</button>
+
+  // ── Full time ──────────────────────────────────────────────────────────
+  if (over) {
+    const slot = !submitted ? leaderboard.filter(r => r.score > total).length : -1
+    return (
+      <Page>
+        {hud}
+        {username && submitted
+          ? <div className={c.card}><span className={c.note}>Saved to the leaderboard as <b>{username}</b></span></div>
+          : <form className={c.card + ' ' + c.saveCard} onSubmit={e => { e.preventDefault(); const n = draft.trim(); if (n) save(n, total) }}>
+              <input className={c.saveInput} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Name to save your score" maxLength={20} aria-label="Your name" />
+              <button className={k.btn + ' ' + c.saveBtn} disabled={!draft.trim() || submitted}>Save</button>
+            </form>}
+        {strip}
+        <div className={k.group} style={{ marginTop: 10 }}>
+          <Row icon="list" label="Review the rounds" chevron open={review} onClick={() => setReview(v => !v)} ariaExpanded={review} />
+          {review && reviews.map((r, i) => (
+            <div key={i} className={c.rev}>
+              <span className={c.revL}>{getRoundLabel(i)}</span>
+              <span className={c.revW}>{r.line}<em>{r.sub}</em></span>
+              <b data-q={band(r.score, r.max)}>{r.score}</b>
             </div>
           ))}
         </div>
+        <h2 className={k.sec}>Leaderboard</h2>
+        <div className={k.group + ' ' + k.lbCompact}>{lbRows(5, slot)}</div>
+      </Page>
+    )
+  }
 
-        {renderLeaderboard()}
+  // ── Results ────────────────────────────────────────────────────────────
+  if (phase === 'result') {
+    const last = reviews[reviews.length - 1]
+    return (
+      <Page>
+        {hud}
+        {strip}
+        {type === 'letters' && letterResult && <>
+          <Tiles letters={letters} word={letterResult.valid ? letterResult.word : ''} />
+          <div className={c.res} data-q={band(last.score, last.max)}>
+            <span className={k.eyebrow}>{letterResult.word ? (letterResult.valid ? 'Real PL surname' : 'Not a PL surname') : 'No answer'}</span>
+            <span className={c.resWord}>{letterResult.word || '—'}</span>
+            <span className={c.resPts}>+{letterResult.score}</span>
+          </div>
+          {letterResult.best && <div className={c.best}><span>Best possible: <b>{letterResult.best}</b> · {letterResult.bestFullName}</span><span>{letterResult.bestScore}</span></div>}
+        </>}
+        {type === 'numbers' && numberResult && <>
+          <div className={c.res} data-q={band(last.score, 10)}>
+            <span className={k.eyebrow}>{numberResult.correct ? 'Got him' : 'It was'}</span>
+            <span className={c.resWord}>{numberResult.player.name}</span>
+            <span className={c.resPts}>+{numberResult.score}</span>
+          </div>
+          <div className={c.best}><span>{nat(numberResult.player.nationality)} · {numberResult.player.seasonRange} · {numberResult.player.clubList}</span></div>
+        </>}
+        {type === 'conundrum' && conResult && <>
+          <Tiles letters={conResult.answer.split('')} word="" big />
+          <div className={c.res} data-q={band(last.score, 10)}>
+            <span className={k.eyebrow}>{conResult.correct ? 'Cracked it' : 'It was'}</span>
+            <span className={c.resWord}>{con?.name}</span>
+            <span className={c.resPts}>+{last.score}</span>
+          </div>
+        </>}
+        <div style={{ marginTop: 12 }}>{nextBtn}</div>
+      </Page>
+    )
+  }
 
-        <button onClick={startGame} style={{ ...s.btn(), width: '100%', fontSize: 16, padding: '16px' }}>
-          Start Game →
-        </button>
-      </div>
-    </div>
+  // ── Play ───────────────────────────────────────────────────────────────
+  const tap = (src: string[]) => (i: number) => { setInput(v => (v + src[i]).slice(0, 16)); inputRef.current?.focus({ preventScroll: true }) }
+  const wordField = (placeholder: string, max: number) => (
+    <form className={c.wordRow} onSubmit={e => { e.preventDefault(); submitWord() }}>
+      <input ref={inputRef} className={c.word} value={input} placeholder={placeholder} aria-label={placeholder} autoComplete="off" spellCheck={false} maxLength={max}
+        onChange={e => setInput(e.target.value.replace(/[^a-zA-Z]/g, ''))} />
+      {input && <button type="button" className={c.clear} aria-label="Clear" onClick={() => { setInput(''); inputRef.current?.focus() }}><Icon name="cross" size={14} /></button>}
+      <button className={k.btn + ' ' + c.go}>{input ? `Go · ${normalize(input).length}` : 'Go'}</button>
+    </form>
   )
-
-  // ── Letters playing ───────────────────────────────────────────────────────
-  if (phase === 'playing' && roundType === 'letters') {
-    const timePct    = (timeLeft / LETTERS_TIME) * 100
-    const timerColor = timeLeft <= 5 ? '#dc2626' : timeLeft <= 10 ? '#f59e0b' : '#22c55e'
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 16 }}>
-            <div style={{ ...s.label, marginBottom: 16 }}>Your Letters</div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'center', marginBottom: 20 }}>
-              {[letters.slice(0, 8), letters.slice(8)].map((row, ri) => (
-                <div key={ri} style={{ display: 'flex', gap: 5 }}>
-                  {row.map((l, i) => (
-                    <div key={i} style={{ width: 34, height: 42, background: '#0a0f1e', border: '1px solid #1e2d4a', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 800, color: 'white' }}>
-                      {l}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 11, color: '#8899bb' }}>Time left</span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: timerColor }}>{timeLeft}s</span>
-              </div>
-              <div style={{ background: '#0a0f1e', borderRadius: 4, height: 8, overflow: 'hidden' }}>
-                <div style={{ background: timerColor, width: `${timePct}%`, height: '100%', transition: 'width 1s linear, background 0.3s' }} />
-              </div>
-            </div>
-
-            <input
-              style={{ ...s.input, textAlign: 'center', fontSize: 20, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 4, marginBottom: 12 }}
-              value={letterInput}
-              onChange={e => {
-                const v = e.target.value.replace(/[^a-zA-Z]/g, '')
-                setLetterInput(v)
-                letterInputRef.current = v
-              }}
-              onKeyDown={e => e.key === 'Enter' && handleLettersSubmit()}
-              placeholder="Type surname..."
-              maxLength={16}
-              autoFocus
-            />
-            <button onClick={handleLettersSubmit} style={{ ...s.btn(), width: '100%' }}>Submit →</button>
-          </div>
-          <p style={{ fontSize: 12, color: '#4a5568', textAlign: 'center' }}>
-            Find the longest PL player surname using only these letters
-          </p>
+  if (type === 'letters') return (
+    <Page>
+      {hud}{strip}
+      <Timer left={left} total={LETTERS_TIME} />
+      <Tiles letters={letters} word={input} onTap={tap(letters)} />
+      {wordField('Type or tap a surname', 16)}
+      <p className={c.hint}>Longest Premier League surname you can make. Tiles can only be used once.</p>
+    </Page>
+  )
+  if (type === 'conundrum') return (
+    <Page>
+      {hud}{strip}
+      <Timer left={left} total={CONUNDRUM_TIME} />
+      <Tiles letters={conJ.split('')} word={input} onTap={tap(conJ.split(''))} big />
+      {wordField('Unscramble the surname', 20)}
+      <p className={c.hint}>One PL player&apos;s surname, jumbled. 10 points.</p>
+    </Page>
+  )
+  // Numbers
+  const p = numberPlayer
+  const results = q.trim().length >= 2 ? numberPlayers.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6) : []
+  const playingFor = clues === 0 ? 10 : clues === 1 ? 7 : clues === 2 ? 5 : 3
+  const clueDefs: { label: string; val?: string }[] = p ? [{ label: 'Nationality', val: nat(p.nationality) }, { label: 'Seasons', val: p.seasonRange }, { label: 'Clubs', val: p.clubList }] : []
+  return (
+    <Page>
+      {hud}{strip}
+      {!p ? <div className={c.hint}>No players loaded. Refresh and try again.</div> : <>
+        <div className={c.stats}>
+          {[['Seasons', p.seasons], ['Apps', p.appearances], ['Goals', p.goals], ['Assists', p.assists], ['Clubs', p.clubs], ['Reds', p.reds]].map(([l, v]) => (
+            <div key={l as string} className={c.stat}><b>{v}</b><span>{l}</span></div>
+          ))}
         </div>
-      </div>
-    )
-  }
-
-  // ── Letters result ────────────────────────────────────────────────────────
-  if (phase === 'result' && roundType === 'letters' && letterResult) {
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'center', marginBottom: 16 }}>
-            {[letters.slice(0, 8), letters.slice(8)].map((row, ri) => (
-              <div key={ri} style={{ display: 'flex', gap: 5 }}>
-                {row.map((l, i) => (
-                  <div key={i} style={{ width: 34, height: 42, background: '#0a0f1e', border: '1px solid #2a3d5e', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 800, color: '#4a5568' }}>
-                    {l}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 12 }}>
-            {letterResult.word ? (
-              <>
-                <div style={{ fontSize: 11, color: '#8899bb', textTransform: 'uppercase', marginBottom: 6 }}>You answered</div>
-                <div style={{ fontSize: 32, fontWeight: 800, color: letterResult.valid ? '#22c55e' : '#ef4444', marginBottom: 6 }}>
-                  {letterResult.word}
-                </div>
-                <div style={{ fontSize: 13, color: letterResult.valid ? '#22c55e' : '#ef4444' }}>
-                  {letterResult.valid ? `✓ Valid PL surname — ${letterResult.score} pts` : '✗ Not a valid PL player surname'}
-                </div>
-              </>
-            ) : (
-              <div style={{ fontSize: 15, color: '#8899bb' }}>No answer — 0 pts</div>
-            )}
-          </div>
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 12 }}>
-            <div style={{ fontSize: 11, color: '#8899bb', textTransform: 'uppercase', marginBottom: 6 }}>Best possible answer</div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: '#dc2626' }}>{letterResult.best || '—'}</div>
-            {letterResult.bestFullName && (
-              <div style={{ fontSize: 13, color: '#8899bb', marginTop: 4 }}>{letterResult.bestFullName}</div>
-            )}
-            {letterResult.best && (
-              <div style={{ fontSize: 12, color: '#4a5568', marginTop: 2 }}>{letterResult.bestScore} letters · {letterResult.bestScore} pts</div>
-            )}
-          </div>
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 20 }}>
-            <div style={{ fontSize: 11, color: '#8899bb', textTransform: 'uppercase', marginBottom: 4 }}>Points this round</div>
-            <div style={{ fontSize: 44, fontWeight: 800, color: '#dc2626' }}>{letterResult.score}</div>
-          </div>
-
-          <button onClick={nextRound} style={{ ...s.btn(), width: '100%', fontSize: 15, padding: '14px' }}>
-            {roundIndex + 1 >= ROUND_TYPES.length ? 'See Final Score →' : 'Next Round →'}
-          </button>
+        <div className={c.clues}>
+          {clueDefs.map((cl, i) => i < clues
+            ? <div key={i} className={c.clue} data-open><span>{cl.label}</span><b>{cl.val}</b></div>
+            : <button key={i} type="button" className={c.clue} disabled={i !== clues} onClick={() => setClues((clues + 1) as 1 | 2 | 3)}><span>{cl.label}</span><b>{i === clues ? `Reveal · ${[7, 5, 3][i]} pts` : 'Locked'}</b></button>)}
         </div>
-      </div>
-    )
-  }
-
-  // ── Numbers playing ───────────────────────────────────────────────────────
-  if (phase === 'playing' && roundType === 'numbers' && !currentPlayer) {
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-          <div style={{ ...s.card, textAlign: 'center', padding: 40 }}>
-            <div style={{ fontSize: 24, marginBottom: 12 }}>⚠️</div>
-            <div style={{ fontSize: 14, color: '#8899bb' }}>No players loaded. Please refresh and try again.</div>
-          </div>
+        <div className={c.forRow}><span>Playing for</span><b>{playingFor}</b></div>
+        <div className={c.searchWrap}>
+          <input ref={inputRef} className={c.search} value={q} placeholder="Who is it?" aria-label="Who is it?" autoComplete="off" spellCheck={false}
+            onChange={e => { setQ(e.target.value); setHi(-1) }}
+            onKeyDown={e => {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setHi(h => Math.min(h + 1, results.length - 1)) }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, -1)) }
+              else if (e.key === 'Enter' && results.length) finishNumbers(results[Math.max(0, hi)])
+            }} />
+          {results.length > 0 && <div className={c.sugg} role="listbox">
+            {results.map((x, i) => <button key={x.name + i} type="button" role="option" aria-selected={i === hi} className={c.suggRow} onMouseDown={e => { e.preventDefault(); finishNumbers(x) }}>{x.name}</button>)}
+          </div>}
         </div>
-      </div>
-    )
-  }
-  if (phase === 'playing' && roundType === 'numbers' && currentPlayer) {
-    const filtered = numberPlayers
-      .filter(p => p.name.toLowerCase().includes(numberSearch.toLowerCase()))
-      .slice(0, 8)
-
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-
-          <div style={{ ...s.card, marginBottom: 12 }}>
-            <div style={{ ...s.label, marginBottom: 12 }}>Mystery Player</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 12 }}>
-              {[
-                { label: 'PL Seasons',     val: currentPlayer.seasons },
-                { label: 'Appearances',    val: currentPlayer.appearances },
-                { label: 'PL Goals',       val: currentPlayer.goals },
-                { label: 'PL Assists',     val: currentPlayer.assists },
-                { label: 'PL Clubs',       val: currentPlayer.clubs },
-                { label: 'Red Cards',      val: currentPlayer.reds },
-              ].map(({ label, val }) => (
-                <div key={label} style={{ background: '#0a0f1e', border: '1px solid #1e2d4a', borderRadius: 8, padding: '12px 8px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 26, fontWeight: 800, color: 'white' }}>{val}</div>
-                  <div style={{ fontSize: 10, color: '#8899bb', marginTop: 4 }}>{label}</div>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-              <button
-                onClick={() => cluesShown < 1 && setCluesShown(1)}
-                style={{
-                  borderRadius: 8, padding: '10px 8px', textAlign: 'center', width: '100%', fontSize: 11, fontWeight: 700, border: 'none',
-                  ...(cluesShown >= 1
-                    ? { background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.3)', cursor: 'default', color: '#dc2626' }
-                    : { ...s.ghost, fontSize: 11 })
-                }}
-              >
-                {cluesShown >= 1
-                  ? `🌍 ${currentPlayer.nationality}`
-                  : <><span>Nationality</span><br /><span style={{ fontWeight: 400, fontSize: 10 }}>10 → 7 pts</span></>
-                }
-              </button>
-              <button
-                onClick={() => cluesShown === 1 && setCluesShown(2)}
-                disabled={cluesShown < 1}
-                style={{
-                  borderRadius: 8, padding: '10px 8px', textAlign: 'center', width: '100%', fontSize: 11, fontWeight: 700, border: 'none',
-                  ...(cluesShown >= 2
-                    ? { background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.3)', cursor: 'default', color: '#dc2626' }
-                    : cluesShown === 1
-                    ? { ...s.ghost, fontSize: 11 }
-                    : { ...s.ghost, fontSize: 11, opacity: 0.4, cursor: 'not-allowed' })
-                }}
-              >
-                {cluesShown >= 2
-                  ? <span style={{ fontSize: 10, lineHeight: 1.3 }}>📅 {currentPlayer.seasonRange}</span>
-                  : <><span style={{ color: cluesShown >= 1 ? '#8899bb' : '#2a3d5e' }}>Seasons</span><br /><span style={{ fontWeight: 400, fontSize: 10, color: cluesShown >= 1 ? '#8899bb' : '#2a3d5e' }}>7 → 5 pts</span></>
-                }
-              </button>
-              <button
-                onClick={() => cluesShown === 2 && setCluesShown(3)}
-                disabled={cluesShown < 2}
-                style={{
-                  borderRadius: 8, padding: '10px 8px', textAlign: 'center', width: '100%', fontSize: 11, fontWeight: 700, border: 'none',
-                  ...(cluesShown >= 3
-                    ? { background: 'rgba(220,38,38,0.12)', border: '1px solid rgba(220,38,38,0.3)', cursor: 'default', color: '#dc2626' }
-                    : cluesShown === 2
-                    ? { ...s.ghost, fontSize: 11 }
-                    : { ...s.ghost, fontSize: 11, opacity: 0.4, cursor: 'not-allowed' })
-                }}
-              >
-                {cluesShown >= 3
-                  ? <span style={{ fontSize: 10, lineHeight: 1.3 }}>⚽ {currentPlayer.clubList}</span>
-                  : <><span style={{ color: cluesShown >= 2 ? '#8899bb' : '#2a3d5e' }}>Clubs</span><br /><span style={{ fontWeight: 400, fontSize: 10, color: cluesShown >= 2 ? '#8899bb' : '#2a3d5e' }}>5 → 3 pts</span></>
-                }
-              </button>
-            </div>
-          </div>
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 12, padding: '10px 20px' }}>
-            <div style={{ fontSize: 11, color: '#8899bb', textTransform: 'uppercase', marginBottom: 2 }}>Playing for</div>
-            <div style={{ fontSize: 44, fontWeight: 800, color: '#dc2626', lineHeight: 1 }}>{pointsAvail}</div>
-            <div style={{ fontSize: 11, color: '#8899bb' }}>points</div>
-          </div>
-
-          <div style={{ ...s.card, marginBottom: 12 }}>
-            <div style={{ ...s.label, marginBottom: 10 }}>Your Guess</div>
-            <div style={{ position: 'relative' }}>
-              <input
-                style={s.input}
-                value={numberSearch}
-                onChange={e => { setNumberSearch(e.target.value); setSelectedGuess(null); setShowDropdown(true) }}
-                onFocus={() => setShowDropdown(true)}
-                placeholder="Search for a player..."
-                autoFocus
-              />
-              {showDropdown && numberSearch.length >= 2 && filtered.length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#111827', border: '1px solid #1e2d4a', borderRadius: 8, zIndex: 50, marginTop: 4, overflow: 'hidden' }}>
-                  {filtered.map((p, i) => (
-                    <div key={i}
-                      onClick={() => { setSelectedGuess(p); setNumberSearch(p.name); setShowDropdown(false) }}
-                      style={{ padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid #0a0f1e', color: 'white', fontSize: 13, background: selectedGuess?.name === p.name ? 'rgba(220,38,38,0.1)' : undefined }}
-                    >
-                      {p.name}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            {selectedGuess && (
-              <div style={{ marginTop: 8, fontSize: 12, color: '#8899bb' }}>
-                Selected: <span style={{ color: 'white', fontWeight: 700 }}>{selectedGuess.name}</span>
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={handleNumbersSubmit} disabled={!selectedGuess}
-              style={{ ...s.btn(), flex: 1, opacity: selectedGuess ? 1 : 0.4 }}>
-              Submit Guess →
-            </button>
-            <button onClick={handleNumbersGiveUp} style={s.ghost}>Give Up</button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Numbers result ────────────────────────────────────────────────────────
-  if (phase === 'result' && roundType === 'numbers' && numberResult) {
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 16 }}>
-            <div style={{ fontSize: 28, marginBottom: 8 }}>{numberResult.correct ? '✅' : '❌'}</div>
-            <div style={{ fontSize: 13, color: '#8899bb', marginBottom: 4 }}>The answer was</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: 'white', marginBottom: 12 }}>{numberResult.player.name}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginBottom: 12 }}>
-              {[
-                { label: 'Seasons',     val: numberResult.player.seasons },
-                { label: 'Appearances', val: numberResult.player.appearances },
-                { label: 'Goals',       val: numberResult.player.goals },
-                { label: 'Assists',     val: numberResult.player.assists },
-                { label: 'Clubs',       val: numberResult.player.clubs },
-                { label: 'Reds',        val: numberResult.player.reds },
-              ].map(({ label, val }) => (
-                <div key={label} style={{ background: '#0a0f1e', borderRadius: 6, padding: '8px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: 'white' }}>{val}</div>
-                  <div style={{ fontSize: 10, color: '#8899bb' }}>{label}</div>
-                </div>
-              ))}
-            </div>
-            <div style={{ fontSize: 12, color: '#8899bb', marginBottom: 16, lineHeight: 1.5 }}>
-              ⚽ {numberResult.player.clubList}
-            </div>
-            <div style={{ fontSize: 11, color: '#8899bb', textTransform: 'uppercase', marginBottom: 4 }}>Points this round</div>
-            <div style={{ fontSize: 44, fontWeight: 800, color: numberResult.correct ? '#22c55e' : '#ef4444' }}>
-              {numberResult.score}
-            </div>
-          </div>
-
-          <button onClick={nextRound} style={{ ...s.btn(), width: '100%', fontSize: 15, padding: '14px' }}>
-            {roundIndex + 1 >= ROUND_TYPES.length ? 'See Final Score →' : 'Next Round →'}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Conundrum playing ─────────────────────────────────────────────────────
-  if (phase === 'playing' && roundType === 'conundrum') {
-    const timePct    = (conundrumTimeLeft / CONUNDRUM_TIME) * 100
-    const timerColor = conundrumTimeLeft <= 5 ? '#dc2626' : conundrumTimeLeft <= 10 ? '#f59e0b' : '#22c55e'
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 16 }}>
-            <div style={{ ...s.label, marginBottom: 4 }}>Final Conundrum</div>
-            <div style={{ fontSize: 12, color: '#4a5568', marginBottom: 20 }}>Unscramble the jumbled player surname · 10 pts</div>
-
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 20 }}>
-              {conundrumJumbled.split('').map((l, i) => (
-                <div key={i} style={{ width: 46, height: 56, background: '#0a0f1e', border: '1px solid #dc2626', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, fontWeight: 800, color: 'white' }}>
-                  {l}
-                </div>
-              ))}
-            </div>
-
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 11, color: '#8899bb' }}>Time left</span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: timerColor }}>{conundrumTimeLeft}s</span>
-              </div>
-              <div style={{ background: '#0a0f1e', borderRadius: 4, height: 8, overflow: 'hidden' }}>
-                <div style={{ background: timerColor, width: `${timePct}%`, height: '100%', transition: 'width 1s linear, background 0.3s' }} />
-              </div>
-            </div>
-
-            <input
-              style={{ ...s.input, textAlign: 'center', fontSize: 20, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 4, marginBottom: 12 }}
-              value={conundrumInput}
-              onChange={e => {
-                const v = e.target.value.replace(/[^a-zA-Z]/g, '')
-                setConundrumInput(v)
-                conundrumInputRef.current = v
-              }}
-              onKeyDown={e => e.key === 'Enter' && handleConundrumSubmit()}
-              placeholder="Type the answer..."
-              maxLength={15}
-              autoFocus
-            />
-            <button onClick={handleConundrumSubmit} style={{ ...s.btn(), width: '100%' }}>Submit →</button>
-          </div>
-          <p style={{ fontSize: 12, color: '#4a5568', textAlign: 'center' }}>It's a PL player's surname — letters are jumbled</p>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Conundrum result ──────────────────────────────────────────────────────
-  if (phase === 'result' && roundType === 'conundrum' && conundrumResult) {
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          {renderHeader()}
-
-          <div style={{ ...s.card, textAlign: 'center', marginBottom: 16 }}>
-            <div style={{ fontSize: 28, marginBottom: 8 }}>{conundrumResult.correct ? '🎉' : '⏱️'}</div>
-            <div style={{ fontSize: 13, color: '#8899bb', marginBottom: 4 }}>
-              {conundrumResult.correct ? 'Correct!' : "Time's up!"}
-            </div>
-            <div style={{ fontSize: 32, fontWeight: 800, color: '#dc2626', marginBottom: 2 }}>{conundrumResult.answer}</div>
-            {conundrumPlayer && (
-              <div style={{ fontSize: 12, color: '#4a5568', marginBottom: 16 }}>({conundrumPlayer.name})</div>
-            )}
-            <div style={{ fontSize: 11, color: '#8899bb', textTransform: 'uppercase', marginBottom: 4 }}>Points this round</div>
-            <div style={{ fontSize: 44, fontWeight: 800, color: conundrumResult.correct ? '#22c55e' : '#ef4444' }}>
-              {conundrumResult.correct ? 10 : 0}
-            </div>
-          </div>
-
-          <button onClick={nextRound} style={{ ...s.btn(), width: '100%', fontSize: 15, padding: '14px' }}>
-            See Final Score →
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Game over ─────────────────────────────────────────────────────────────
-  if (phase === 'game_over') {
-    return (
-      <div style={s.page}>
-        <NavBar />
-        <div style={{ maxWidth: 560, margin: '0 auto', padding: '24px 16px' }}>
-          <div style={{ textAlign: 'center', marginBottom: 24 }}>
-            <div style={s.label}>Game Over</div>
-            <div style={{ fontSize: 56, fontWeight: 800, color: '#dc2626', margin: '8px 0 4px', lineHeight: 1 }}>{totalScore}</div>
-            <div style={{ fontSize: 14, color: '#8899bb' }}>out of 70 points</div>
-          </div>
-
-          <div style={{ ...s.card, marginBottom: 16 }}>
-            <div style={{ ...s.label, marginBottom: 12 }}>Round Breakdown</div>
-            {ROUND_TYPES.map((_, idx) => (
-              <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: idx < ROUND_TYPES.length - 1 ? '1px solid #1e2d4a' : 'none' }}>
-                <span style={{ fontSize: 13, color: '#8899bb' }}>{getRoundLabel(idx)}</span>
-                <span style={{ fontSize: 14, fontWeight: 700, color: (roundScores[idx] ?? 0) > 0 ? '#dc2626' : '#4a5568' }}>
-                  {roundScores[idx] ?? 0} pts
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {renderLeaderboard()}
-
-          <button onClick={() => setPhase('lobby')} style={{ ...s.btn(), width: '100%', fontSize: 15, padding: '14px' }}>
-            Play Again →
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  return null
+        <button type="button" className={k.btn + ' ' + k.btnGhost + ' ' + c.giveUp} onClick={() => finishNumbers(null)}>Give up</button>
+      </>}
+    </Page>
+  )
 }

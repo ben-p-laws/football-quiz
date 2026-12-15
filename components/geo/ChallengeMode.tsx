@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { CITIES, City, formatPopFull, computeRank, diffColor, getContinent } from '@/lib/geo/city-data'
-import Link from 'next/link'
+import NavBar from '@/components/NavBar'
+import { Title, k } from '@/components/ui/kit'
 
 const TOTAL_ROUNDS = 10
 
@@ -32,6 +33,8 @@ function ScoreBadge({ score }: { score: number }) {
 
 export default function ChallengeMode() {
   const [targets, setTargets] = useState<City[]>(pickTargets)
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { Promise.resolve().then(() => setMounted(true)) }, [])
   const [round, setRound] = useState(0)               // 0–9
   const [results, setResults] = useState<RoundResult[]>([])
   const [roundState, setRoundState] = useState<'guessing' | 'revealed'>('guessing')
@@ -122,8 +125,11 @@ export default function ChallengeMode() {
   const roundResult = results[round - (roundState === 'revealed' ? 0 : 1)]
   const currentResult = roundState === 'revealed' ? results[results.length - 1] : null
 
+  if (!mounted) return <><NavBar /><div style={{ minHeight: '100dvh', background: '#0a0f1e' }} /></>
+
   return (
-    <div style={{ background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit', paddingBottom: 48 }}>
+    <div className={k.page} style={{ background: '#0a0f1e', minHeight: '100vh', fontFamily: 'inherit', paddingBottom: 48 }}>
+      <NavBar />
       <style>{`
         .geo-input::placeholder { color: #4a5568; }
         .geo-input:focus { outline: none; border-color: #dc2626 !important; }
@@ -132,19 +138,12 @@ export default function ChallengeMode() {
 
       <div style={{ maxWidth: 560, margin: '0 auto', padding: '0 20px' }}>
 
-        {/* Header */}
-        <div style={{ padding: '16px 0 14px', borderBottom: '1px solid #1e2d4a', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</Link>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: 'white' }}>Population Challenge</div>
-            <div style={{ fontSize: 11, color: '#4a5568', marginTop: 1 }}>10 rounds · one guess each · lowest score wins</div>
+        <Title title="Population Challenge" sub="Ten target cities. Name a city with as close a population as you can. One guess each, lowest total wins." />
+        {finished && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '-4px 0 12px' }}>
+            <button type="button" className={k.btn} onClick={restart}>Play again</button>
           </div>
-          {finished && (
-            <button onClick={restart} style={{ background: '#1e2d4a', border: 'none', borderRadius: 8, padding: '7px 12px', fontSize: 12, fontWeight: 700, color: '#8899bb', cursor: 'pointer' }}>
-              🔄 Play again
-            </button>
-          )}
-        </div>
+        )}
 
         {/* Progress bar */}
         {!finished && (

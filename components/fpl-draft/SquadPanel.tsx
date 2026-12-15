@@ -1,135 +1,61 @@
 'use client'
-import React, { useMemo, useState } from 'react'
-import PlayerCard, { type FplPlayer } from './PlayerCard'
+import React, { useState } from 'react'
+import { Seg, Chevron } from '@/components/ui/kit'
+import type { FplPlayer } from './PlayerCard'
+import d from './FplDraft.module.css'
 
 type Position = FplPlayer['position']
+const ORDER: Position[] = ['GKP', 'DEF', 'MID', 'FWD']
+const WORD: Record<Position, string> = { GKP: 'Goalkeeper', DEF: 'Defender', MID: 'Midfielder', FWD: 'Forward' }
+const SHORT: Record<Position, string> = { GKP: 'GK', DEF: 'DEF', MID: 'MID', FWD: 'FWD' }
 
-export default function SquadPanel({
-  team,
-  season,
-  squad,
-  pickedIds,
-  pickedNames,
-  allowedPositions,
-  revealed = false,
-  onPick,
-}: {
+/** This round's squad as a golf-style card of plain rows. Full positions drop out; the list scrolls inside the card. */
+export default function SquadPanel({ team, season, round, spinning, squad, pickedIds, pickedNames, allowedPositions, onPick }: {
   team: string
   season: string
+  round: number
+  spinning: boolean
   squad: FplPlayer[]
   pickedIds: Set<string>
   pickedNames: Set<string>
   allowedPositions: Record<Position, boolean>
-  revealed?: boolean
   onPick: (player: FplPlayer) => void
 }) {
   const [filter, setFilter] = useState<Position | 'ALL'>('ALL')
-
-  const ordered = useMemo(() => {
-    const order: Position[] = ['GKP', 'DEF', 'MID', 'FWD']
-    return [...squad].sort((a, b) => {
-      const da = order.indexOf(a.position) - order.indexOf(b.position)
-      if (da !== 0) return da
-      return a.name.localeCompare(b.name)
-    })
-  }, [squad])
-
-  const filtered = filter === 'ALL'
-    ? ordered
-    : ordered.filter(p => p.position === filter)
-
-  const filterChip = (label: string, value: Position | 'ALL') => {
-    const active = filter === value
-    return (
-      <button
-        key={value}
-        onClick={() => setFilter(value)}
-        style={{
-          background: active ? 'rgba(220,38,38,0.15)' : 'rgba(255,255,255,0.04)',
-          border: `1px solid ${active ? 'rgba(220,38,38,0.5)' : '#1e2d4a'}`,
-          color: active ? '#dc2626' : '#8899bb',
-          borderRadius: 6,
-          padding: '4px 10px',
-          fontSize: 11,
-          fontWeight: 800,
-          cursor: 'pointer',
-          letterSpacing: '0.05em',
-          fontFamily: 'inherit',
-        }}
-      >
-        {label}
-      </button>
-    )
-  }
+  const open = ORDER.filter(p => allowedPositions[p])
+  const players = squad
+    .filter(p => allowedPositions[p.position] && (filter === 'ALL' || p.position === filter))
+    .sort((a, b) => ORDER.indexOf(a.position) - ORDER.indexOf(b.position) || a.name.localeCompare(b.name))
 
   return (
-    <div style={{
-      background: '#0a0f1e',
-      border: '1px solid #1e2d4a',
-      borderRadius: 14,
-      padding: '16px 16px 14px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 12,
-      minHeight: 0,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <div style={{ fontSize: 20, fontWeight: 900, color: 'white' }}>{team}</div>
-        <div style={{ fontSize: 13, color: '#8899bb', fontWeight: 600 }}>{season}</div>
+    <section className={d.card + ' ' + d.squadCard} aria-live="polite">
+      <div className={d.cardHead}>
+        <span className={d.cardT} data-spin={spinning || undefined}>{team}</span>
+        <span className={d.cardSub}>{season}</span>
+        <span className={d.pill}>Round {round} of 11</span>
       </div>
-
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {filterChip('All', 'ALL')}
-        {(['GKP', 'DEF', 'MID', 'FWD'] as Position[]).map(p => filterChip(p, p))}
+      <div className={d.filter}>
+        <Seg
+          label="Show position"
+          value={filter}
+          onChange={v => setFilter(v as Position | 'ALL')}
+          options={[{ v: 'ALL', l: 'All' }, ...open.map(p => ({ v: p, l: SHORT[p] }))]}
+        />
       </div>
-
-      <div style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        overflowY: 'auto',
-        maxHeight: 'min(520px, 60vh)',
-        paddingRight: 4,
-      }}>
-        {filtered.length === 0 && (
-          <div style={{ fontSize: 12, color: '#4a5568', textAlign: 'center', padding: '20px 0' }}>
-            No players in this position.
-          </div>
-        )}
-        {filtered.map(p => {
-          const alreadyPicked = pickedIds.has(p.id) || pickedNames.has(p.name.toLowerCase())
-          const blocked = !allowedPositions[p.position]
-          const disabled = alreadyPicked || blocked
-          const reason = alreadyPicked
-            ? 'Already in your XI'
-            : blocked
-            ? `Formation would be invalid if you pick another ${p.position}`
-            : undefined
+      <div className={d.list}>
+        {spinning && <div className={d.empty}>Drawing a squad…</div>}
+        {!spinning && players.length === 0 && <div className={d.empty}>No {filter === 'ALL' ? 'players' : WORD[filter].toLowerCase() + 's'} you can use in this squad.</div>}
+        {!spinning && players.map(p => {
+          const taken = pickedIds.has(p.id) || pickedNames.has(p.name.toLowerCase())
           return (
-            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <PlayerCard
-                  player={p}
-                  disabled={disabled}
-                  reason={reason}
-                  onPick={onPick}
-                />
-              </div>
-              {revealed && (
-                <div style={{
-                  fontSize: 13,
-                  fontWeight: 900,
-                  color: 'white',
-                  minWidth: 40,
-                  textAlign: 'right',
-                }}>
-                  {p.fpl_points}
-                </div>
-              )}
-            </div>
+            <button key={p.id} type="button" className={d.row} disabled={taken} onClick={() => onPick(p)}>
+              <span className={d.rowT}>{p.name}</span>
+              <span className={d.rowV}>{taken ? 'In your XI' : WORD[p.position]}</span>
+              {!taken && <span className={d.chev}><Chevron /></span>}
+            </button>
           )
         })}
       </div>
-    </div>
+    </section>
   )
 }

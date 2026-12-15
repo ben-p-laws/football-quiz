@@ -11,7 +11,8 @@ import {
   formatPopGuess,
 } from '@/lib/geo/circle-puzzles'
 import { diffColor } from '@/lib/geo/city-data'
-import Link from 'next/link'
+import NavBar from '@/components/NavBar'
+import { Title, k } from '@/components/ui/kit'
 
 const CircleMapView = dynamic(() => import('./CircleMapView'), {
   ssr: false,
@@ -169,25 +170,12 @@ export default function PopulationCircle() {
   const maxBinCount  = stats ? Math.max(...BINS.map(b => stats[b.key] ?? 0), 1) : 1
 
   return (
-    <div style={s.page}>
+    <div className={k.page} style={s.page}>
+      <NavBar />
 
       <div style={s.inner}>
-        <div style={s.header}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Link href="/" style={{ color: '#4a5568', textDecoration: 'none', fontSize: 20, lineHeight: 1 }}>←</Link>
-              <div>
-                <div style={{ fontSize: 18, fontWeight: 900, color: 'white', letterSpacing: '-0.5px' }}>Population Circle</div>
-                <div style={{ fontSize: 11, color: '#4a5568' }}>{mode === 'daily' ? 'Daily puzzle' : 'Free mode'}</div>
-              </div>
-            </div>
-            {mode === 'free' && (
-              <span style={{ fontSize: 11, color: '#4a5568', fontWeight: 600 }}>
-                {Math.min(freeIndex + 1, FREE_POOL_SIZE)} / {FREE_POOL_SIZE}
-              </span>
-            )}
-          </div>
-        </div>
+        <Title title="Population Circle" sub={mode === 'daily' ? 'Daily puzzle. How many people live inside the circle?' : `Free play · ${Math.min(freeIndex + 1, FREE_POOL_SIZE)} of ${FREE_POOL_SIZE}`} />
+        <div style={{ height: 14 }} />
 
         {freeExhausted ? (
           <div style={{ background: '#111827', border: '1px solid #1e2d4a', borderRadius: 14, padding: '40px 20px', textAlign: 'center', marginBottom: 14 }}>
@@ -224,12 +212,7 @@ export default function PopulationCircle() {
             <button
               onClick={handleSubmit}
               disabled={!canSubmit}
-              style={{
-                width: '100%', background: canSubmit ? '#dc2626' : '#1e2d4a', border: 'none',
-                borderRadius: 10, padding: '13px', color: canSubmit ? 'white' : '#4a5568',
-                fontSize: 14, fontWeight: 800, cursor: canSubmit ? 'pointer' : 'not-allowed',
-                fontFamily: 'inherit', transition: 'background 0.15s',
-              }}
+              className={k.btn + ' ' + k.btnBlock}
             >
               Submit guess
             </button>

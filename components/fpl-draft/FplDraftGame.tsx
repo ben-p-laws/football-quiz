@@ -1,9 +1,10 @@
 'use client'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import NavBar from '@/components/NavBar'
+import { Page, Title, Group, Row, HowTo, Icon, k } from '@/components/ui/kit'
+import d from './FplDraft.module.css'
 import { supabase } from '@/lib/supabase'
-import PitchView, { type PitchSlot } from './PitchView'
+import PitchView, { pitchName, type PitchSlot } from './PitchView'
 import SquadPanel from './SquadPanel'
 import type { FplPlayer } from './PlayerCard'
 
@@ -84,25 +85,7 @@ function allowedPositions(picks: FplPlayer[]): Record<Position, boolean> {
   return out
 }
 
-/** After all 11 picks, find a valid formation. Returns null if none. */
-function findFormation(picks: FplPlayer[]): Formation | null {
-  if (picks.length !== 11) return null
-  const c = countByPosition(picks)
-  return FORMATIONS.find(([g, d, m, f]) =>
-    c.GKP === g && c.DEF === d && c.MID === m && c.FWD === f
-  ) ?? null
-}
 
-// Build a fixed pitch with empty slots based on the chosen formation; placeholder
-// shows projected formation while in progress.
-function projectedFormation(picks: FplPlayer[]): Formation {
-  const c = countByPosition(picks)
-  // Choose the first formation that the picks fit into (counts ≤ formation slots).
-  const fit = FORMATIONS.find(([g, d, m, f]) =>
-    c.GKP <= g && c.DEF <= d && c.MID <= m && c.FWD <= f
-  )
-  return fit ?? [1, 4, 4, 2]
-}
 
 // Always emit max possible slots — PitchView trims based on viable formations
 const MAX_SLOTS: Record<Position, number> = { GKP: 1, DEF: 5, MID: 5, FWD: 3 }
@@ -149,6 +132,8 @@ function pickRounds(allPlayers: FplPlayer[]): TeamSeason[] {
 export default function FplDraftGame() {
   const router = useRouter()
   const [state, setState] = useState<GameState>('loading')
+  const [howOpen, setHowOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [allPlayers, setAllPlayers] = useState<FplPlayer[]>([])
   const [rounds, setRounds] = useState<TeamSeason[]>([])
   const [picks, setPicks] = useState<FplPlayer[]>([])
@@ -215,12 +200,11 @@ export default function FplDraftGame() {
     }
     load()
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Fetch leaderboard whenever lobby is shown
   useEffect(() => {
-    if (state !== 'lobby') return
+    if (state !== 'lobby' && state !== 'name-entry') return
     supabase
       .from('fpl_draft_leaderboard')
       .select('device_id, name, best_score')
@@ -264,12 +248,11 @@ export default function FplDraftGame() {
     setTimeout(spin, 40)
   }, [])
 
-  function confirmName() {
-    const n = nameInput.trim()
-    if (!n) return
-    localStorage.setItem(LS_NAME, n)
-    setName(n)
-    startGame()
+
+  function restartNow() {
+    const r = pickRounds(allPlayers)
+    setRounds(r); setPicks([]); setPickedNames(new Set()); setRoundIdx(0); setNewBest(false); setRevealedCount(0); setMenuOpen(false)
+    beginRound(0, r)
   }
 
   // ── Current round data ──
@@ -311,6 +294,7 @@ export default function FplDraftGame() {
       setBest(total)
     }
     setNewBest(isNewBest)
+    setMenuOpen(false)
     setState('end')
 
     // Animate reveal
@@ -393,423 +377,210 @@ export default function FplDraftGame() {
 
   // ── Render ──
   if (state === 'loading') {
-    return (
-      <>
-        <NavBar />
-        <div style={pageStyle}>
-          <div style={{ color: '#8899bb', fontSize: 14, padding: 40 }}>Loading…</div>
-        </div>
-      </>
-    )
+    return <Page><Title title="FPL Draft" sub="Loading the squads…" /></Page>
   }
 
   if (state === 'no-data') {
+    return <Page><Title title="FPL Draft" sub="We're still loading the squads. Pop back shortly and you'll be drafting your ultimate XI." /></Page>
+  }
+
+  // Lobby (and first-time name entry): Minimise design language
+  if (state === 'name-entry' || state === 'lobby') {
+    const needName = state === 'name-entry' || !name
+    const play = () => {
+      if (needName) {
+        const n = nameInput.trim()
+        if (!n) return
+        localStorage.setItem(LS_NAME, n); setName(n)
+      }
+      const r = rounds.length && state === 'lobby' ? rounds : pickRounds(allPlayers)
+      if (r !== rounds) { setRounds(r); setPicks([]); setPickedNames(new Set()); setRoundIdx(0); setNewBest(false); setRevealedCount(0) }
+      beginRound(0, r)
+    }
+    const myIdx = leaderboard ? leaderboard.findIndex(e => e.device_id === deviceId) : -1
     return (
-      <>
-        <NavBar />
-        <div style={pageStyle}>
-          <div style={{ ...cardStyle, maxWidth: 480, margin: '40px auto' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 6 }}>
-              FPL Draft 11
-            </div>
-            <div style={{ fontSize: 22, fontWeight: 900, color: 'white', marginBottom: 10 }}>
-              Data coming soon
-            </div>
-            <div style={{ fontSize: 13, color: '#8899bb', lineHeight: 1.6 }}>
-              We&apos;re still loading the squads. Pop back shortly and you&apos;ll be drafting your ultimate XI.
-            </div>
+      <Page>
+        <Title title="FPL Draft" sub="Eleven rounds, a random team and season each time. Pick one player per round and build the highest-scoring XI." />
+        <section className={k.hero} aria-label="New draft">
+          <div className={d.slot} aria-hidden="true">
+            <span className={k.eyebrow}>Round 1 of 11</span>
+            <span className={d.slotTeam}>Arsenal</span>
+            <span className={d.slotSeason}>2003/04</span>
           </div>
+          <div className={k.heroFoot}>
+            {needName
+              ? <input className={k.input} value={nameInput} onChange={e => setNameInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && play()} maxLength={20} placeholder="Your name, e.g. Big Sam" aria-label="Your name" style={{ flex: 1, minWidth: 0 }} />
+              : <div className={k.heroText}>Playing as <b style={{ color: '#fff' }}>{name}</b>{best ? ` · best ${best}` : ''}</div>}
+            <button type="button" className={k.btn} onClick={play} disabled={needName && !nameInput.trim()}>Draft</button>
+          </div>
+        </section>
+        <Group label="Rules">
+          <HowTo open={howOpen} onToggle={() => setHowOpen(v => !v)}>
+            <p>Each round a slot machine lands on a Premier League team and season. Pick one player from that squad.</p>
+            <p>Formation rules apply: you must finish with a valid XI, so positions close as you fill them.</p>
+            <p>Points stay hidden until the end, then your XI is revealed one by one. Highest total wins.</p>
+          </HowTo>
+          {best ? <Row icon="trophy" label="Your best" value={best} /> : null}
+        </Group>
+        <h2 className={k.sec}>Leaderboard{myIdx >= 0 ? ` · you're #${myIdx + 1}` : ''}</h2>
+        <div className={k.group + ' ' + k.lbCompact}>
+          {leaderboard === null && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>Loading…</span></div>}
+          {leaderboard?.length === 0 && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>No entries yet. You could be first.</span></div>}
+          {leaderboard?.slice(0, 10).map((e, i) => {
+            const me = e.device_id === deviceId
+            return <div key={e.device_id} className={k.row + (me ? ' ' + k.me : '')}>
+              <span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span>
+              <span className={k.rowT}>{e.name}</span>
+              <span className={k.rowV} data-me={me || undefined}>{e.best_score}</span>
+            </div>
+          })}
         </div>
-      </>
+      </Page>
     )
   }
 
-  if (state === 'name-entry') {
-    return (
-      <>
-        <NavBar />
-        <div style={pageStyle}>
-          <div style={{ ...cardStyle, maxWidth: 420, margin: '60px auto' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-              FPL Draft 11
-            </div>
-            <h1 style={{ fontSize: 26, fontWeight: 900, color: 'white', margin: '6px 0 4px', letterSpacing: '-0.5px' }}>
-              Pick a display name
-            </h1>
-            <p style={{ fontSize: 13, color: '#8899bb', margin: '0 0 18px', lineHeight: 1.5 }}>
-              Used on the leaderboard. You can&apos;t skip — but you can be Brian.
-            </p>
-            <input
-              autoFocus
-              value={nameInput}
-              onChange={e => setNameInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && confirmName()}
-              maxLength={20}
-              placeholder="e.g. Big Sam"
-              style={inputStyle}
-            />
-            <button
-              onClick={confirmName}
-              disabled={!nameInput.trim()}
-              style={{ ...primaryButton, marginTop: 14, opacity: nameInput.trim() ? 1 : 0.5, cursor: nameInput.trim() ? 'pointer' : 'not-allowed' }}
-            >
-              Start drafting →
-            </button>
-          </div>
-        </div>
-      </>
-    )
-  }
-
-  // lobby — instructions before first pick
-  if (state === 'lobby') {
-    return (
-      <>
-        <NavBar />
-        <div style={pageStyle}>
-          <div style={{ maxWidth: 560, margin: '0 auto', padding: '40px 18px 60px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase' }}>FPL Draft 11</div>
-              <h1 style={{ fontSize: 34, fontWeight: 900, color: 'white', margin: '6px 0 0', letterSpacing: '-1px', lineHeight: 1.1 }}>
-                Draft the ultimate FPL XI
-              </h1>
-              <p style={{ fontSize: 14, color: '#8899bb', marginTop: 10, lineHeight: 1.6 }}>
-                11 rounds. Each round a random Premier League team &amp; season is revealed. Pick one player from that squad. Scores are hidden until the end, maximise your total FPL points.
-              </p>
-            </div>
-            <div style={{ background: '#111827', border: '1px solid #1e2d4a', borderRadius: 14, padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {([
-                ['🎰', 'Each round, a slot machine reveals a random team & season'],
-                ['📋', 'Pick one player from that squad to fill your XI'],
-                ['📐', 'Formation rules apply, you must end with a valid 11'],
-                ['🏆', 'Scores revealed at the end — compete for the leaderboard'],
-              ] as [string, string][]).map(([icon, text], i) => (
-                <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                  <span style={{ fontSize: 18, lineHeight: 1.4, flexShrink: 0 }}>{icon}</span>
-                  <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5 }}>{text}</span>
-                </div>
-              ))}
-            </div>
-            <button onClick={() => beginRound(0, rounds)} style={{ ...primaryButton, fontSize: 16, padding: '16px 0' }}>
-              Start Draft →
-            </button>
-            {name && (
-              <div style={{ textAlign: 'center', fontSize: 12, color: '#4a5568' }}>
-                Playing as <span style={{ color: 'white', fontWeight: 700 }}>{name}</span>
-              </div>
-            )}
-
-            {/* Leaderboard */}
-            {leaderboard !== null && (
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 10 }}>
-                  Leaderboard
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {leaderboard.length === 0 && (
-                    <div style={{ fontSize: 12, color: '#4a5568', textAlign: 'center', padding: '12px 0' }}>No entries yet — you could be first!</div>
-                  )}
-                  {leaderboard.map((entry, i) => {
-                    const isMe = entry.device_id === deviceId
-                    return (
-                      <div key={entry.device_id} style={{
-                        display: 'flex', alignItems: 'center', gap: 10,
-                        padding: '8px 12px',
-                        background: isMe ? 'rgba(220,38,38,0.08)' : 'rgba(255,255,255,0.02)',
-                        border: `1px solid ${isMe ? 'rgba(220,38,38,0.25)' : '#1e2d4a'}`,
-                        borderRadius: 8,
-                      }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#4a5568', minWidth: 18, textAlign: 'right' }}>{i + 1}</div>
-                        <div style={{ flex: 1, fontSize: 13, fontWeight: 700, color: isMe ? 'white' : '#aabbcc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.name}</div>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: isMe ? '#dc2626' : 'white' }}>{entry.best_score}</div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </>
-    )
-  }
-
-  // ── End screen ──────────────────────────────────────────────────────────
+  // ── Full time ───────────────────────────────────────────────────────────
   if (state === 'end') {
     const endSlots = buildSlots(picks, true)
-    // Reveal the nth filled slot (not nth array index — empty slots skew the count)
     let filledSeen = 0
+    let shownTotal = 0
     const slotsForDisplay = endSlots.map((s) => {
       if (!s.player) return s
       filledSeen++
-      return { ...s, revealed: filledSeen <= revealedCount }
+      const revealed = filledSeen <= revealedCount
+      if (revealed) shownTotal += s.player.fpl_points
+      return { ...s, revealed }
     })
     const revealComplete = revealedCount >= picks.length
+    const c = countByPosition(picks)
+    const shape = `${c.DEF}-${c.MID}-${c.FWD}`
+    // Pick by pick: what you took, and the best player you could have taken that round
+    const review = picks.map((p, i) => {
+      const r = rounds[i]
+      const before = picks.slice(0, i)
+      const ok = allowedPositions(before)
+      const takenNames = new Set(before.map(x => x.name.toLowerCase()))
+      const options = r ? allPlayers.filter(x => x.team === r.team && x.season === r.season && ok[x.position] && !takenNames.has(x.name.toLowerCase())) : []
+      const top = options.reduce<FplPlayer | null>((m, x) => (!m || x.fpl_points > m.fpl_points ? x : m), null)
+      return { p, top }
+    })
+    const bestPick = picks.reduce<FplPlayer | null>((m, p) => (!m || p.fpl_points > m.fpl_points ? p : m), null)
+    const perfect = review.filter(r => r.top && r.top.id === r.p.id).length
+    const left = review.reduce((sum, r) => sum + (r.top ? r.top.fpl_points - r.p.fpl_points : 0), 0)
+    const myIdx = leaderboard ? leaderboard.findIndex(e => e.device_id === deviceId) : -1
 
     return (
-      <>
-        <NavBar />
-        <div style={pageStyle}>
-          <div style={{ maxWidth: 560, margin: '0 auto', width: '100%', padding: '12px 20px 40px' }}>
-            {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase' }}>FPL Draft 11</div>
-                <div style={{ fontSize: 18, fontWeight: 900, color: 'white', letterSpacing: '-0.5px' }}>Final XI</div>
-              </div>
-              <div style={{ flex: 1 }} />
-              {name && <div style={{ fontSize: 11, color: '#4a5568' }}>Hi, <span style={{ color: 'white', fontWeight: 700 }}>{name}</span></div>}
-              <button onClick={() => router.push('/fpl-draft/leaderboard')} style={ghostButton}>Leaderboard</button>
-              <button onClick={() => startGame()} style={ghostButton}>Restart</button>
+      <Page>
+        <div className={k.hud}>
+          <div className={k.hudMain}>
+            <div className={k.hudStep}>Full time · FPL Draft</div>
+            <div className={k.hudLine} aria-live="polite">
+              <span className={k.hudScore}>{shownTotal}<span style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,.35)' }}> pts</span></span>
+              <span className={k.hudPb} style={newBest && revealComplete ? { color: '#4ade80' } : undefined}>
+                {!revealComplete ? 'counting…' : newBest ? 'new best' : best ? `best ${best}` : ''}{submitting ? ' · saving' : ''}
+              </span>
             </div>
-
-            {/* Progress bar — all filled */}
-            <div style={{ display: 'flex', gap: 4, marginBottom: 14 }}>
-              {Array.from({ length: 11 }, (_, i) => (
-                <div key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: '#dc2626' }} />
-              ))}
-            </div>
-
-            {/* Total score */}
-            <div style={{ textAlign: 'center', padding: '6px 0 14px', minHeight: 68 }}>
-              {revealComplete ? (
-                <>
-                  <div style={{ fontSize: 52, fontWeight: 900, color: 'white', letterSpacing: '-2px', lineHeight: 1 }}>
-                    {totalScore}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#8899bb', marginTop: 5 }}>
-                    {newBest ? '🎉 New personal best!' : best != null ? `Personal best: ${best}` : 'First run!'}
-                    {submitting && <span style={{ color: '#4a5568', marginLeft: 8 }}>Saving…</span>}
-                  </div>
-                </>
-              ) : (
-                <div style={{ fontSize: 13, color: '#4a5568', paddingTop: 24 }}>Revealing scores…</div>
-              )}
-            </div>
-
-            {/* Vertical pitch with scores */}
-            <PitchView slots={slotsForDisplay} vertical />
-
-            {/* Buttons */}
-            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-              <button onClick={handleWhatsApp} style={{
-                flex: 1,
-                background: 'rgba(37,211,102,0.1)',
-                border: '1px solid rgba(37,211,102,0.35)',
-                color: '#25d366',
-                padding: '11px',
-                borderRadius: 10,
-                fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-                WhatsApp
-              </button>
-              <button onClick={handleRetweet} style={{
-                flex: 1,
-                background: 'rgba(29,161,242,0.1)',
-                border: '1px solid rgba(29,161,242,0.35)',
-                color: '#1da1f2',
-                padding: '11px',
-                borderRadius: 10,
-                fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-                Retweet
-              </button>
-              <button onClick={() => startGame()} style={{ ...primaryButton, flex: 1 }}>
-                Play Again
-              </button>
-            </div>
-
-            {/* Mini leaderboard */}
-            {leaderboard !== null && (
-              <div style={{ marginTop: 24 }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 10 }}>
-                  Leaderboard
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {leaderboard.length === 0 && (
-                    <div style={{ fontSize: 12, color: '#4a5568', textAlign: 'center', padding: '12px 0' }}>No entries yet — you could be first!</div>
-                  )}
-                  {leaderboard.map((entry, i) => {
-                    const isMe = entry.device_id === deviceId
-                    return (
-                      <div key={entry.device_id} style={{
-                        display: 'flex', alignItems: 'center', gap: 10,
-                        padding: '8px 12px',
-                        background: isMe ? 'rgba(220,38,38,0.08)' : 'rgba(255,255,255,0.02)',
-                        border: `1px solid ${isMe ? 'rgba(220,38,38,0.25)' : '#1e2d4a'}`,
-                        borderRadius: 8,
-                      }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#4a5568', minWidth: 18, textAlign: 'right' }}>
-                          {i + 1}
-                        </div>
-                        <div style={{ flex: 1, fontSize: 13, fontWeight: 700, color: isMe ? 'white' : '#aabbcc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {entry.name}
-                        </div>
-                        <div style={{ fontSize: 14, fontWeight: 900, color: isMe ? '#dc2626' : 'white' }}>
-                          {entry.best_score}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         </div>
-      </>
-    )
-  }
 
-  // spinning / playing — always show split layout
-  const slots = buildSlots(picks, false)
-  const slotsForDisplay = slots
+        <div style={{ marginTop: 8 }}><PitchView slots={slotsForDisplay} showPoints pill={shape} /></div>
 
-  return (
-    <>
-      <NavBar />
-      <div style={pageStyle}>
-        <div style={{ maxWidth: 560, margin: '0 auto', width: '100%', padding: '12px 20px 40px' }}>
-          {/* Header bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase' }}>FPL Draft 11</div>
-              <div style={{ fontSize: 18, fontWeight: 900, color: 'white', letterSpacing: '-0.5px' }}>
-                {`Pick ${Math.min(roundIdx + 1, 11)} of 11`}
-              </div>
+        {revealComplete && <>
+          <div className={d.pair}>
+            <div className={d.card + ' ' + d.tile}>
+              <div className={d.tileT}>Best pick</div>
+              <div className={d.tileBig}>{bestPick?.fpl_points ?? 0}</div>
+              <div className={d.tileSub}>{bestPick?.name}</div>
             </div>
-            <div style={{ flex: 1 }} />
-            {name && <div style={{ fontSize: 11, color: '#4a5568' }}>Hi, <span style={{ color: 'white', fontWeight: 700 }}>{name}</span></div>}
-            <button onClick={() => router.push('/fpl-draft/leaderboard')} style={ghostButton}>Leaderboard</button>
-            <button onClick={() => startGame()} style={ghostButton}>Restart</button>
+            <div className={d.card + ' ' + d.tile}>
+              <div className={d.tileT}>Left on the table</div>
+              <div className={d.tileBig}>{left}</div>
+              <div className={d.tileSub}>{perfect} of 11 were the best</div>
+            </div>
           </div>
 
-          {/* Progress bar */}
-          <div style={{ display: 'flex', gap: 4, marginBottom: 12 }}>
-            {Array.from({ length: 11 }, (_, i) => (
-              <div key={i} style={{ flex: 1, height: 3, borderRadius: 2, background: i < picks.length ? '#dc2626' : '#1e2d4a' }} />
+          <div className={d.actions}>
+            <button type="button" className={k.btn} onClick={restartNow}>Draft again</button>
+            <button type="button" className={k.btn + ' ' + k.btnGhost} onClick={handleWhatsApp}>Share</button>
+          </div>
+
+          <h2 className={d.sec}>Pick by pick</h2>
+          <div className={d.group}>
+            {review.map(({ p, top }) => (
+              <div key={p.id} className={d.row + ' ' + d.reviewRow}>
+                <span className={d.rowT}>
+                  {p.name}
+                  <span className={d.rowSub}>
+                    {p.team} {p.season} · {top && top.id !== p.id ? <>missed <b>{pitchName(top.name)} {top.fpl_points}</b></> : 'the best on offer'}
+                  </span>
+                </span>
+                <span className={d.rowPts}>{p.fpl_points}</span>
+              </div>
             ))}
           </div>
 
-          {/* Horizontal formation strip */}
-          <PitchView slots={slotsForDisplay} />
-
-          {/* Action panel below formation */}
-          <div style={{ marginTop: 12 }}>
-            {state === 'spinning' && spinDisplay && (
-              <div style={{
-                background: '#111827',
-                border: '1px solid #1e2d4a',
-                borderRadius: 14,
-                padding: '28px 18px',
-                textAlign: 'center',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-              }}>
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-                  Round {roundIdx + 1}
-                </div>
-                <div style={{ fontSize: 11, color: '#4a5568', marginBottom: 8 }}>Drawing team…</div>
-                <div style={{
-                  fontSize: 26,
-                  fontWeight: 900,
-                  color: 'white',
-                  letterSpacing: '-0.5px',
-                  lineHeight: 1.2,
-                  minHeight: 36,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
-                  {spinDisplay.team}
-                </div>
-                <div style={{ fontSize: 14, color: '#8899bb', fontWeight: 700 }}>{spinDisplay.season}</div>
+          <h2 className={d.sec}>Leaderboard{myIdx >= 0 ? ` · you're #${myIdx + 1}` : ''}</h2>
+          <div className={k.group + ' ' + k.lbCompact}>
+            {leaderboard === null && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>Loading…</span></div>}
+            {leaderboard?.slice(0, 10).map((e, i) => {
+              const me = e.device_id === deviceId
+              return <div key={e.device_id} className={k.row + (me ? ' ' + k.me : '')}>
+                <span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span>
+                <span className={k.rowT}>{e.name}</span>
+                <span className={k.rowV} data-me={me || undefined}>{e.best_score}</span>
               </div>
-            )}
-            {state === 'playing' && currentRound && (
-              <SquadPanel
-                team={currentRound.team}
-                season={currentRound.season}
-                squad={currentSquad}
-                pickedIds={pickedIds}
-                pickedNames={pickedNames}
-                allowedPositions={allowed}
-                onPick={handlePick}
-              />
-            )}
+            })}
+            {leaderboard && myIdx < 0 && <div className={k.row + ' ' + k.me}>
+              <span className={k.pos}>20+</span><span className={k.rowT}>{name || 'You'}</span><span className={k.rowV} data-me>{totalScore}</span>
+            </div>}
           </div>
+          <Group>
+            <Row icon="trophy" label="Full leaderboard" chevron onClick={() => router.push('/fpl-draft/leaderboard')} />
+            <Row icon="share" label="Post on X" chevron onClick={handleRetweet} />
+          </Group>
+        </>}
+      </Page>
+    )
+  }
+
+  // ── Drafting ────────────────────────────────────────────────────────────
+  const slots = buildSlots(picks, false)
+  const spinning = state === 'spinning'
+  const shown = spinning ? spinDisplay : currentRound
+
+  return (
+    <Page>
+      <div className={k.hud}>
+        <div className={k.hudMain}>
+          <div className={k.hudStep}>{name ? `${name} · ` : ''}FPL Draft</div>
+          <div className={k.hudLine}><span className={k.hudScore}>Pick {Math.min(roundIdx + 1, 11)}<span style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,.35)' }}> of 11</span></span>{best ? <span className={k.hudPb}>best {best}</span> : null}</div>
+        </div>
+        <button type="button" className={k.restartBtn} onClick={restartNow} aria-label="Restart"><span className={k.restartIco}><Icon name="restart" size={17} /></span>Restart</button>
+        <div className={k.menuWrap}>
+          <button type="button" className={k.menuBtn} aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}><Icon name="dots" /></button>
+          {menuOpen && <div className={k.menu}>
+            <Row icon="trophy" label="Leaderboard" onClick={() => router.push('/fpl-draft/leaderboard')} />
+            <Row icon="list" label="Back to lobby" onClick={() => { setMenuOpen(false); startGame() }} />
+          </div>}
         </div>
       </div>
-    </>
+
+      <div className={d.pitchWrap}>
+        <PitchView slots={slots} newId={picks[picks.length - 1]?.id} pill={`${picks.length} of 11`} />
+      </div>
+
+      <SquadPanel
+        key={roundIdx}
+        team={shown?.team ?? ''}
+        season={shown?.season ?? ''}
+        round={roundIdx + 1}
+        spinning={spinning || !currentRound}
+        squad={currentSquad}
+        pickedIds={pickedIds}
+        pickedNames={pickedNames}
+        allowedPositions={allowed}
+        onPick={handlePick}
+      />
+    </Page>
   )
-}
-
-
-// ── Shared styles ──────────────────────────────────────────────────────────
-
-const POS_TEXT: Record<Position, string> = {
-  GKP: '#facc15',
-  DEF: '#22c55e',
-  MID: '#38bdf8',
-  FWD: '#dc2626',
-}
-const POS_BG: Record<Position, string> = {
-  GKP: 'rgba(250,204,21,0.15)',
-  DEF: 'rgba(34,197,94,0.15)',
-  MID: 'rgba(56,189,248,0.15)',
-  FWD: 'rgba(220,38,38,0.15)',
-}
-
-const pageStyle: React.CSSProperties = {
-  minHeight: 'calc(100dvh - 56px)',
-  background: '#0a0f1e',
-  color: 'white',
-  fontFamily: 'inherit',
-}
-
-const cardStyle: React.CSSProperties = {
-  background: '#111827',
-  border: '1px solid #1e2d4a',
-  borderRadius: 14,
-  padding: 18,
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  background: '#0a0f1e',
-  border: '1px solid #1e2d4a',
-  borderRadius: 10,
-  padding: '12px 14px',
-  fontSize: 15,
-  color: 'white',
-  outline: 'none',
-  fontFamily: 'inherit',
-  boxSizing: 'border-box',
-}
-
-const primaryButton: React.CSSProperties = {
-  background: '#dc2626',
-  border: 'none',
-  borderRadius: 10,
-  padding: '12px 18px',
-  fontSize: 14,
-  fontWeight: 900,
-  color: 'white',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  width: '100%',
-}
-
-const ghostButton: React.CSSProperties = {
-  background: 'transparent',
-  border: '1px solid #1e2d4a',
-  borderRadius: 8,
-  padding: '6px 12px',
-  fontSize: 12,
-  fontWeight: 700,
-  color: '#8899bb',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
 }

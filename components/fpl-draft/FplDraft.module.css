@@ -1,0 +1,93 @@
+/* FPL Draft — golf lobby design language: picture-led cards with a sentence-case title top-left,
+   a quiet glass pill top-right, plain grouped rows, colour only where it carries meaning. */
+
+/* Lobby hero sample */
+.slot { display: grid; justify-items: center; gap: 2px; padding: 10px 0 4px; text-align: center; }
+.slotTeam { font-size: 34px; font-weight: 800; letter-spacing: -.04em; line-height: 1.05; }
+.slotSeason { font-size: 15px; font-weight: 700; color: #ff6b70; font-variant-numeric: tabular-nums; }
+
+/* ── Card (golf .fg-hc) ── */
+.card {
+  --surface: 20, 24, 36;
+  position: relative; border-radius: 18px; overflow: hidden;
+  background: rgb(var(--surface)); border: 1px solid rgba(255, 255, 255, .08);
+}
+.cardHead { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 12px 6px 14px; }
+.cardT { min-width: 0; font-size: 17px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cardT[data-spin] { color: rgba(255, 255, 255, .5); }
+.cardSub { flex-shrink: 0; font-size: 15px; color: rgba(255, 255, 255, .5); font-variant-numeric: tabular-nums; }
+.pill {
+  flex-shrink: 0; margin-left: auto; padding: 4px 10px; border-radius: 999px;
+  font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .88); font-variant-numeric: tabular-nums;
+  background: rgba(var(--surface), .55); border: 1px solid rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+
+/* ── Pitch card: the picture. Title floats over the grass like the golf hole cards ── */
+.pitchWrap { position: sticky; top: 56px; z-index: 5; margin: 8px -20px 0; padding: 0 20px 10px; background: #0a0f1e; }
+.pitchCard { aspect-ratio: 1.3; }
+.pitchCard .cardHead { position: absolute; inset: 0 0 auto 0; }
+.pitchCard::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(170px 64px at 0 0, rgba(var(--surface), .92) 0%, rgba(var(--surface), .55) 55%, rgba(var(--surface), 0) 100%);
+}
+.grass { position: absolute; inset: 0; width: 100%; height: 100%; }
+.players { position: absolute; inset: 0; z-index: 3; }
+.line { position: absolute; left: 4px; right: 4px; display: flex; justify-content: space-evenly; transform: translateY(-50%); }
+.line[data-pos='FWD'] { top: 25%; }
+.line[data-pos='MID'] { top: 45%; }
+.line[data-pos='DEF'] { top: 64%; }
+.line[data-pos='GKP'] { top: 84%; }
+.man { flex: 0 1 72px; min-width: 0; display: grid; justify-items: center; gap: 2px; }
+.man:only-child { flex-basis: 96px; }
+.man[data-new] { animation: land .55s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes land { from { transform: translateY(-14px) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.shirt { display: block; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+.name {
+  max-width: calc(100% + 6px); padding: 1px 4px 2px; border-radius: 5px;
+  background: rgba(10, 15, 30, .82); color: #fff;
+  font-size: 11.5px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; text-align: center;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: manual;
+}
+.open { width: 22px; height: 22px; border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, .55); }
+.shirtNum { fill: #0a0f1e; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.03em; animation: pop .35s ease-out; transform-box: fill-box; transform-origin: center; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ── Squad card: grouped rows, golf .fg-row ── */
+.squadCard .cardHead { padding-bottom: 8px; }
+.filter { padding: 0 12px 10px; }
+.filter > div { display: flex; width: 100%; }
+.filter button { flex: 1; }
+.list { height: max(266px, calc(100dvh - 57px - 66px - 31px - (min(100vw, 440px) - 40px) / 1.3 - 112px)); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid rgba(255, 255, 255, .07); }
+.row {
+  position: relative; width: 100%; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  background: transparent; border: 0; text-align: left; font: inherit; color: #fff; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; transition: background .25s;
+}
+.row + .row::before { content: ''; position: absolute; left: 14px; right: 0; top: 0; height: 1px; background: rgba(255, 255, 255, .07); }
+.row:active:not(:disabled) { background: rgba(255, 255, 255, .07); transition-duration: 0s; }
+@media (hover: hover) { .row:hover:not(:disabled) { background: rgba(255, 255, 255, .03); } }
+.row:focus-visible { outline: 2px solid #ff6b70; outline-offset: -2px; border-radius: 12px; }
+.row:disabled { cursor: default; }
+.row:disabled .rowT, .row:disabled .rowV { opacity: .4; }
+.rowT { flex: 1; min-width: 0; font-size: 15px; letter-spacing: -.01em; line-height: 1.2; color: rgba(255, 255, 255, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowV { flex-shrink: 0; font-size: 14px; color: rgba(255, 255, 255, .45); }
+.chev { flex-shrink: 0; display: flex; color: rgba(255, 255, 255, .28); }
+.empty { display: grid; place-items: center; height: 100%; padding: 20px; font-size: 14px; color: rgba(255, 255, 255, .45); text-align: center; }
+
+/* ── Full time ── */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.tile { padding: 13px 14px 12px; }
+.tileT { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.tileBig { margin-top: 8px; font-size: 26px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.tileSub { margin-top: 4px; font-size: 13px; color: rgba(255, 255, 255, .5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec { margin: 26px 14px 7px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .45); }
+.group { border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); overflow: hidden; }
+.reviewRow { cursor: default; min-height: 52px; }
+.rowSub { display: block; margin-top: 2px; font-size: 13px; color: rgba(255, 255, 255, .45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowSub b { font-weight: 500; color: rgba(255, 255, 255, .75); }
+.rowPts { flex-shrink: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 10px; margin-top: 16px; }
+.actions > * { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { .man[data-new], .shirtNum { animation: none; } }

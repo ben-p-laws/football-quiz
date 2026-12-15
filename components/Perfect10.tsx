@@ -1,690 +1,295 @@
 'use client'
-import React, { useState, useEffect, useRef } from 'react'
-import NavBar from '@/components/NavBar'
-import { PLAYERS, CATEGORIES, CATEGORY_KEYS, type P10Player, type CategoryKey } from '@/lib/perfect10-players'
+// Perfect 10 — the Minimise design language: a dealt player card, ten lanes to place them in,
+// ratings hidden until the end, then your player's shape as a radar. Restart is one tap.
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { PLAYERS, CATEGORIES, type P10Player } from '@/lib/perfect10-players'
 import { supabase } from '@/lib/supabase'
+import { weekStartIso } from '@/lib/londonWeek'
+import { Page, Title, Group, Row, HowTo, Hero, Seg, Icon, k } from './ui/kit'
+import s from './Perfect10.module.css'
 
-// ── Geometry ─────────────────────────────────────────────────────────────────
+type LbRow = { display_name: string; score: number; created_at?: string }
+type Phase = 'lobby' | 'play' | 'reveal' | 'over'
+const N = CATEGORIES.length
+const BEST_KEY = 'perfect10_best'
+const NAME_KEY = 'perfect10_name'
 
-const SVG_SIZE = 280
-const CX = SVG_SIZE / 2
-const CY = SVG_SIZE / 2
-const R_POLY  = 102
-const R_LABEL = 122  // label anchor distance from centre
+// Rating bands: same palette as Minimise, reversed (high is good here)
+const band = (v: number) => v >= 95 ? '1' : v >= 88 ? '2' : v >= 80 ? '3' : v >= 70 ? '4' : 'out'
+const verdict = (t: number) => t >= 950 ? 'World class' : t >= 900 ? 'Great' : t >= 850 ? 'Good' : t >= 800 ? 'Decent' : t >= 750 ? 'Squad player' : 'Stinker'
 
-function toRad(deg: number) { return (deg * Math.PI) / 180 }
-
-// Corner i: angle = -90 + i*36
-function vertexXY(i: number, r: number) {
-  const a = toRad(-90 + i * 36)
-  return { x: CX + r * Math.cos(a), y: CY + r * Math.sin(a) }
+function bestPerName(rows: LbRow[]) {
+  const seen = new Set<string>(); const out: LbRow[] = []
+  for (const r of rows) { const key = r.display_name.trim().toLowerCase(); if (seen.has(key)) continue; seen.add(key); out.push(r) }
+  return out
 }
-
-// Side i midpoint direction: halfway between vertex i and vertex i+1
-function sideXY(i: number, r: number) {
-  const a = toRad(-90 + (i + 0.5) * 36)
-  return { x: CX + r * Math.cos(a), y: CY + r * Math.sin(a) }
+// ── Radar: the shape of the player you built ────────────────────────────────
+function Radar({ values, size = 220, step = N }: { values: number[]; size?: number; step?: number }) {
+  const c = size / 2, R = size / 2 - 26
+  const pt = (i: number, r: number) => { const a = (-90 + i * 36) * Math.PI / 180; return [c + r * Math.cos(a), c + r * Math.sin(a)] }
+  const ring = (f: number) => Array.from({ length: N }, (_, i) => pt(i, R * f).join(',')).join(' ')
+  const shape = values.map((v, i) => pt(i, i < step ? R * v / 100 : 0).join(',')).join(' ')
+  return (
+    <svg className={s.radar} width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Your player's ratings as a radar chart">
+      {[1, .75, .5].map(f => <polygon key={f} points={ring(f)} fill="none" stroke="rgba(255,255,255,.08)" />)}
+      {Array.from({ length: N }, (_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={c} y1={c} x2={x} y2={y} stroke="rgba(255,255,255,.05)" /> })}
+      <polygon className={s.radarShape} points={shape} />
+      {CATEGORIES.map((cat, i) => {
+        const [x, y] = pt(i, R + 14)
+        return <text key={cat.key} x={x} y={y} textAnchor="middle" dominantBaseline="middle" className={s.radarLabel}>{cat.short}</text>
+      })}
+    </svg>
+  )
 }
-
-const VERTICES = Array.from({ length: 10 }, (_, i) => vertexXY(i, R_POLY))
-const BG_POLY  = VERTICES.map(v => `${v.x},${v.y}`).join(' ')
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function scoreColor(val: number) {
-  if (val >= 95) return '#22c55e'   // green
-  if (val >= 90) return '#16a34a'   // dark green
-  if (val >= 85) return '#eab308'   // yellow
-  if (val >= 80) return '#ca8a04'   // dark yellow
-  if (val >= 75) return '#f97316'   // orange
-  if (val >= 70) return '#ea580c'   // dark orange
-  if (val >= 65) return '#ef4444'   // red
-  return '#b91c1c'                  // dark red
-}
-
-function scoreColorRGB(val: number) {
-  if (val >= 95) return '34,197,94'
-  if (val >= 90) return '22,163,74'
-  if (val >= 85) return '234,179,8'
-  if (val >= 80) return '202,138,4'
-  if (val >= 75) return '249,115,22'
-  if (val >= 70) return '234,88,12'
-  if (val >= 65) return '239,68,68'
-  return '185,28,28'
-}
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-type Phase = 'lobby' | 'playing' | 'reveal' | 'done'
-type LeaderboardRow = { id: string; display_name: string; score: number }
-
-// ── Root component ────────────────────────────────────────────────────────────
 
 export default function Perfect10() {
-  const [phase, setPhase]               = useState<Phase>('lobby')
-  const [playerName, setPlayerName]     = useState(() =>
-    typeof window !== 'undefined' ? (localStorage.getItem('perfect10_name') ?? '') : ''
-  )
-  const [leaderboard, setLeaderboard]   = useState<LeaderboardRow[]>([])
-  const [userBest, setUserBest]         = useState<{ rank: number; row: LeaderboardRow } | null>(null)
-  const [loadingLb, setLoadingLb]       = useState(false)
+  const [phase, setPhase] = useState<Phase>('lobby')
+  const [name, setName] = useState('')
+  const [best, setBest] = useState(0)
+  const [all, setAll] = useState<LbRow[]>([])
+  const [weekly, setWeekly] = useState<LbRow[]>([])
+  const [hasWeek, setHasWeek] = useState(true)
+  const [board, setBoard] = useState<'week' | 'all'>('week')
+  const [showAll, setShowAll] = useState(false)
+  const [how, setHow] = useState(false)
 
-  // Game state
-  const [round, setRound]               = useState(0)
-  const [spinning, setSpinning]         = useState(false)
-  const [spinText, setSpinText]         = useState('???')
-  const [currentPlayer, setCurrentPlayer] = useState<P10Player | null>(null)
-  const [assignments, setAssignments]   = useState<(P10Player | null)[]>(Array(10).fill(null))
-  const [usedIds, setUsedIds]           = useState<Set<string>>(new Set())
-  const [revealStep, setRevealStep]     = useState(-1)
-  const [submitted, setSubmitted]       = useState(false)
-  const [submitting, setSubmitting]     = useState(false)
+  const [slots, setSlots] = useState<(P10Player | null)[]>(Array(N).fill(null))
+  const [deck, setDeck] = useState<P10Player | null>(null)
+  const [shuffle, setShuffle] = useState<string | null>(null)
+  const [step, setStep] = useState(0)
+  const [newBest, setNewBest] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [review, setReview] = useState(false)
+  const [spin, setSpin] = useState(0)
+  const [menu, setMenu] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
 
-  const timerRef        = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const autoSpinPending = useRef(false)
-
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
-
+  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = [] }
+  useEffect(() => () => clearTimers(), [])
   useEffect(() => {
-    if (phase === 'lobby' || phase === 'done') fetchLeaderboard()
-  }, [phase])
+    setName(localStorage.getItem(NAME_KEY) ?? '')
+    setBest(Number(localStorage.getItem(BEST_KEY)) || 0)
+  }, [])
 
-  async function fetchLeaderboard(name?: string) {
-    setLoadingLb(true)
-    const { data } = await supabase
-      .from('perfect10_scores')
-      .select('id, display_name, score')
-      .order('score', { ascending: false })
-      .limit(1000)
-    if (data) {
-      const seen = new Set<string>()
-      const deduped = (data as LeaderboardRow[]).filter(row => {
-        if (seen.has(row.display_name)) return false
-        seen.add(row.display_name)
-        return true
-      })
-      setLeaderboard(deduped.slice(0, 20))
+  const loadBoards = useCallback(async () => {
+    const a = await supabase.from('perfect10_scores').select('display_name, score').order('score', { ascending: false }).limit(1000)
+    if (a.data) setAll(bestPerName(a.data as LbRow[]).slice(0, 20))
+    const w = await supabase.from('perfect10_scores').select('display_name, score, created_at').gte('created_at', weekStartIso()).order('score', { ascending: false }).limit(1000)
+    if (w.error) { setHasWeek(false); setBoard('all') } else setWeekly(bestPerName((w.data ?? []) as LbRow[]).slice(0, 20))
+  }, [])
+  useEffect(() => { if (phase === 'lobby' || phase === 'over') loadBoards() }, [phase, loadBoards])
 
-      const lookup = (name ?? playerName).trim().toLowerCase()
-      if (lookup) {
-        const idx = deduped.findIndex(r => r.display_name.toLowerCase() === lookup)
-        if (idx >= 20) setUserBest({ rank: idx + 1, row: deduped[idx] })
-        else setUserBest(null)
-      }
-    }
-    setLoadingLb(false)
-  }
-
-  function startGame() {
-    setRound(0)
-    setSpinning(false)
-    setSpinText('???')
-    setCurrentPlayer(null)
-    setAssignments(Array(10).fill(null))
-    setUsedIds(new Set())
-    setRevealStep(-1)
-    setSubmitted(false)
-    setPhase('playing')
-  }
-
-  function doSpin(excludeIds: Set<string>) {
-    const available = PLAYERS.filter(p => !excludeIds.has(p.id))
-    const target    = available[Math.floor(Math.random() * available.length)]
-    setSpinning(true)
-
-    // 14 fast ticks × 30ms + 3 slow × 110ms ≈ 750ms total
-    let step = 0
-    const FAST = 14, SLOW = 3
-
-    function tick() {
-      const pool = PLAYERS.filter(p => !excludeIds.has(p.id))
-      setSpinText(pool[Math.floor(Math.random() * pool.length)].name)
-      step++
-      if (step < FAST) {
-        timerRef.current = setTimeout(tick, 30)
-      } else if (step < FAST + SLOW) {
-        timerRef.current = setTimeout(tick, 110)
-      } else {
-        setSpinText(target.name)
-        setCurrentPlayer(target)
-        setSpinning(false)
-      }
+  const deal = useCallback((used: Set<string>) => {
+    const pool = PLAYERS.filter(p => !used.has(p.id))
+    const target = pool[Math.floor(Math.random() * pool.length)]
+    const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setDeck(null)
+    if (reduce) { setDeck(target); return }
+    let n = 0
+    const tick = () => {
+      n++
+      if (n < 9) { setShuffle(pool[Math.floor(Math.random() * pool.length)].name); timers.current.push(setTimeout(tick, 40 + n * 6)) }
+      else { setShuffle(null); setDeck(target) }
     }
     tick()
+  }, [])
+
+  const start = useCallback(() => {
+    clearTimers()
+    setSlots(Array(N).fill(null)); setStep(0); setSaved(false); setNewBest(false); setReview(false); setMenu(false)
+    setPhase('play'); setSpin(x => x + 1)
+    deal(new Set())
+  }, [deal])
+
+  const total = slots.reduce((t, p, i) => t + (p ? p[CATEGORIES[i].key] : 0), 0)
+
+  function finish(final: (P10Player | null)[]) {
+    setPhase('reveal'); setStep(0)
+    const sum = final.reduce((t, p, i) => t + (p ? p[CATEGORIES[i].key] : 0), 0)
+    for (let i = 1; i <= N; i++) timers.current.push(setTimeout(() => setStep(i), 180 * i))
+    timers.current.push(setTimeout(() => {
+      setPhase('over')
+      const prev = Number(localStorage.getItem(BEST_KEY)) || 0
+      if (sum > prev) { localStorage.setItem(BEST_KEY, String(sum)); setBest(sum); setNewBest(prev > 0) }
+      const n = (localStorage.getItem(NAME_KEY) ?? '').trim()
+      if (n) save(n, final, sum)
+    }, 180 * N + 250))
   }
 
-  function spinSlot() {
-    if (spinning || currentPlayer) return
-    doSpin(usedIds)
+  function place(i: number) {
+    if (phase !== 'play' || !deck || slots[i]) return
+    const next = [...slots]; next[i] = deck
+    setSlots(next); setDeck(null)
+    const used = new Set(next.filter(Boolean).map(p => p!.id))
+    if (used.size >= N) finish(next)
+    else timers.current.push(setTimeout(() => deal(used), 160))
   }
 
-  function assign(catIndex: number) {
-    if (!currentPlayer || assignments[catIndex] !== null) return
-    const next       = [...assignments]
-    next[catIndex]   = currentPlayer
-    const nextUsed   = new Set([...usedIds, currentPlayer.id])
-    setAssignments(next)
-    setUsedIds(nextUsed)
-    setCurrentPlayer(null)
-    setSpinText('???')
-
-    const nextRound = round + 1
-    if (nextRound >= 10) {
-      setPhase('reveal')
-      setRevealStep(-1)
-      timerRef.current = setTimeout(() => animateReveal(0), 400)
-    } else {
-      setRound(nextRound)
-      // Auto-spin — flag suppresses Spin button during the gap
-      autoSpinPending.current = true
-      timerRef.current = setTimeout(() => { autoSpinPending.current = false; doSpin(nextUsed) }, 350)
-    }
-  }
-
-  function animateReveal(step: number) {
-    if (step >= 10) { setPhase('done'); return }
-    setRevealStep(step)
-    timerRef.current = setTimeout(() => animateReveal(step + 1), 300)
-  }
-
-  const totalScore = assignments.reduce((sum, p, i) => {
-    if (!p) return sum
-    return sum + p[CATEGORIES[i].key]
-  }, 0)
-
-  async function submitScore() {
-    if (submitted || submitting || !playerName.trim()) return
-    setSubmitting(true)
-    await supabase.from('perfect10_scores').insert({
-      display_name: playerName.trim(),
-      score: totalScore,
-      assignments: assignments.map((p, i) => ({
-        category: CATEGORIES[i].key,
-        player: p?.name ?? null,
-        score: p ? p[CATEGORIES[i].key] : 0,
-      })),
+  async function save(n: string, final = slots, sum = total) {
+    if (saving) return
+    setSaving(true)
+    const { error } = await supabase.from('perfect10_scores').insert({
+      display_name: n, score: sum,
+      assignments: final.map((p, i) => ({ category: CATEGORIES[i].key, player: p?.name ?? null, score: p ? p[CATEGORIES[i].key] : 0 })),
     })
-    const name = playerName.trim()
-    localStorage.setItem('perfect10_name', name)
-    setSubmitted(true)
-    setSubmitting(false)
-    fetchLeaderboard(name)
+    setSaving(false)
+    if (!error) { localStorage.setItem(NAME_KEY, n); setName(n); setSaved(true); loadBoards() }
   }
 
-  // ── Route to screens ──────────────────────────────────────────────────────
-
-  if (phase === 'lobby') return (
-    <><NavBar />
-      <LobbyScreen leaderboard={leaderboard} userBest={userBest} loading={loadingLb} onPlay={startGame} />
-    </>
-  )
-
-  return (
-    <><NavBar />
-      <GameScreen
-        round={round} spinning={spinning} spinText={spinText}
-        currentPlayer={currentPlayer} assignments={assignments}
-        onSpin={spinSlot} onAssign={assign}
-        suppressSpinButton={autoSpinPending.current}
-        revealStep={revealStep}
-        totalScore={totalScore}
-        done={phase === 'done'}
-        revealing={phase === 'reveal'}
-        playerName={playerName} onNameChange={setPlayerName}
-        submitted={submitted} submitting={submitting}
-        onSubmit={submitScore} leaderboard={leaderboard} userBest={userBest}
-        loadingLb={loadingLb} onPlayAgain={startGame}
-      />
-    </>
-  )
-}
-
-// ── Shared leaderboard list ───────────────────────────────────────────────────
-
-function LeaderboardList({ leaderboard, userBest, loading }: {
-  leaderboard: LeaderboardRow[]
-  userBest?: { rank: number; row: LeaderboardRow } | null
-  loading: boolean
-}) {
-  const rankColor = (i: number) => i === 0 ? '#fbbf24' : i === 1 ? '#9ca3af' : i === 2 ? '#cd7c2f' : '#4a5568'
-  const rowStyle = (highlight: boolean): React.CSSProperties => ({
-    display: 'flex', alignItems: 'center', padding: '8px 11px',
-    background: highlight ? 'rgba(220,38,38,0.08)' : 'rgba(255,255,255,0.02)',
-    border: `1px solid ${highlight ? 'rgba(220,38,38,0.25)' : '#1e2d4a'}`,
-    borderRadius: 8, marginBottom: 5,
-  })
-
-  return (
-    <>
-      <div style={{ fontSize: 10, fontWeight: 800, color: '#4a5568', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 10 }}>Top Scores</div>
-      {loading ? (
-        <div style={{ fontSize: 13, color: '#4a5568', textAlign: 'center', padding: '14px 0' }}>Loading…</div>
-      ) : leaderboard.length === 0 ? (
-        <div style={{ fontSize: 13, color: '#4a5568', textAlign: 'center', padding: '14px 0' }}>No scores yet — be the first!</div>
-      ) : (
-        <>
-          {leaderboard.map((row, i) => (
-            <div key={row.id} style={rowStyle(i === 0)}>
-              <div style={{ width: 32, fontSize: 11, fontWeight: 800, color: rankColor(i), flexShrink: 0 }}>#{i + 1}</div>
-              <div style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'white' }}>{row.display_name}</div>
-              <div style={{ fontSize: 14, fontWeight: 900, color: i === 0 ? '#dc2626' : 'white' }}>{row.score}</div>
-            </div>
-          ))}
-          {userBest && (
-            <>
-              <div style={{ textAlign: 'center', fontSize: 10, color: '#2a3d5e', margin: '6px 0 5px', letterSpacing: '0.05em' }}>· · ·</div>
-              <div style={rowStyle(false)}>
-                <div style={{ width: 32, fontSize: 11, fontWeight: 800, color: '#4a5568', flexShrink: 0 }}>#{userBest.rank}</div>
-                <div style={{ flex: 1, fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.6)' }}>{userBest.row.display_name}</div>
-                <div style={{ fontSize: 14, fontWeight: 900, color: 'rgba(255,255,255,0.6)' }}>{userBest.row.score}</div>
-              </div>
-            </>
-          )}
-        </>
-      )}
-    </>
-  )
-}
-
-// ── Lobby ─────────────────────────────────────────────────────────────────────
-
-function LobbyScreen({ leaderboard, userBest, loading, onPlay }: {
-  leaderboard: LeaderboardRow[]
-  userBest: { rank: number; row: LeaderboardRow } | null
-  loading: boolean
-  onPlay: () => void
-}) {
-  return (
-    <div style={{ minHeight: 'calc(100dvh - 56px)', background: '#0a0f1e', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '24px 20px 40px', gap: 20, fontFamily: 'inherit' }}>
-      <style>{`*{box-sizing:border-box;}`}</style>
-
-      <div style={{ textAlign: 'center', marginTop: 4 }}>
-        <div style={{ fontSize: 38, fontWeight: 900, color: 'white', letterSpacing: '-1.5px', lineHeight: 1 }}>
-          Perfect <span style={{ color: '#dc2626' }}>10</span>
-        </div>
-        <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.45)', marginTop: 10, maxWidth: 300, lineHeight: 1.6 }}>
-          Can you draft the ultimate footballer?<br />Max score: <strong style={{ color: 'white' }}>1000</strong>. Chase perfection.
-        </div>
-      </div>
-
-      <div style={{ background: '#111827', border: '1px solid #1e2d4a', borderRadius: 12, padding: '14px 18px', maxWidth: 360, width: '100%' }}>
-        <div style={{ fontSize: 10, fontWeight: 800, color: '#4a5568', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 12 }}>How to play</div>
-        {[
-          ['🎰', 'Hit Spin: a random player is revealed'],
-          ['📍', 'Tap a category on the polygon to assign them'],
-          ['🔁', 'Repeat for all 10 players'],
-          ['🏆', 'Scores revealed at the end and your position in the global leaderboard'],
-        ].map(([icon, text], i) => (
-          <div key={i} style={{ display: 'flex', gap: 10, marginBottom: i < 3 ? 9 : 0 }}>
-            <div style={{ fontSize: 15, lineHeight: 1.5, flexShrink: 0 }}>{icon}</div>
-            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 1.5 }}>{text}</div>
-          </div>
-        ))}
-      </div>
-
-      <button
-        onClick={onPlay}
-        style={{ background: '#dc2626', border: 'none', borderRadius: 12, padding: '14px 0', fontSize: 16, fontWeight: 900, color: 'white', cursor: 'pointer', width: '100%', maxWidth: 360 }}
-      >
-        Play →
-      </button>
-
-      <div style={{ width: '100%', maxWidth: 360 }}>
-        <LeaderboardList leaderboard={leaderboard} userBest={userBest} loading={loading} />
-      </div>
-    </div>
-  )
-}
-
-// ── Game screen ───────────────────────────────────────────────────────────────
-
-function GameScreen({ round, spinning, spinText, currentPlayer, assignments, onSpin, onAssign, suppressSpinButton, revealStep = -1, totalScore = 0, done = false, revealing = false, playerName = '', onNameChange, submitted = false, submitting = false, onSubmit, leaderboard = [], userBest = null, loadingLb = false, onPlayAgain }: {
-  round: number
-  spinning: boolean
-  spinText: string
-  currentPlayer: P10Player | null
-  assignments: (P10Player | null)[]
-  onSpin: () => void
-  onAssign: (i: number) => void
-  suppressSpinButton: boolean
-  revealStep?: number
-  totalScore?: number
-  done?: boolean
-  revealing?: boolean
-  playerName?: string
-  onNameChange?: (v: string) => void
-  submitted?: boolean
-  submitting?: boolean
-  onSubmit?: () => void
-  leaderboard?: LeaderboardRow[]
-  userBest?: { rank: number; row: LeaderboardRow } | null
-  loadingLb?: boolean
-  onPlayAgain?: () => void
-}) {
-  const filled = assignments.filter(Boolean).length
-  const inGame = !done && !revealing
-  const [copied, setCopied] = useState(false)
-
-  function buildShareText() {
-    const scoreEmoji = totalScore >= 950 ? '🔥' : totalScore >= 900 ? '👍' : totalScore >= 850 ? '😐' : totalScore >= 800 ? '😬' : '💩'
-    const entries = CATEGORIES.map((cat, i) => {
-      const val = assignments[i]?.[cat.key] ?? 0
-      const block = val >= 95 ? '🟩' : val >= 85 ? '🟨' : val >= 75 ? '🟧' : '🟥'
-      return `${block} ${cat.short} ${val}`
-    })
-    // Emoji are 2 JS chars but 1 visual char wide — subtract 1 per entry to get visual length
-    const visualLen = (s: string) => [...s].length - (s.match(/\p{Emoji}/gu)?.length ?? 0)
-    const maxLeft = Math.max(...Array.from({ length: 5 }, (_, i) => visualLen(entries[i * 2])))
-    const lines = Array.from({ length: 5 }, (_, i) => {
-      const left = entries[i * 2]
-      const pad = ' '.repeat(maxLeft - visualLen(left) + 2)
-      return `${left}${pad}${entries[i * 2 + 1]}`
-    }).join('\n')
-    return `Perfect 10 ${scoreEmoji} ${totalScore}/1000\n\n${lines}\n\ntopbinsfooty.com/perfect10\n\n#Football #Perfect10 #WorldCup2026`
+  function share() {
+    const lines = CATEGORIES.map((c, i) => { const v = slots[i]?.[c.key] ?? 0; return `${v >= 95 ? '🟩' : v >= 85 ? '🟨' : v >= 75 ? '🟧' : '🟥'} ${c.short} ${v}` })
+    const text = `Perfect 10: ${total}/1000\n\n${lines.join('\n')}\n\ntopbinsfooty.com/perfect10`
+    if (navigator.share) navigator.share({ text }).catch(() => {})
+    else navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800) })
   }
 
-  function handleShare() {
-    navigator.clipboard.writeText(buildShareText()).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    })
+  keyHandler.current = (e) => {
+    if (e.target instanceof HTMLInputElement) return
+    if (e.key === 'r' || e.key === 'R') { if (phase !== 'lobby') start(); return }
+    const n = e.key === '0' ? 9 : Number(e.key) - 1
+    if (n >= 0 && n < N) place(n)
   }
+  useEffect(() => { const h = (e: KeyboardEvent) => keyHandler.current(e); document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h) }, [])
 
-  return (
-    <div style={{ minHeight: 'calc(100dvh - 56px)', background: '#0a0f1e', fontFamily: 'inherit' }}>
-      <style>{`*{box-sizing:border-box;}`}</style>
+  const rows = board === 'week' ? weekly : all
+  const mine = name.trim().toLowerCase()
+  const myPos = mine ? rows.findIndex(r => r.display_name.trim().toLowerCase() === mine) + 1 : 0
 
-      <div style={{ maxWidth: 560, margin: '0 auto', width: '100%', padding: '20px 20px 32px', display: 'flex', flexDirection: 'column', gap: 0 }}>
-
-        {/* Progress bar — hidden during reveal/done but kept in layout */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.4)', opacity: inGame ? 1 : 0, transition: 'opacity 0.3s' }}>Player {filled + 1} / 10</div>
-          <div style={{ display: 'flex', gap: 3, opacity: inGame ? 1 : 0, transition: 'opacity 0.3s' }}>
-            {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} style={{ width: 16, height: 3, borderRadius: 2, background: i < filled ? '#dc2626' : '#1e2d4a' }} />
-            ))}
-          </div>
-          <div style={{ flex: 1 }} />
-          <button
-            onClick={onPlayAgain}
-            style={{ background: 'transparent', border: '1px solid #1e2d4a', borderRadius: 6, padding: '3px 10px', fontSize: 11, fontWeight: 700, color: '#4a5568', cursor: 'pointer', fontFamily: 'inherit' }}
-          >
-            Restart
-          </button>
-        </div>
-
-        {/* Score header / tap-to-assign — same slot, swaps between game and results */}
-        <div style={{ textAlign: 'center', marginBottom: 4, minHeight: 36 }}>
-          {(done || revealing) ? (
-            done ? (
-              <>
-                <div style={{ fontSize: 36, fontWeight: 900, letterSpacing: '-1.5px', color: totalScore >= 950 ? '#22c55e' : totalScore >= 900 ? '#16a34a' : totalScore >= 850 ? '#eab308' : totalScore >= 800 ? '#ca8a04' : totalScore >= 750 ? '#f97316' : totalScore >= 700 ? '#ea580c' : totalScore >= 650 ? '#ef4444' : '#b91c1c', lineHeight: 1 }}>
-                  {totalScore}
-                  <span style={{ fontSize: 16, fontWeight: 600, color: 'rgba(255,255,255,0.25)', marginLeft: 4 }}>/1000</span>
-                </div>
-                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 2 }}>
-                  {totalScore >= 950 ? 'Great' : totalScore >= 900 ? 'Good' : totalScore >= 850 ? 'Not bad' : totalScore >= 800 ? 'OK' : 'Stinker'}
-                </div>
-              </>
-            ) : (
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.4)', paddingTop: 10 }}>Revealing…</div>
-            )
-          ) : (
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#dc2626', textTransform: 'uppercase', letterSpacing: '0.1em', paddingTop: 10, opacity: currentPlayer ? 1 : 0, transition: 'opacity 0.2s' }}>
-              Tap a category to assign
-            </div>
-          )}
-        </div>
-
-        {/* Polygon */}
-        <DecagonBoard
-          assignments={assignments} currentPlayer={inGame ? currentPlayer : null}
-          onAssign={inGame ? onAssign : () => {}} revealStep={revealStep}
-          spinning={spinning} spinText={spinText} onSpin={inGame ? onSpin : undefined}
-          suppressSpinButton={suppressSpinButton}
-        />
-
-        {/* Results — appear below decagon in same view */}
-        {(done || revealing) && (
-          <div style={{ marginTop: 16 }}>
-
-            {/* Category breakdown */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {CATEGORIES.map((cat, i) => {
-                const p = assignments[i]
-                const score = p ? p[cat.key] : 0
-                const revealed = revealStep >= i
-                return (
-                  <div key={cat.key} style={{
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    background: revealed && p ? `rgba(${scoreColorRGB(score)},0.07)` : '#111827',
-                    border: `1px solid ${revealed && p ? `rgba(${scoreColorRGB(score)},0.28)` : '#1e2d4a'}`,
-                    borderRadius: 8, padding: '7px 11px',
-                    opacity: revealed ? 1 : 0.35,
-                    transition: 'all 0.3s',
-                  }}>
-                    <div style={{ width: 56, fontSize: 9, fontWeight: 800, color: '#4a5568', flexShrink: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{cat.short}</div>
-                    <div style={{ flex: 1, fontSize: 12, fontWeight: 700, color: 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p ? p.name : '—'}</div>
-                    {revealed && p && (
-                      <div style={{ fontSize: 15, fontWeight: 900, color: scoreColor(score), flexShrink: 0, minWidth: 24, textAlign: 'right' }}>{score}</div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-
-            {/* Submit + leaderboard */}
-            {done && (
-              <div style={{ marginTop: 16 }}>
-                {!submitted ? (
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <input
-                      value={playerName}
-                      onChange={e => onNameChange?.(e.target.value)}
-                      placeholder="Your name"
-                      maxLength={20}
-                      onKeyDown={e => e.key === 'Enter' && onSubmit?.()}
-                      style={{ flex: 1, background: '#111827', border: '1px solid #1e2d4a', borderRadius: 10, padding: '11px 14px', fontSize: 14, color: 'white', outline: 'none', fontFamily: 'inherit' }}
-                    />
-                    <button
-                      onClick={onSubmit}
-                      disabled={submitting || !playerName.trim()}
-                      style={{ background: '#dc2626', border: 'none', borderRadius: 10, padding: '11px 18px', fontSize: 14, fontWeight: 900, color: 'white', cursor: submitting || !playerName.trim() ? 'not-allowed' : 'pointer', opacity: !playerName.trim() ? 0.5 : 1, fontFamily: 'inherit' }}
-                    >
-                      {submitting ? '…' : 'Submit'}
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 13, color: '#dc2626', textAlign: 'center', padding: '6px 0' }}>Score submitted! ✓</div>
-                )}
-
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                  <button
-                    onClick={handleShare}
-                    style={{ flex: 1, background: copied ? 'rgba(34,197,94,0.15)' : 'rgba(34,197,94,0.1)', border: `1px solid ${copied ? 'rgba(34,197,94,0.5)' : 'rgba(34,197,94,0.3)'}`, borderRadius: 10, padding: '11px', fontSize: 14, fontWeight: 700, color: copied ? '#22c55e' : '#22c55e', cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.2s' }}
-                  >
-                    {copied ? 'Copied! ✓' : '🔗 Share'}
-                  </button>
-                  <button
-                    onClick={onPlayAgain}
-                    style={{ flex: 1, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 10, padding: '11px', fontSize: 14, fontWeight: 700, color: 'rgba(255,255,255,0.8)', cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    Play Again
-                  </button>
-                </div>
-
-                <div style={{ marginTop: 18 }}>
-                  <LeaderboardList leaderboard={leaderboard} userBest={userBest} loading={loadingLb} />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-      </div>
-    </div>
-  )
-}
-
-// ── Decagon SVG board ─────────────────────────────────────────────────────────
-
-function DecagonBoard({ assignments, currentPlayer, onAssign, revealStep, spinning = false, spinText = '', onSpin, suppressSpinButton = false }: {
-  assignments: (P10Player | null)[]
-  currentPlayer: P10Player | null
-  onAssign: (i: number) => void
-  revealStep: number
-  spinning?: boolean
-  spinText?: string
-  onSpin?: () => void
-  suppressSpinButton?: boolean
-}) {
-  const canAssign = currentPlayer !== null
-
-  return (
-    <div style={{ position: 'relative', width: '100%', aspectRatio: '1' }}>
-      <svg width="100%" height="100%" viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`} style={{ display: 'block' }}>
-        {/* Spokes from centre to each vertex */}
-        {VERTICES.map((v, i) => (
-          <line key={i} x1={CX} y1={CY} x2={v.x} y2={v.y} stroke="#111827" strokeWidth="1" />
-        ))}
-
-        {/* Outer decagon */}
-        <polygon points={BG_POLY} fill="none" stroke="#1e2d4a" strokeWidth="1.5" />
-
-        {/* Corner dots */}
-        {CATEGORIES.map((cat, i) => {
-          const { x, y } = vertexXY(i, R_POLY)
-          const p = assignments[i]
-          const revealed = revealStep >= i && revealStep >= 0
-          const canAssign = !!currentPlayer && !assignments.every(Boolean)
-          const clickable = canAssign && !p
-          if (revealed) return null
-          const dotColor = p ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.8)'
-          return <circle key={i} cx={x} cy={y} r={3} fill={dotColor} stroke="none" />
-        })}
-
-        {/* Growing score polygon — unrevealed vertices collapse to centre */}
-        {revealStep >= 0 && (() => {
-          const pts = CATEGORIES.map((cat, i) => {
-            const p = assignments[i]
-            if (!p || revealStep < i) return `${CX},${CY}`
-            const r = (p[cat.key] / 100) * R_POLY
-            const v = vertexXY(i, r)
-            return `${v.x},${v.y}`
-          }).join(' ')
+  const lb = (limit: number, extra?: boolean) => {
+    const shown = rows.slice(0, limit)
+    const slot = phase === 'over' && !saved ? rows.filter(r => r.score > total).length : -1
+    return (
+      <div className={k.group + ' ' + k.lbCompact}>
+        {!rows.length && slot < 0 && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>{board === 'week' ? 'No scores yet this week. Be the first.' : 'No scores yet.'}</span></div>}
+        {shown.map((r, i) => {
+          const me = !!mine && r.display_name.trim().toLowerCase() === mine
           return (
-            <polygon
-              points={pts}
-              fill="rgba(255,255,255,0.07)"
-              stroke="rgba(255,255,255,0.35)"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-          )
-        })()}
-
-        {/* Dots at each revealed polygon vertex */}
-        {revealStep >= 0 && CATEGORIES.map((cat, i) => {
-          const p = assignments[i]
-          if (!p || revealStep < i) return null
-          const r = (p[cat.key] / 100) * R_POLY
-          const { x, y } = vertexXY(i, r)
-          return <circle key={i} cx={x} cy={y} r={3.5} fill={scoreColor(p[cat.key])} stroke="#0a0f1e" strokeWidth="1.5" />
-        })}
-      </svg>
-
-      {/* Category labels at corners */}
-      {CATEGORIES.map((cat, i) => {
-        const { x, y } = vertexXY(i, R_LABEL)
-        const xPct = `${(x / SVG_SIZE) * 100}%`
-        const yPct = `${(y / SVG_SIZE) * 100}%`
-        const p         = assignments[i]
-        const clickable = canAssign && !p
-        const revealed  = revealStep >= i && revealStep >= 0
-        const score     = p && revealed ? p[cat.key] : null
-
-        const scoreCol = revealed && p ? scoreColor(p[cat.key]) : null
-        const scoreRGB = revealed && p ? scoreColorRGB(p[cat.key]) : null
-        const empty = !p && !revealed
-        const glow = scoreRGB
-          ? `0 0 14px rgba(${scoreRGB},0.55), 0 0 4px rgba(${scoreRGB},0.3)`
-          : p
-          ? 'none'
-          : '0 0 10px rgba(255,255,255,0.4), 0 0 4px rgba(255,255,255,0.2)'
-        const borderCol = scoreRGB
-          ? `rgba(${scoreRGB},0.45)`
-          : p
-          ? 'rgba(255,255,255,0.1)'
-          : 'rgba(255,255,255,0.35)'
-        const labelColor = scoreCol
-          ? scoreCol
-          : p
-          ? 'rgba(255,255,255,0.35)'
-          : 'rgba(255,255,255,0.9)'
-
-        return (
-          <div
-            key={cat.key}
-            onClick={() => clickable && onAssign(i)}
-            style={{
-              position: 'absolute',
-              left: xPct, top: yPct,
-              transform: 'translate(-50%, -50%)',
-              textAlign: 'center',
-              cursor: clickable ? 'pointer' : 'default',
-              padding: '4px 7px',
-              borderRadius: 8,
-              background: 'rgba(255,255,255,0.04)',
-              backdropFilter: 'blur(10px)',
-              WebkitBackdropFilter: 'blur(10px)',
-              border: `1px solid ${borderCol}`,
-              boxShadow: glow,
-              minWidth: 60,
-              maxWidth: 72,
-              transition: 'box-shadow 0.3s, border-color 0.3s, background 0.3s',
-              zIndex: 10,
-            }}
-          >
-            <div style={{ fontSize: 11, fontWeight: 800, color: labelColor, textTransform: 'uppercase', letterSpacing: '0.04em', lineHeight: 1.2 }}>
-              {cat.label}
-            </div>
-            {p ? (
-              <div style={{ fontSize: 10, fontWeight: 700, color: scoreCol ? scoreCol : 'rgba(255,255,255,0.3)', maxWidth: 68, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {score !== null ? String(score) : p.name.split(' ').slice(-1)[0]}
+            <Fragment key={i}>
+              {slot === i && thisGame(i + 1)}
+              <div className={k.row + (me ? ' ' + k.me : '')}>
+                <span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span>
+                <span className={k.rowT}>{r.display_name}</span>
+                <span className={k.rowV} data-me={me || undefined}>{r.score}</span>
               </div>
-            ) : (
-              <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.3)' }}>—</div>
-            )}
-          </div>
-        )
-      })}
-
-      {/* Centre — slot machine or score */}
-      <div style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', textAlign: 'center', width: '36%', zIndex: 20 }}>
-        {revealStep >= 0 ? null : currentPlayer ? (
-          <div style={{ background: 'rgba(255,255,255,0.07)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 12, padding: '8px 12px', boxShadow: '0 0 18px rgba(255,255,255,0.12)' }}>
-            <div style={{ fontSize: 'clamp(14px, 3.5vw, 20px)', fontWeight: 900, color: 'white', lineHeight: 1.2, wordBreak: 'break-word' }}>{currentPlayer.name}</div>
-          </div>
-        ) : spinning ? (
-          <div style={{ background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '8px 12px' }}>
-            <div style={{ fontSize: 'clamp(12px, 3vw, 18px)', fontWeight: 900, color: 'white', lineHeight: 1.2, wordBreak: 'break-word' }}>{spinText}</div>
-          </div>
-        ) : (
-          <>
-            <div style={{ fontSize: 10, fontWeight: 700, color: '#2a3d5e', marginBottom: 5 }}>
-              {assignments.filter(Boolean).length}/10
-            </div>
-            {onSpin && !suppressSpinButton && (
-              <button
-                onClick={onSpin}
-                style={{ background: '#dc2626', border: 'none', borderRadius: 8, padding: '7px 16px', fontSize: 13, fontWeight: 900, color: 'white', cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                🎰 Spin
-              </button>
-            )}
-          </>
-        )}
+            </Fragment>
+          )
+        })}
+        {slot >= shown.length && <>{rows.length > shown.length && <div className={k.gap}>…</div>}{thisGame(slot + 1)}</>}
+        {extra && rows.length > 5 && <Row label={showAll ? 'Show less' : `Top ${rows.length}`} chevron open={showAll} onClick={() => setShowAll(v => !v)} />}
       </div>
-    </div>
+    )
+  }
+  const thisGame = (pos: number) => (
+    <div className={k.row + ' ' + k.me}><span className={k.pos}>{pos > 20 ? '20+' : pos}</span><span className={k.rowT}>This game</span><span className={k.rowV} data-me>{total}</span></div>
+  )
+  const toggle = hasWeek ? <Seg label="Leaderboard period" value={board} onChange={setBoard} options={[{ v: 'week', l: 'This week' }, { v: 'all', l: 'All time' }]} /> : undefined
+
+  // ── Lobby ──────────────────────────────────────────────────────────────────
+  if (phase === 'lobby') {
+    const demo = [97, 92, 88, 99, 85, 74, 81, 90, 96, 79]
+    return (
+      <Page>
+        <Title title="Perfect 10" sub="Build the perfect footballer, one legend per skill. Ratings stay hidden until the end." />
+        <Hero play={start} text={<>10 legends, 10 skills.<br />Max score 1000.</>}>
+          <div className={s.heroRadar}><Radar values={demo} size={180} /></div>
+        </Hero>
+        <Group label="Options">
+          <HowTo open={how} onToggle={() => setHow(v => !v)}>
+            <p>You&apos;re dealt a legend. Place them in one of 10 skills: finishing, pace, heading and so on. Each skill takes one player.</p>
+            <p>Their real rating in that skill (out of 100) counts, but you only see the ratings once all 10 are placed. Highest total wins.</p>
+            <p>Hate the deal? Restart is one tap (or R). On a keyboard, 1 to 9 and 0 place the player.</p>
+          </HowTo>
+          {best > 0 && <Row icon="trophy" label="Your best" value={best} />}
+        </Group>
+        {(all.length > 0) && <>
+          <div className={k.secRow}><h2 className={k.sec}>Leaderboard{myPos ? ` · you're #${myPos}` : ''}</h2>{toggle}</div>
+          {lb(showAll ? rows.length : 5, true)}
+        </>}
+      </Page>
+    )
+  }
+
+  // ── Game + game over ───────────────────────────────────────────────────────
+  const over = phase === 'over'
+  const filled = slots.filter(Boolean).length
+  const values = slots.map((p, i) => p ? p[CATEGORIES[i].key] : 0)
+  return (
+    <Page>
+      <div className={k.hud}>
+        <div className={k.hudMain}>
+          <div className={k.hudStep}>{over ? verdict(total) : phase === 'reveal' ? 'Revealing…' : `Player ${Math.min(filled + 1, N)} of ${N}`}</div>
+          <div className={k.hudLine}>
+            <span className={k.hudScore}>{over || phase === 'reveal' ? values.slice(0, step).reduce((a, b) => a + b, 0) : '???'}</span>
+            <span className={k.hudPb} data-pb={(over && newBest) || undefined}>{over && newBest ? 'new best!' : best ? `best ${best}` : '/ 1000'}</span>
+          </div>
+        </div>
+        <button type="button" className={k.restartBtn} data-hot={over || undefined} onClick={start} aria-label="Restart (R)">
+          <span className={k.restartIco} key={spin} data-spin><Icon name="restart" size={17} /></span>{over ? 'Play again' : 'Restart'}
+        </button>
+        <div className={k.menuWrap}>
+          <button type="button" className={k.menuBtn} aria-label="More" aria-expanded={menu} onClick={() => setMenu(v => !v)}><Icon name="dots" /></button>
+          {menu && <div className={k.menu}>
+            <Row icon="share" label={copied ? 'Copied' : 'Share result'} onClick={() => { setMenu(false); share() }} />
+            <Row icon="list" label="Back to lobby" onClick={() => { clearTimers(); setPhase('lobby'); setMenu(false) }} />
+          </div>}
+        </div>
+      </div>
+
+      {/* Player on deck, or the save card at the end */}
+      {!over ? (
+        <div className={s.deck} aria-live="polite">
+          {deck ? <span className={s.deckName} key={deck.id}>{deck.name}</span>
+            : shuffle ? <span className={s.deckShuffle}>{shuffle}</span>
+            : <span className={s.deckShuffle}>{phase === 'reveal' ? 'Full time' : ''}</span>}
+        </div>
+      ) : name && saved ? (
+        <div className={s.deck}><span className={s.deckNote}>Saved to the leaderboard as <b>{name}</b></span></div>
+      ) : (
+        <form className={s.deck + ' ' + s.saveCard} onSubmit={e => { e.preventDefault(); const n = draft.trim(); if (n) save(n) }}>
+          <input className={s.saveInput} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Name to save your score" maxLength={20} aria-label="Your name" />
+          <button className={k.btn + ' ' + s.saveBtn} disabled={!draft.trim() || saving}>{saving ? '…' : 'Save'}</button>
+        </form>
+      )}
+
+      {over && <div className={s.overRadar}><Radar values={values} size={210} /></div>}
+
+      {over && <div className={k.group} style={{ marginTop: 10 }}>
+        <Row icon="list" label="Review your player" chevron open={review} onClick={() => setReview(v => !v)} ariaExpanded={review} />
+      </div>}
+
+      {(!over || review) && (
+        <div className={s.lanes} data-over={over || undefined} role="list">
+          {CATEGORIES.map((c, i) => {
+            const p = slots[i]
+            const shown = (phase === 'reveal' && step > i) || over
+            const v = p ? p[c.key] : 0
+            const key = i === 9 ? '0' : String(i + 1)
+            if (!p) return (
+              <button key={c.key} type="button" role="listitem" className={s.lane} onClick={() => place(i)} disabled={!deck} aria-label={`Place ${deck?.name ?? 'player'} in ${c.label} (key ${key})`}>
+                <span className={s.laneKey}>{key}</span>
+                <span className={s.laneLabel}>{c.label}</span>
+              </button>
+            )
+            return (
+              <div key={c.key} role="listitem" className={s.lane} data-filled data-q={shown ? band(v) : undefined} style={{ '--w': shown ? v / 100 : 0 } as CSSProperties}>
+                <span className={s.laneFill} />
+                <span className={s.laneLabel}>{c.short}</span>
+                <span className={s.lanePlayer}>{p.name}</span>
+                <span className={s.lanePts}>{shown ? v : '·'}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {over && <>
+        <div className={k.secRow}><h2 className={k.sec}>Leaderboard</h2>{toggle}</div>
+        {lb(5)}
+      </>}
+    </Page>
   )
 }

@@ -1,0 +1,14 @@
+/* Around the World lobby: kit-style mode list. */
+.modes { display: grid; gap: 10px; margin-top: 18px; }
+@media (min-width: 700px) { .modes { grid-template-columns: 1fr 1fr; } }
+.mode { padding: 14px 14px 12px 16px; border-radius: 20px; background: rgb(20 24 36); border: 1px solid rgba(255, 255, 255, .08); }
+.modeHead { margin-bottom: 10px; }
+.modeT { font-size: 17px; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+.modeD { margin-top: 3px; font-size: 13.5px; line-height: 1.4; color: rgba(255, 255, 255, .55); }
+.modeBtns { display: flex; gap: 8px; }
+.daily, .free { flex: 1; min-height: 42px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; transition: transform .12s ease, opacity .15s ease; }
+.daily { background: var(--color-brand-red, #e3232c); color: #fff; }
+.daily[data-done] { background: rgba(74, 222, 128, .14); color: rgb(74 222 128); }
+.daily:disabled { opacity: .5; cursor: default; }
+.free { background: rgba(255, 255, 255, .08); color: #fff; }
+.daily:active:not(:disabled), .free:active { transform: scale(.97); }

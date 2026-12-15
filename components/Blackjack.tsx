@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { Title, Row, k } from './ui/kit'
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 type StatType = 'goals' | 'assists' | 'yellow_cards' | 'clean_sheets' | 'club_seasons'
@@ -231,6 +232,7 @@ function PlayingCard({ card, stat, showValue }: { card: GameCard; stat: StatType
 // ─── Main component ─────────────────────────────────────────────────────────────
 export default function Blackjack() {
   const [gameStarted,    setGameStarted]    = useState(false)
+  const [howOpen,        setHowOpen]        = useState(false)
   const [seasons,        setSeasons]        = useState<string[]>([])
   const [phase,          setPhase]          = useState<Phase>('idle')
   const [stat,           setStat]           = useState<StatType>('goals')
@@ -499,38 +501,29 @@ export default function Blackjack() {
 
       {/* ── Entry screen ──────────────────────────────────────────────────────── */}
       {!gameStarted && (
-        <div style={{ maxWidth: 420, width: '100%', textAlign: 'center', marginTop: 32 }}>
-          <div style={{ fontSize: 12, color: '#4ade80', letterSpacing: 4, fontWeight: 700, marginBottom: 8 }}>♠ ♥ ♦ ♣</div>
-          <h1 style={{ fontSize: 34, fontWeight: 900, margin: '0 0 20px', letterSpacing: -1 }}>
-            Topbins <span style={{ color: '#f59e0b' }}>Blackjack</span>
-          </h1>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginBottom: 24, textAlign: 'left' }}>
-            {[
-              { icon: '🎯', line: 'Beat the dealer to 21 without going bust. Standard blackjack rules.' },
-              { icon: '🃏', line: 'Each hand uses 52 players from a random stat & season as the deck. Each player\'s stat is their card value.' },
-              { icon: '💵', line: 'Stake is placed after the category is revealed. Bet bigger when you know the stat well.' },
-              { icon: '❓', line: 'Card values are hidden until you stand, but the next card\'s player is always visible to help you decide.' },
-              { icon: '🏆', line: `Start with $${STARTING_CHIPS}. Reach $${GOAL_CHIPS} to win. Go bust and it's game over.` },
-            ].map(({ icon, line }) => (
-              <div key={line} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <span style={{ fontSize: 15, flexShrink: 0, marginTop: 1 }}>{icon}</span>
-                <div style={{ fontSize: 13, color: '#8899bb', lineHeight: 1.5 }}>{line}</div>
-              </div>
-            ))}
+        <div className={k.page + ' ' + k.wrap} style={{ minHeight: 0, background: 'transparent', padding: '0 0 24px', width: '100%' }}>
+          <Title title="Blackjack" sub="Beat the dealer to 21. Every card is a player; their stat is its value." />
+          <section className={k.hero} aria-label="New game">
+            <div className={k.heroText} style={{ fontSize: 15, lineHeight: 1.5 }}>
+              Start with <b>${STARTING_CHIPS}</b>. Reach <b>${GOAL_CHIPS}</b>{' '}to win. Lose it all and it&apos;s game over.
+            </div>
+            <div className={k.heroFoot}>
+              <input className={k.input} value={username} onChange={e => saveUsername(e.target.value)} placeholder="Your name (optional)" maxLength={20} aria-label="Your name" style={{ flex: 1, minWidth: 0 }} />
+              <button type="button" className={k.btn}
+                onClick={() => { setChips(STARTING_CHIPS); chipsRef.current = STARTING_CHIPS; setBet(10); betRef.current = 10; setGameOver(false); setGameWon(false); setPhase('idle'); setGameStarted(true) }}>
+                Play
+              </button>
+            </div>
+          </section>
+          <div className={k.group} style={{ marginTop: 16 }}>
+            <Row icon="info" label="How to play" chevron open={howOpen} ariaExpanded={howOpen} onClick={() => setHowOpen(v => !v)} />
+            {howOpen && <div className={k.rowNote} style={{ display: 'grid', gap: 8, padding: '4px 16px 14px 46px', fontSize: 14, lineHeight: 1.5, color: 'rgba(255,255,255,.65)' }}>
+              <span>Standard rules: get closer to 21 than the dealer without going bust.</span>
+              <span>Each hand deals from 52 players for a random stat and season. Their number is the card.</span>
+              <span>The stat is shown before you bet, so stake big when you know it.</span>
+              <span>Values stay hidden until you stand, but you can see who the next card is.</span>
+            </div>}
           </div>
-
-          <input
-            value={username} onChange={e => saveUsername(e.target.value)}
-            placeholder="Enter your name (optional)" maxLength={20}
-            style={{ padding: '10px 18px', borderRadius: 20, fontSize: 13, marginBottom: 12, background: '#111827', border: '1px solid #374151', color: 'white', outline: 'none', width: '100%', textAlign: 'center', boxSizing: 'border-box' }}
-          />
-          <button
-            onClick={() => { setChips(STARTING_CHIPS); chipsRef.current = STARTING_CHIPS; setBet(10); betRef.current = 10; setGameOver(false); setGameWon(false); setPhase('idle'); setGameStarted(true) }}
-            style={{ width: '100%', padding: '16px', borderRadius: 14, cursor: 'pointer', background: 'linear-gradient(135deg,#f59e0b,#d97706)', border: 'none', color: '#111', fontSize: 17, fontWeight: 800, boxShadow: '0 4px 24px rgba(245,158,11,0.4)' }}
-          >
-            Start Game · ${STARTING_CHIPS}
-          </button>
         </div>
       )}
 

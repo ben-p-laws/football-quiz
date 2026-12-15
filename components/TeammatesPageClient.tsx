@@ -1,7 +1,9 @@
 'use client'
-
-import { useState, useEffect, useRef } from 'react'
-import NavBar from './NavBar'
+// Teammates — guess the mystery player from four of their teammates. Minimise design language:
+// lobby with leaderboard, HUD with one-tap Restart, clue ladder, concise game over.
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Page, Title, Group, Row, HowTo, Hero, Icon, k } from './ui/kit'
+import s from './Teammates.module.css'
 
 const GROUP_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   'Arsenal':                 { bg: '#EF0107', fg: '#ffffff', label: 'Arsenal' },
@@ -84,83 +86,31 @@ const GROUP_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   'Bradford':                { bg: '#800000', fg: '#FFDE00', label: 'Bradford' },
 }
 
+
 const MAX_GUESSES = 5
 const TOTAL_ROUNDS = 5
-const MAX_SCORE    = MAX_GUESSES * TOTAL_ROUNDS
-const LS_USERNAME  = 'topbins_teammates_username'
+const MAX_SCORE = MAX_GUESSES * TOTAL_ROUNDS
+const LS_USERNAME = 'topbins_teammates_username'
+const LS_BEST = 'topbins_teammates_best'
 
-const SHIRT_PATH = [
-  'M 12,32', 'L 2,44', 'L 20,56', 'C 22,55 24,51 24,48',
-  'L 24,90', 'L 76,90', 'L 76,48', 'C 76,51 78,55 80,56',
-  'L 98,44', 'L 88,32', 'C 80,20 70,16 62,16',
-  'A 12,10 0 0 1 38,16', 'C 30,16 20,20 12,32', 'Z',
-].join(' ')
-
-function Shirt({ club }: { club?: string }) {
-  const s = club ? GROUP_STYLE[club] : null
+const SHIRT_PATH = 'M 12,32 L 2,44 L 20,56 C 22,55 24,51 24,48 L 24,90 L 76,90 L 76,48 C 76,51 78,55 80,56 L 98,44 L 88,32 C 80,20 70,16 62,16 A 12,10 0 0 1 38,16 C 30,16 20,20 12,32 Z'
+function Shirt({ club, size = 40 }: { club?: string; size?: number }) {
+  const st = club ? GROUP_STYLE[club] : null
   return (
-    <svg viewBox="0 0 100 100" width="52" height="52" style={{ display: 'block' }}>
-      <path d={SHIRT_PATH}
-        fill={s ? s.bg : '#111827'} fillOpacity={s ? 0.55 : 1}
-        stroke={s ? s.bg : '#2a3d5e'} strokeOpacity={s ? 0.9 : 1}
-        strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    <svg viewBox="0 0 100 100" width={size} height={size} style={{ display: 'block' }} aria-hidden="true">
+      <path d={SHIRT_PATH} fill={st ? st.bg : 'rgba(255,255,255,.05)'} fillOpacity={st ? .6 : 1}
+        stroke={st ? st.bg : 'rgba(255,255,255,.18)'} strokeWidth="2.5" strokeLinejoin="round" />
     </svg>
   )
 }
-
-function GroupPill({ club }: { club: string }) {
-  const s = GROUP_STYLE[club]
-  return (
-    <span style={{
-      background: s?.bg ?? '#1e2d4a', color: s?.fg ?? '#8899bb',
-      fontSize: 10, fontWeight: 700, borderRadius: 20,
-      padding: '3px 8px', display: 'inline-block', whiteSpace: 'nowrap',
-    }}>{s?.label ?? club}</span>
-  )
-}
+const clubLabel = (c: string) => GROUP_STYLE[c]?.label ?? c
 
 type Clue = { name: string; sharedGroups: string[]; sharedYears: string[] }
-
-function ClueCard({ clue, revealLevel }: { clue: Clue; revealLevel: number }) {
-  return (
-    <div style={{
-      background: '#111827', border: '1px solid #1e2d4a', borderRadius: 10,
-      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-      padding: '14px 10px 12px',
-    }}>
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {revealLevel >= 1 ? clue.sharedGroups.map(g => <Shirt key={g} club={g} />) : <Shirt />}
-      </div>
-      {revealLevel >= 1 && (
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {clue.sharedGroups.map(g => <GroupPill key={g} club={g} />)}
-        </div>
-      )}
-      {revealLevel >= 2 && clue.sharedYears.length > 0 && (
-        <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {formatSpells(clue.sharedYears).map(spell => (
-            <span key={spell} style={{
-              fontSize: 9, color: '#8899bb', background: '#0a0f1e',
-              border: '1px solid #2a3d5e', borderRadius: 4, padding: '2px 5px',
-            }}>{spell}</span>
-          ))}
-        </div>
-      )}
-      <div style={{ fontSize: 13, fontWeight: 700, color: 'white', textAlign: 'center', lineHeight: 1.3 }}>
-        {clue.name}
-      </div>
-    </div>
-  )
-}
-
 type Puzzle = { targetEntity: string; targetGroups: string[]; targetPos: string; clues: Clue[] }
 type LbEntry = { username: string; score: number }
+type Result = { name: string; pts: number }
 
-function getInitials(name: string) {
-  return name.split(' ').map(w => w[0]).join('.') + '.'
-}
-
-// Groups ["2007-2008","2008-2009","2010-2011"] → ["2007-2009","2010-2011"]
+const getInitials = (name: string) => name.split(' ').map(w => w[0]).join('.') + '.'
 function formatSpells(years: string[]): string[] {
   if (years.length === 0) return []
 
@@ -193,499 +143,304 @@ function formatSpells(years: string[]): string[] {
   return spells
 }
 
-const pageOuter: React.CSSProperties = {
-  minHeight: '100vh', background: '#0a0f1e',
-  fontFamily: 'inherit',
-}
-const pageInner: React.CSSProperties = { padding: '24px 16px 48px', maxWidth: 520, margin: '0 auto' }
 
-function LoadingAnimation() {
-  const allClubs = Object.keys(GROUP_STYLE)
-  const [clubs, setClubs] = useState<string[]>(() =>
-    [...allClubs].sort(() => Math.random() - 0.5).slice(0, 4)
-  )
-  const [lit, setLit] = useState<number[]>([])
-
-  useEffect(() => {
-    let cancelled = false
-    const delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
-    async function cycle() {
-      while (!cancelled) {
-        const picked = [...allClubs].sort(() => Math.random() - 0.5).slice(0, 4)
-        const order  = [0, 1, 2, 3].sort(() => Math.random() - 0.5)
-        setClubs(picked)
-        setLit([])
-        await delay(300)
-        for (const idx of order) {
-          if (cancelled) return
-          setLit(prev => [...prev, idx])
-          await delay(240)
-        }
-        await delay(800)
-      }
-    }
-    cycle()
-    return () => { cancelled = true }
-  }, [])
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        {clubs.map((club, i) => (
-          <div key={i} style={{ padding: 10, borderRadius: 10, background: '#111827', border: `1px solid ${lit.includes(i) ? GROUP_STYLE[club]?.bg ?? '#dc2626' : '#1e2d4a'}`, transition: 'border-color 0.2s ease', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Shirt club={lit.includes(i) ? club : undefined} />
-          </div>
-        ))}
-      </div>
-      <p style={{ color: '#4a5568', fontSize: 12, margin: 0 }}>Loading Teammates</p>
-    </div>
-  )
-}
+// The clue ladder: each wrong guess (or asking for a clue) unlocks the next rung and costs a point
+const LADDER = ['Clubs they shared', 'When they were teammates', 'Position', 'Initials']
 
 export default function TeammatesPageClient() {
-  // Game state — all 5 puzzles loaded upfront
-  const [puzzles, setPuzzles]       = useState<Puzzle[]>([])
-  const [round, setRound]           = useState(1)
-  const [totalScore, setTotalScore] = useState(0)
-  const [gameComplete, setGameComplete] = useState(false)
-  const [finalScore, setFinalScore] = useState(0)
-  const [loading, setLoading]       = useState(true)
-  const [error, setError]           = useState(false)
+  const [phase, setPhase] = useState<'lobby' | 'play' | 'over'>('lobby')
+  const [puzzles, setPuzzles] = useState<Puzzle[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(false)
+  const [round, setRound] = useState(1)
+  const [results, setResults] = useState<Result[]>([])
+  const [guess, setGuess] = useState('')
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [active, setActive] = useState(-1)
+  const [wrong, setWrong] = useState<string[]>([])
+  const [hints, setHints] = useState(0)
+  const [won, setWon] = useState(false)
+  const [gaveUp, setGaveUp] = useState(false)
+  const [shake, setShake] = useState(0)
 
-  // Per-round guessing state
-  const [guess, setGuess]               = useState('')
-  const [suggestions, setSuggestions]   = useState<string[]>([])
-  const [showSugg, setShowSugg]         = useState(false)
-  const [wrongGuesses, setWrongGuesses] = useState<string[]>([])
-  const [won, setWon]                   = useState(false)
-  const [gaveUp, setGaveUp]             = useState(false)
-
-  // Leaderboard / submission
   const [leaderboard, setLeaderboard] = useState<LbEntry[]>([])
-  const [username, setUsername]       = useState('')
-  const [submitted, setSubmitted]     = useState(false)
-  const [submitting, setSubmitting]   = useState(false)
-
-  const inputRef    = useRef<HTMLInputElement>(null)
+  const [username, setUsername] = useState('')
+  const [draft, setDraft] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [best, setBest] = useState(0)
+  const [newBest, setNewBest] = useState(false)
+  const [how, setHow] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [review, setReview] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [spin, setSpin] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const loadId = useRef(0)
 
-  const puzzle       = puzzles[round - 1] ?? null
-  const revealLevel  = wrongGuesses.length
-  const outOfGuesses = !won && wrongGuesses.length >= MAX_GUESSES
-  const roundDone    = won || gaveUp || outOfGuesses
-  const roundScore   = won ? MAX_GUESSES - wrongGuesses.length : 0
+  const startRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.target instanceof HTMLInputElement) return; if (e.key === 'r' || e.key === 'R') startRef.current() }
+    document.addEventListener('keydown', h); return () => document.removeEventListener('keydown', h)
+  }, [])
+  const puzzle = puzzles[round - 1] ?? null
+  const level = wrong.length + hints
+  const out = !won && level >= MAX_GUESSES
+  const roundDone = won || gaveUp || out
+  const roundScore = won ? MAX_GUESSES - level : 0
+  const total = results.reduce((t, r) => t + r.pts, 0)
 
-  async function loadGame() {
-    setLoading(true)
-    setError(false)
-    setPuzzles([])
-    setRound(1)
-    setTotalScore(0)
-    setFinalScore(0)
-    setGameComplete(false)
-    setSubmitted(false)
-    resetRound()
+  const getLb = useCallback(async () => {
+    try { const d = await (await fetch('/api/teammates?leaderboard=true')).json(); setLeaderboard(d.leaderboard ?? []) } catch { /* offline */ }
+  }, [])
+  useEffect(() => {
+    setUsername(localStorage.getItem(LS_USERNAME) ?? '')
+    setBest(Number(localStorage.getItem(LS_BEST)) || 0)
+    getLb()
+  }, [getLb])
+
+  function resetRound() { setGuess(''); setSuggestions([]); setActive(-1); setWrong([]); setHints(0); setWon(false); setGaveUp(false) }
+
+  async function start() {
+    const id = ++loadId.current
+    setPhase('play'); setLoading(true); setError(false); setPuzzles([]); setRound(1); setResults([])
+    setSubmitted(false); setNewBest(false); setReview(false); setMenu(false); setSpin(x => x + 1); resetRound()
     try {
       const res = await fetch('/api/teammates')
-      if (!res.ok) throw new Error()
       const data = await res.json()
-      if (data.error || !data.puzzles) throw new Error()
+      if (id !== loadId.current) return
+      if (!res.ok || data.error || !data.puzzles?.length) throw new Error()
       setPuzzles(data.puzzles)
-    } catch {
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
+    } catch { if (id === loadId.current) setError(true) }
+    finally { if (id === loadId.current) setLoading(false) }
   }
 
-  function resetRound() {
-    setGuess('')
-    setSuggestions([])
-    setWrongGuesses([])
-    setWon(false)
-    setGaveUp(false)
-    setShowSugg(false)
-  }
+  startRef.current = () => { if (phase !== 'lobby') start() }
 
-  async function getLb() {
-    try {
-      const res = await fetch('/api/teammates?leaderboard=true')
-      const data = await res.json()
-      setLeaderboard(data.leaderboard ?? [])
-    } catch { /* silent */ }
-  }
-
-  useEffect(() => {
-    const saved = localStorage.getItem(LS_USERNAME)
-    if (saved) setUsername(saved)
-    loadGame()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function goToNextRound() {
-    const earned   = won ? MAX_GUESSES - wrongGuesses.length : 0
-    const newTotal = totalScore + earned
-
-    if (round >= TOTAL_ROUNDS) {
-      setFinalScore(newTotal)
-      setTotalScore(newTotal)
-      setGameComplete(true)
-      getLb()
-    } else {
-      setTotalScore(newTotal)
-      setRound(r => r + 1)
-      resetRound()  // instant — no fetch needed
-    }
-  }
-
-  function startNewGame() {
-    loadGame()
-  }
-
-  function onGuessChange(val: string) {
-    setGuess(val)
-    setShowSugg(true)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    if (val.trim().length < 2) { setSuggestions([]); return }
-    debounceRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/teammates?search=${encodeURIComponent(val.trim())}`)
-        const data = await res.json()
-        setSuggestions(data.suggestions ?? [])
-      } catch { setSuggestions([]) }
-    }, 250)
-  }
-
-  function submitGuess(name: string) {
-    if (!puzzle || !name.trim() || roundDone) return
-    if (name.trim().toLowerCase() === puzzle.targetEntity.toLowerCase()) {
-      setWon(true)
-    } else {
-      setWrongGuesses(prev => [...prev, name.trim()])
-    }
-    setGuess('')
-    setSuggestions([])
-    setShowSugg(false)
-  }
-
-  async function submitScore() {
-    if (!username.trim() || submitted) return
+  async function save(name: string, score: number) {
+    if (submitting) return
     setSubmitting(true)
-    localStorage.setItem(LS_USERNAME, username.trim())
     try {
-      const res = await fetch('/api/teammates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), score: finalScore }),
-      })
-      const data = await res.json()
-      if (data.leaderboard) setLeaderboard(data.leaderboard)
-      setSubmitted(true)
-    } catch { /* silent */ }
+      const d = await (await fetch('/api/teammates', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, score }) })).json()
+      if (d.leaderboard) setLeaderboard(d.leaderboard)
+      localStorage.setItem(LS_USERNAME, name); setUsername(name); setSubmitted(true)
+    } catch { /* offline */ }
     setSubmitting(false)
   }
 
-  // ── Loading ──────────────────────────────────────────────────────────────
-  if (loading) {
-    return (
-      <div style={pageOuter}>
-        <NavBar />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '80vh' }}>
-          <LoadingAnimation />
-        </div>
-      </div>
-    )
+  function next() {
+    const res = [...results, { name: puzzle!.targetEntity, pts: roundScore }]
+    setResults(res)
+    if (round >= TOTAL_ROUNDS) {
+      const sum = res.reduce((t, r) => t + r.pts, 0)
+      const prev = Number(localStorage.getItem(LS_BEST)) || 0
+      if (sum > prev) { localStorage.setItem(LS_BEST, String(sum)); setBest(sum); setNewBest(prev > 0) }
+      setPhase('over'); getLb()
+      const n = (localStorage.getItem(LS_USERNAME) ?? '').trim()
+      if (n) save(n, sum)
+    } else { setRound(r => r + 1); resetRound(); setTimeout(() => inputRef.current?.focus(), 50) }
   }
 
-  // ── Error ────────────────────────────────────────────────────────────────
-  if (error || puzzles.length === 0) {
-    return (
-      <div style={{ ...pageOuter, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-        <p style={{ color: '#8899bb', fontSize: 14, margin: 0 }}>Failed to load game.</p>
-        <button onClick={loadGame} style={{ background: '#1e2d4a', border: 'none', color: 'white', padding: '8px 18px', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
-          Try again
-        </button>
-      </div>
-    )
+  function onGuessChange(val: string) {
+    setGuess(val); setActive(-1)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    if (val.trim().length < 2) { setSuggestions([]); return }
+    debounceRef.current = setTimeout(async () => {
+      try { const d = await (await fetch(`/api/teammates?search=${encodeURIComponent(val.trim())}`)).json(); setSuggestions(d.suggestions ?? []) }
+      catch { setSuggestions([]) }
+    }, 200)
+  }
+  function submitGuess(name: string) {
+    if (!puzzle || !name.trim() || roundDone) return
+    if (name.trim().toLowerCase() === puzzle.targetEntity.toLowerCase()) setWon(true)
+    else { setWrong(w => [...w, name.trim()]); setShake(x => x + 1) }
+    setGuess(''); setSuggestions([]); setActive(-1)
   }
 
-  // ── Game Complete ────────────────────────────────────────────────────────
-  if (gameComplete) {
-    const pct = Math.round((finalScore / MAX_SCORE) * 100)
-    return (
-      <div style={pageOuter}>
-        <NavBar />
-        <div style={pageInner}>
-
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 16 }}>
-            TopBins · Teammates
-          </div>
-
-          {/* Score card */}
-          <div style={{ background: '#111827', border: '1px solid #1e2d4a', borderRadius: 12, padding: '24px 20px', marginBottom: 16, textAlign: 'center' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#8899bb', marginBottom: 8 }}>Game Complete — 5 rounds</div>
-            <div style={{ fontSize: 52, fontWeight: 800, color: finalScore >= 20 ? '#22c55e' : finalScore >= 12 ? '#fbbf24' : '#f87171', lineHeight: 1 }}>
-              {finalScore}
+  // ── Lobby ──────────────────────────────────────────────────────────────
+  const mine = username.trim().toLowerCase()
+  const myPos = mine ? leaderboard.findIndex(r => r.username.trim().toLowerCase() === mine) + 1 : 0
+  const lbRows = (limit: number, slot = -1) => {
+    const shown = leaderboard.slice(0, limit)
+    return <>
+      {!leaderboard.length && slot < 0 && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>No scores yet. Be the first.</span></div>}
+      {shown.map((r, i) => {
+        const me = !!mine && r.username.trim().toLowerCase() === mine
+        return (
+          <Fragment key={i}>
+            {slot === i && thisGame(i + 1)}
+            <div className={k.row + (me ? ' ' + k.me : '')}>
+              <span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span>
+              <span className={k.rowT}>{r.username}</span>
+              <span className={k.rowV} data-me={me || undefined}>{r.score}</span>
             </div>
-            <div style={{ fontSize: 13, color: '#4a5568', marginTop: 4 }}>out of {MAX_SCORE} points</div>
-            {/* Progress bar */}
-            <div style={{ margin: '14px 0 0', height: 6, background: '#0a0f1e', borderRadius: 3, overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: `${pct}%`, background: finalScore >= 20 ? '#22c55e' : finalScore >= 12 ? '#fbbf24' : '#ef4444', borderRadius: 3, transition: 'width 0.6s ease' }} />
-            </div>
-          </div>
-
-          {/* Submit score */}
-          {!submitted ? (
-            <div style={{ background: '#111827', border: '1px solid #1e2d4a', borderRadius: 10, padding: '16px', marginBottom: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#8899bb', marginBottom: 10 }}>Save your score</div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  value={username}
-                  onChange={e => setUsername(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && submitScore()}
-                  placeholder="Enter username…"
-                  maxLength={30}
-                  style={{
-                    flex: 1, background: '#0a0f1e', border: '1px solid #2a3d5e', borderRadius: 8,
-                    padding: '10px 12px', color: 'white', fontSize: 16, outline: 'none',
-                  }}
-                />
-                <button
-                  onClick={submitScore}
-                  disabled={!username.trim() || submitting}
-                  style={{
-                    background: '#dc2626', border: 'none', borderRadius: 8, padding: '10px 16px',
-                    color: 'white', fontSize: 13, fontWeight: 800,
-                    cursor: username.trim() && !submitting ? 'pointer' : 'default',
-                    opacity: username.trim() && !submitting ? 1 : 0.5,
-                  }}
-                >
-                  {submitting ? '…' : 'Submit'}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div style={{ background: 'rgba(34,197,94,0.08)', border: '1px solid rgba(34,197,94,0.25)', borderRadius: 10, padding: '12px 16px', marginBottom: 16, fontSize: 13, color: '#22c55e', fontWeight: 700, textAlign: 'center' }}>
-              Score saved!
-            </div>
-          )}
-
-          {/* Play Again */}
-          <button
-            onClick={startNewGame}
-            style={{
-              width: '100%', background: '#dc2626', border: 'none', borderRadius: 8,
-              padding: '12px', color: 'white', fontSize: 13, fontWeight: 800, cursor: 'pointer', marginBottom: 24,
-            }}
-          >
-            Play Again
-          </button>
-
-          {/* Leaderboard */}
-          {leaderboard.length > 0 && (
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 10 }}>
-                Leaderboard — Best Game Score
-              </div>
-              <div style={{ background: '#111827', border: '1px solid #1e2d4a', borderRadius: 10, overflow: 'hidden' }}>
-                {leaderboard.map((entry, i) => (
-                  <div key={entry.username} style={{
-                    display: 'flex', alignItems: 'center', padding: '10px 14px',
-                    borderBottom: i < leaderboard.length - 1 ? '1px solid #1e2d4a' : 'none',
-                    background: entry.username === username && submitted ? 'rgba(220,38,38,0.06)' : 'transparent',
-                  }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: i < 3 ? ['#fbbf24','#94a3b8','#b45309'][i] : '#4a5568', width: 22 }}>
-                      {i + 1}
-                    </span>
-                    <span style={{ flex: 1, fontSize: 13, color: 'white', fontWeight: entry.username === username && submitted ? 800 : 400 }}>
-                      {entry.username}
-                    </span>
-                    <span style={{ fontSize: 13, fontWeight: 800, color: entry.score >= 20 ? '#22c55e' : entry.score >= 12 ? '#fbbf24' : '#f87171' }}>
-                      {entry.score}<span style={{ fontSize: 10, color: '#4a5568', fontWeight: 400 }}>/{MAX_SCORE}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-        </div>
-      </div>
-    )
+          </Fragment>
+        )
+      })}
+      {slot >= shown.length && <>{leaderboard.length > shown.length && <div className={k.gap}>…</div>}{thisGame(slot + 1)}</>}
+    </>
   }
+  const thisGame = (pos: number) => (
+    <div className={k.row + ' ' + k.me}><span className={k.pos}>{pos > 20 ? '20+' : pos}</span><span className={k.rowT}>This game</span><span className={k.rowV} data-me>{total}</span></div>
+  )
 
-  // ── Active Puzzle ────────────────────────────────────────────────────────
-  return (
-    <div style={pageOuter}>
-      <style>{`
-        @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
-      `}</style>
-      <NavBar />
-      <div style={pageInner}>
-
-        {/* Game header */}
-        <div style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#4a5568', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4 }}>
-            TopBins · Teammates
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h1 style={{ fontSize: 20, fontWeight: 800, color: 'white', margin: 0, letterSpacing: '-0.5px' }}>
-              Who's the mystery player?
-            </h1>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 13, fontWeight: 800, color: 'white' }}>{totalScore} pts</div>
-              <div style={{ fontSize: 10, color: '#4a5568' }}>Round {round}/{TOTAL_ROUNDS}</div>
-            </div>
-          </div>
-          {/* Round progress dots */}
-          <div style={{ display: 'flex', gap: 5, marginTop: 8 }}>
-            {Array.from({ length: TOTAL_ROUNDS }).map((_, i) => (
-              <div key={i} style={{
-                flex: 1, height: 3, borderRadius: 2,
-                background: i < round - 1 ? '#dc2626' : i === round - 1 ? '#f97316' : '#1e2d4a',
-              }} />
-            ))}
-          </div>
-        </div>
-
-        {/* Guess tracker for current round */}
-        {!roundDone && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <div style={{ display: 'flex', gap: 5 }}>
-              {Array.from({ length: MAX_GUESSES }).map((_, i) => (
-                <div key={i} style={{
-                  width: 10, height: 10, borderRadius: '50%',
-                  background: i < wrongGuesses.length ? '#ef4444' : i === wrongGuesses.length ? '#f97316' : '#1e2d4a',
-                  border: i === wrongGuesses.length ? '1px solid #f97316' : 'none',
-                }} />
-              ))}
-            </div>
-            <div style={{ fontSize: 11, color: '#4a5568' }}>Guess {wrongGuesses.length + 1} of {MAX_GUESSES}</div>
-          </div>
-        )}
-
-        {/* Clue grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
-          {puzzle!.clues.map((clue, i) => (
-            <ClueCard key={i} clue={clue} revealLevel={revealLevel} />
+  if (phase === 'lobby') return (
+    <Page>
+      <Title title="Teammates" sub="Four players. One teammate they all share. Who is it?" />
+      <Hero play={start} text={<>5 rounds, up to 5 points each.<br />Fewer clues, more points.</>}>
+        <div className={s.heroGrid}>
+          {[['Arsenal', 'Thierry Henry'], ['Chelsea', 'Frank Lampard'], ['Liverpool', 'Steven Gerrard'], ['Manchester United', 'Paul Scholes']].map(([c, n]) => (
+            <div key={n} className={s.heroTile}><Shirt club={c} size={26} /><span>{n}</span></div>
           ))}
         </div>
+      </Hero>
+      <Group label="Options">
+        <HowTo open={how} onToggle={() => setHow(v => !v)}>
+          <p>You see four players who all played alongside one mystery player. Name the mystery player.</p>
+          <p>Each wrong guess, or asking for a clue, unlocks the next clue: the clubs they shared, when, the position, then the initials. A right first guess scores 5; each clue costs a point.</p>
+          <p>Five rounds, 25 points max. Restart any time with one tap (or R).</p>
+        </HowTo>
+        {best > 0 && <Row icon="trophy" label="Your best" value={`${best} / ${MAX_SCORE}`} />}
+      </Group>
+      {leaderboard.length > 0 && <>
+        <h2 className={k.sec}>Leaderboard{myPos ? ` · you're #${myPos}` : ''}</h2>
+        <div className={k.group + ' ' + k.lbCompact}>
+          {lbRows(showAll ? leaderboard.length : 5)}
+          {leaderboard.length > 5 && <Row label={showAll ? 'Show less' : `Top ${leaderboard.length}`} chevron open={showAll} onClick={() => setShowAll(v => !v)} />}
+        </div>
+      </>}
+    </Page>
+  )
 
-        {/* Progressive hints */}
-        {revealLevel >= 1 && (
-          <div style={{ background: 'rgba(249,115,22,0.08)', border: '1px solid rgba(249,115,22,0.2)', borderRadius: 8, padding: '7px 12px', marginBottom: 8, fontSize: 11, color: '#fb923c', textAlign: 'center' }}>
-            Clue 1 — Shirts show clubs where they played alongside the mystery player
-          </div>
-        )}
-        {revealLevel >= 2 && (
-          <div style={{ background: 'rgba(249,115,22,0.08)', border: '1px solid rgba(249,115,22,0.2)', borderRadius: 8, padding: '7px 12px', marginBottom: 8, fontSize: 11, color: '#fb923c', textAlign: 'center' }}>
-            Clue 2 — Season labels show when they were teammates
-          </div>
-        )}
-        {revealLevel >= 3 && puzzle!.targetPos && (
-          <div style={{ background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.25)', borderRadius: 8, padding: '7px 14px', marginBottom: 8, fontSize: 12, color: '#fbbf24', textAlign: 'center' }}>
-            Clue 3 — Position: <strong>{puzzle!.targetPos}</strong>
-          </div>
-        )}
-        {revealLevel >= 4 && (
-          <div style={{ background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.25)', borderRadius: 8, padding: '7px 14px', marginBottom: 8, fontSize: 12, color: '#fbbf24', textAlign: 'center' }}>
-            Clue 4 — Initials: <strong>{getInitials(puzzle!.targetEntity)}</strong>
-          </div>
-        )}
-
-        {/* Input area */}
-        {!roundDone && (
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ position: 'relative', marginBottom: 10 }}>
-              <input
-                ref={inputRef}
-                value={guess}
-                onChange={e => onGuessChange(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && submitGuess(guess)}
-                onFocus={() => setShowSugg(true)}
-                onBlur={() => setTimeout(() => setShowSugg(false), 150)}
-                placeholder="Type a player name…"
-                autoComplete="off"
-                style={{
-                  width: '100%', background: '#111827', border: '1px solid #1e2d4a',
-                  borderRadius: 8, padding: '11px 14px', color: 'white', fontSize: 16,
-                  outline: 'none', boxSizing: 'border-box',
-                }}
-              />
-              {showSugg && suggestions.length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#111827', border: '1px solid #1e2d4a', borderRadius: 8, marginTop: 4, zIndex: 50, overflow: 'hidden' }}>
-                  {suggestions.map(s => (
-                    <div key={s} onMouseDown={() => submitGuess(s)}
-                      style={{ padding: '10px 14px', fontSize: 13, color: 'white', cursor: 'pointer', borderBottom: '1px solid #1e2d4a' }}
-                      onMouseEnter={e => (e.currentTarget.style.background = '#1e2d4a')}
-                      onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                    >{s}</div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => submitGuess(guess)} disabled={!guess.trim()}
-                style={{ flex: 1, background: '#dc2626', border: 'none', borderRadius: 8, padding: '11px', color: 'white', fontSize: 13, fontWeight: 800, cursor: guess.trim() ? 'pointer' : 'default', opacity: guess.trim() ? 1 : 0.5 }}>
-                Submit Guess
-              </button>
-              <button onClick={() => setGaveUp(true)}
-                style={{ background: '#1e2d4a', border: 'none', borderRadius: 8, padding: '11px 16px', color: '#8899bb', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Give Up
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Wrong guesses */}
-        {wrongGuesses.length > 0 && (
-          <div style={{ marginBottom: 12 }}>
-            {wrongGuesses.map((g, i) => (
-              <div key={i} style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 8, padding: '8px 12px', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#f87171' }}>
-                <span style={{ fontWeight: 700 }}>✗</span>{g}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Round result panels */}
-        {won && (
-          <div style={{ background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: 10, padding: '14px 16px', marginBottom: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#22c55e' }}>{puzzle!.targetEntity}</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#22c55e' }}>+{roundScore} pts</div>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {puzzle!.targetGroups.map(g => <GroupPill key={g} club={g} />)}
-            </div>
-          </div>
-        )}
-
-        {(gaveUp || outOfGuesses) && (
-          <div style={{ background: gaveUp ? 'rgba(249,115,22,0.1)' : 'rgba(239,68,68,0.1)', border: `1px solid ${gaveUp ? 'rgba(249,115,22,0.3)' : 'rgba(239,68,68,0.3)'}`, borderRadius: 10, padding: '14px 16px', marginBottom: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <div style={{ fontSize: 16, fontWeight: 800, color: 'white' }}>{puzzle!.targetEntity}</div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: gaveUp ? '#fb923c' : '#f87171' }}>+0 pts</div>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {puzzle!.targetGroups.map(g => <GroupPill key={g} club={g} />)}
-            </div>
-          </div>
-        )}
-
-        {/* Next round / finish button */}
-        {roundDone && (
-          <button
-            onClick={goToNextRound}
-            style={{
-              width: '100%', background: '#dc2626', border: 'none', borderRadius: 8,
-              padding: '12px', color: 'white', fontSize: 13, fontWeight: 800, cursor: 'pointer',
-            }}
-          >
-            {round < TOTAL_ROUNDS ? `Next Round (${round + 1}/${TOTAL_ROUNDS}) →` : 'See Final Score →'}
-          </button>
-        )}
-
+  // ── HUD (play + over) ──────────────────────────────────────────────────
+  const over = phase === 'over'
+  const hud = (
+    <div className={k.hud}>
+      <div className={k.hudMain}>
+        <div className={k.hudStep}>{over ? 'Full time' : `Round ${round} of ${TOTAL_ROUNDS}`}</div>
+        <div className={k.hudLine}>
+          <span className={k.hudScore}>{over ? total : total}<span className={s.of}> / {MAX_SCORE}</span></span>
+          <span className={k.hudPb} data-pb={(over && newBest) || undefined}>{over && newBest ? 'new best!' : best ? `best ${best}` : ''}</span>
+        </div>
+      </div>
+      <button type="button" className={k.restartBtn} data-hot={over || undefined} onClick={start} aria-label="Restart (R)">
+        <span className={k.restartIco} key={spin} data-spin><Icon name="restart" size={17} /></span>{over ? 'Play again' : 'Restart'}
+      </button>
+      <div className={k.menuWrap}>
+        <button type="button" className={k.menuBtn} aria-label="More" aria-expanded={menu} onClick={() => setMenu(v => !v)}><Icon name="dots" /></button>
+        {menu && <div className={k.menu}>
+          {!over && !roundDone && <Row icon="flag" label="Give up this round" onClick={() => { setGaveUp(true); setMenu(false) }} />}
+          <Row icon="list" label="Back to lobby" onClick={() => { loadId.current++; setPhase('lobby'); setMenu(false); getLb() }} />
+        </div>}
       </div>
     </div>
+  )
+
+  if (over) {
+    const slot = submitted ? -1 : leaderboard.filter(r => r.score > total).length
+    return (
+      <Page>
+        {hud}
+        {username && submitted ? (
+          <div className={s.card}><span className={s.note}>Saved to the leaderboard as <b>{username}</b></span></div>
+        ) : (
+          <form className={s.card + ' ' + s.saveCard} onSubmit={e => { e.preventDefault(); const n = draft.trim(); if (n) save(n, total) }}>
+            <input className={s.saveInput} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Name to save your score" maxLength={30} aria-label="Your name" />
+            <button className={k.btn + ' ' + s.saveBtn} disabled={!draft.trim() || submitting}>{submitting ? '…' : 'Save'}</button>
+          </form>
+        )}
+        <div className={s.dots} aria-label="Points per round">
+          {results.map((r, i) => <span key={i} data-pts={r.pts}>{r.pts}</span>)}
+        </div>
+        <div className={k.group} style={{ marginTop: 10 }}>
+          <Row icon="list" label="Review the answers" chevron open={review} onClick={() => setReview(v => !v)} ariaExpanded={review} />
+          {review && results.map((r, i) => (
+            <div key={i} className={k.row}>
+              <span className={k.ico}><Icon name={r.pts ? 'check' : 'cross'} size={18} /></span>
+              <span className={k.rowT}>{r.name}</span>
+              <span className={k.rowV + ' ' + (r.pts ? k.good : k.bad)}>+{r.pts}</span>
+            </div>
+          ))}
+        </div>
+        <h2 className={k.sec}>Leaderboard</h2>
+        <div className={k.group + ' ' + k.lbCompact}>{lbRows(5, slot)}</div>
+      </Page>
+    )
+  }
+
+  if (loading || error || !puzzle) return (
+    <Page>
+      {hud}
+      <div className={s.loading}>
+        {error ? <><p>Couldn&apos;t load the puzzles.</p><button className={k.btn} onClick={start}>Try again</button></> : <div className={s.loadGrid}>{[0, 1, 2, 3].map(i => <div key={i} className={s.loadTile} style={{ animationDelay: `${i * .12}s` }}><Shirt /></div>)}</div>}
+      </div>
+    </Page>
+  )
+
+  // ── Play ───────────────────────────────────────────────────────────────
+  const pips = Array.from({ length: MAX_GUESSES }, (_, i) => i < level ? 'used' : 'left')
+  return (
+    <Page>
+      {hud}
+      <div className={s.clues}>
+        {puzzle.clues.map((c, i) => (
+          <div key={i} className={s.clue}>
+            <div className={s.shirts}>{level >= 1 ? c.sharedGroups.slice(0, 3).map(g => <Shirt key={g} club={g} size={30} />) : <Shirt size={30} />}</div>
+            <div className={s.clueName}>{c.name}</div>
+            {level >= 1 && <div className={s.clueMeta}>{c.sharedGroups.map(clubLabel).join(' · ')}</div>}
+            {level >= 2 && c.sharedYears.length > 0 && <div className={s.clueMeta}>{formatSpells(c.sharedYears).join(', ')}</div>}
+          </div>
+        ))}
+      </div>
+
+      {(level >= 3 || roundDone) && (
+        <div className={s.facts}>
+          {level >= 3 && puzzle.targetPos && <span className={k.chip}>Position · {puzzle.targetPos}</span>}
+          {level >= 4 && <span className={k.chip}>Initials · {getInitials(puzzle.targetEntity)}</span>}
+        </div>
+      )}
+
+      {!roundDone ? (
+        <>
+          <div className={s.guessWrap} key={shake} data-shake={shake > 0 || undefined}>
+            <input ref={inputRef} className={s.guess} value={guess} autoComplete="off" spellCheck={false}
+              placeholder="Who's the mystery player?" aria-label="Your guess"
+              onChange={e => onGuessChange(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'ArrowDown') { e.preventDefault(); setActive(a => Math.min(a + 1, suggestions.length - 1)) }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, -1)) }
+                else if (e.key === 'Enter') submitGuess(active >= 0 ? suggestions[active] : guess)
+              }} />
+            {suggestions.length > 0 && (
+              <div className={s.sugg} role="listbox">
+                {suggestions.slice(0, 6).map((n, i) => (
+                  <button key={n} type="button" role="option" aria-selected={i === active} className={s.suggRow} onMouseDown={e => { e.preventDefault(); submitGuess(n) }}>{n}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className={s.bar}>
+            <div className={s.pips} aria-label={`${MAX_GUESSES - level} points left this round`}>
+              {pips.map((p, i) => <span key={i} data-p={p} />)}
+              <span className={s.pipText}>{MAX_GUESSES - level} pts left</span>
+            </div>
+            {level < LADDER.length
+              ? <button type="button" className={s.hintBtn} onClick={() => setHints(h => h + 1)}><Icon name="hint" size={16} />Clue: {LADDER[level].toLowerCase()}</button>
+              : <span className={s.pipText}>Last guess</span>}
+          </div>
+          {wrong.length > 0 && <div className={s.wrong}>{wrong.map((w, i) => <span key={i} className={s.wrongChip}><Icon name="cross" size={13} />{w}</span>)}</div>}
+        </>
+      ) : (
+        <div className={s.result} data-won={won || undefined}>
+          <div className={s.resultTop}>
+            <span className={s.resultName}>{puzzle.targetEntity}</span>
+            <span className={s.resultPts}>+{roundScore}</span>
+          </div>
+          <div className={s.resultMeta}>{won ? (level === 0 ? 'First guess, no clues. Top bins.' : `Got there with ${level} clue${level > 1 ? 's' : ''}.`) : gaveUp ? 'Gave up.' : 'Out of guesses.'} {puzzle.targetGroups.map(clubLabel).join(' · ')}</div>
+          <button type="button" className={k.btn + ' ' + k.btnBlock} onClick={next}>{round < TOTAL_ROUNDS ? `Next round` : 'See full time'}</button>
+        </div>
+      )}
+    </Page>
   )
 }
