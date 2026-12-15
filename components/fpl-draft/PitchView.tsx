@@ -1,5 +1,6 @@
 'use client'
-import React from 'react'
+import React, { useId } from 'react'
+import { KITS, GK_KIT, FALLBACK_KIT, type Kit } from './kits'
 import type { FplPlayer } from './PlayerCard'
 import d from './FplDraft.module.css'
 
@@ -7,6 +8,7 @@ export type PitchSlot = {
   position: FplPlayer['position']
   player: FplPlayer | null
   revealed?: boolean
+  star?: boolean
 }
 
 type Pos = FplPlayer['position']
@@ -40,13 +42,58 @@ export function pitchName(n: string) {
   return PARTICLES.has(prev.toLowerCase()) ? `${prev} ${last}` : last
 }
 
-const Shirt = ({ gk, pts, big }: { gk: boolean; pts?: number | null; big?: boolean }) => (
-  <svg className={d.shirt} width={big ? 32 : 26} height={big ? 30 : 24} viewBox="0 0 26 24" aria-hidden={pts == null || undefined}>
-    <path d="M8.5 1.5 4 3.5 1 9l4 2.2 1.6-2.4V22.5h12.8V8.8l1.6 2.4L25 9l-3-5.5-4.5-2c-.8 2-2.6 3-4.5 3s-3.7-1-4.5-3Z"
-      fill={gk ? '#f5b544' : '#fff'} stroke="rgba(10,15,30,.35)" strokeWidth=".8" />
-    {pts != null && <text className={d.shirtNum} x="13" y="16.6" textAnchor="middle" fontSize={pts >= 100 ? 7 : 8.4}>{pts}</text>}
-  </svg>
-)
+/** Points band: the colour of the chip says how good the pick was before you read the number. */
+export function tier(pts: number) {
+  return pts === 0 ? 'zero' : pts < 50 ? 'low' : pts < 100 ? 'good' : pts < 150 ? 'great' : 'haul'
+}
+
+const SLEEVE_L = 'M10.4 2.6 5 4.6 1.2 11.4l4.7 2.5 2.6-3.6Z'
+const SLEEVE_R = 'M21.6 2.6 27 4.6l3.8 6.8-4.7 2.5-2.6-3.6Z'
+const BODY = 'M10.4 2.6c1 2.5 3.1 3.7 5.6 3.7s4.6-1.2 5.6-3.7l2 .8v24.1c-2.6.6-5 .9-7.6.9s-5-.3-7.6-.9V3.4Z'
+const SHAPE = SLEEVE_L + SLEEVE_R + BODY
+
+function Shirt({ kit }: { kit: Kit }) {
+  const id = useId().replace(/:/g, '')
+  return (
+    <svg className={d.shirt} width="30" height="28" viewBox="0 0 32 29.5" aria-hidden="true">
+      <defs>
+        <linearGradient id={id + 'l'} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".32" />
+          <stop offset=".45" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity=".3" />
+        </linearGradient>
+        <clipPath id={id + 'c'}><path d={BODY} /></clipPath>
+      </defs>
+      <path d={SLEEVE_L + SLEEVE_R} fill={kit.sleeves ?? kit.body} />
+      <path d={BODY} fill={kit.body} />
+      {kit.stripe && (
+        <g clipPath={`url(#${id}c)`} fill={kit.stripe}>
+          {[9.3, 14.5, 19.7].map(x => <rect key={x} x={x} y="0" width="2.9" height="30" />)}
+        </g>
+      )}
+      <path d="M5 4.6 1.2 11.4l4.7 2.5M27 4.6l3.8 6.8-4.7 2.5" fill="none" stroke={kit.trim} strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M10.4 2.6c1 2.5 3.1 3.7 5.6 3.7s4.6-1.2 5.6-3.7" fill="none" stroke={kit.trim} strokeWidth="1.5" strokeLinecap="round" />
+      <path d={SHAPE} fill={`url(#${id}l)`} />
+      <path d={SHAPE} fill="none" stroke="rgba(0,0,0,.35)" strokeWidth=".6" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/* The pitch in gentle broadcast perspective: x narrows toward the far end. */
+const sc = (y: number) => 0.9 + 0.1 * Math.min(y, 100) / 100
+const px = (x: number, y: number) => `${(65 + (x - 65) * sc(y)).toFixed(2)},${y.toFixed(2)}`
+const poly = (pts: [number, number][]) => 'M' + pts.map(([x, y]) => px(x, y)).join('L')
+const arc = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number) =>
+  poly(Array.from({ length: 25 }, (_, i) => { const a = a0 + (a1 - a0) * i / 24; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as [number, number] }))
+// Stripes widen toward the camera
+const STRIPES = (() => { const out: [number, number][] = []; let y = 0, h = 8; while (y < 100) { out.push([y, h]); y += h; h *= 1.045 } return out })()
+const LINES = [
+  poly([[6, 4], [124, 4], [124, 104], [6, 104], [6, 4]]),
+  arc(65, 4, 16, 12, 0, Math.PI),
+  poly([[31, 104], [31, 76], [99, 76], [99, 104]]),
+  poly([[50, 104], [50, 92], [80, 92], [80, 104]]),
+  arc(65, 76, 11, 6.5, Math.PI, 2 * Math.PI),
+].join('')
 
 /** Your XI on a pitch: the picture on this screen, as the hole is on the golf cards. */
 export default function PitchView({ slots, newId, showPoints = false, title = 'Your XI', pill }: {
@@ -65,22 +112,21 @@ export default function PitchView({ slots, newId, showPoints = false, title = 'Y
     <div className={d.card + ' ' + d.pitchCard} role="img" aria-label={names.length ? `Your XI: ${names.join(', ')}` : 'Your XI: no players yet'}>
       <svg className={d.grass} viewBox="0 0 130 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
-          <radialGradient id="fplVig" cx="50%" cy="55%" r="75%">
-            <stop offset="60%" stopColor="#000" stopOpacity="0" />
-            <stop offset="100%" stopColor="#000" stopOpacity=".28" />
+          <radialGradient id="fplFlood" cx="50%" cy="-15%" r="85%">
+            <stop offset="0" stopColor="#eaffd8" stopOpacity=".34" />
+            <stop offset=".55" stopColor="#eaffd8" stopOpacity=".06" />
+            <stop offset="1" stopColor="#eaffd8" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="fplVig" cx="50%" cy="45%" r="78%">
+            <stop offset=".55" stopColor="#000" stopOpacity="0" />
+            <stop offset="1" stopColor="#000" stopOpacity=".5" />
           </radialGradient>
         </defs>
-        {Array.from({ length: 10 }, (_, i) => (
-          <rect key={i} x="0" y={i * 10} width="130" height="10" fill={i % 2 ? '#3f8b3b' : '#47963f'} />
-        ))}
-        <g fill="none" stroke="rgba(255,255,255,.55)" strokeWidth=".55">
-          <rect x="6" y="4" width="118" height="104" />
-          <path d="M48 4a17 13 0 0 0 34 0" />
-          <rect x="31" y="76" width="68" height="32" />
-          <rect x="50" y="91" width="30" height="17" />
-          <path d="M53 76a12 7 0 0 1 24 0" />
-        </g>
-        <circle cx="65" cy="85" r=".9" fill="rgba(255,255,255,.6)" />
+        <rect width="130" height="100" fill="#215f2a" />
+        {STRIPES.map(([y, h], i) => i % 2 ? <rect key={i} x="0" y={y} width="130" height={h} fill="#28702f" /> : null)}
+        <path d={LINES} fill="none" stroke="rgba(255,255,255,.62)" strokeWidth=".6" strokeLinejoin="round" />
+        <circle cx="65" cy="85" r=".9" fill="rgba(255,255,255,.7)" />
+        <rect width="130" height="100" fill="url(#fplFlood)" />
         <rect width="130" height="100" fill="url(#fplVig)" />
       </svg>
       <div className={d.cardHead}>
@@ -100,8 +146,14 @@ export default function PitchView({ slots, newId, showPoints = false, title = 'Y
               const dense = max[pos] >= 5
               const fs = longest <= (dense ? 7 : 9) ? 11.5 : longest <= (dense ? 9 : 11) ? 10.5 : longest <= (dense ? 11 : 13) ? 9.5 : 8.5
               return (
-                <div key={p.id} className={d.man} data-new={p.id === newId || undefined}>
-                  <Shirt gk={pos === 'GKP'} pts={showPoints && s.revealed ? p.fpl_points : null} />
+                <div key={p.id} className={d.man} data-new={p.id === newId || undefined}
+                  data-dim={(showPoints && !s.revealed) || undefined} data-lit={(showPoints && s.revealed) || undefined} data-star={s.star || undefined}>
+                  <span className={d.kit}>
+                    <Shirt kit={pos === 'GKP' ? GK_KIT : KITS[p.team] ?? FALLBACK_KIT} />
+                    {showPoints && s.revealed && (
+                      <span className={d.pts} data-tier={tier(p.fpl_points)} aria-label={`${p.fpl_points} points`}>{p.fpl_points}</span>
+                    )}
+                  </span>
                   <span className={d.name} style={{ fontSize: fs }}>{nm}</span>
                 </div>
               )

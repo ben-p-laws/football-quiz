@@ -300,12 +300,13 @@ export default function FplDraftGame() {
     // Animate reveal
     setRevealedCount(0)
     let i = 0
+    // Lowest scorer first, biggest haul last: a beat longer before the final one
     const tick = () => {
       i++
       setRevealedCount(i)
-      if (i < finalPicks.length) setTimeout(tick, 220)
+      if (i < finalPicks.length) setTimeout(tick, i === finalPicks.length - 1 ? 900 : 420)
     }
-    setTimeout(tick, 350)
+    setTimeout(tick, 600)
 
     // Fetch leaderboard early (before upsert so it shows quickly)
     supabase
@@ -442,16 +443,18 @@ export default function FplDraftGame() {
   // ── Full time ───────────────────────────────────────────────────────────
   if (state === 'end') {
     const endSlots = buildSlots(picks, true)
-    let filledSeen = 0
+    // Reveal order: ascending points, so the XI builds to its best pick
+    const order = picks.map((p, i) => ({ id: p.id, pts: p.fpl_points, i })).sort((a, b) => a.pts - b.pts || b.i - a.i)
+    const rank = new Map(order.map((o, r) => [o.id, r]))
+    const revealComplete = revealedCount >= picks.length
+    const starId = order.length ? order[order.length - 1].id : null
     let shownTotal = 0
     const slotsForDisplay = endSlots.map((s) => {
       if (!s.player) return s
-      filledSeen++
-      const revealed = filledSeen <= revealedCount
+      const revealed = (rank.get(s.player.id) ?? 0) < revealedCount
       if (revealed) shownTotal += s.player.fpl_points
-      return { ...s, revealed }
+      return { ...s, revealed, star: revealComplete && s.player.id === starId }
     })
-    const revealComplete = revealedCount >= picks.length
     const c = countByPosition(picks)
     const shape = `${c.DEF}-${c.MID}-${c.FWD}`
     // Pick by pick: what you took, and the best player you could have taken that round
@@ -475,7 +478,7 @@ export default function FplDraftGame() {
           <div className={k.hudMain}>
             <div className={k.hudStep}>Full time · FPL Draft</div>
             <div className={k.hudLine} aria-live="polite">
-              <span className={k.hudScore}>{shownTotal}<span style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,.35)' }}> pts</span></span>
+              <span className={k.hudScore}><span key={shownTotal} className={revealedCount > 0 ? d.tick : undefined}>{shownTotal}</span><span style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,.35)' }}> pts</span></span>
               <span className={k.hudPb} style={newBest && revealComplete ? { color: '#4ade80' } : undefined}>
                 {!revealComplete ? 'counting…' : newBest ? 'new best' : best ? `best ${best}` : ''}{submitting ? ' · saving' : ''}
               </span>
