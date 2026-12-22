@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { isNameAllowed, allowedRows } from '@/lib/name-filter'
+import { PIN_HOLES, PIN_COUNTED, PIN_OOB_YDS, pinFormat, pinHoleSeed } from '@/lib/golf/pin'
 
 export const dynamic = 'force-dynamic'
 
@@ -71,8 +72,8 @@ function buildCategory(spec: DailyCategorySpec) {
   }
 }
 
-function getDailyParams(date: string) {
-  const rng = seededRng(dateToSeed(date))
+function getDailyParams(date: string, seed = dateToSeed(date)) {
+  const rng = seededRng(seed)
   const distance = Math.round(120 + rng() * 50)   // 120–170
   const idx = Math.floor(rng() * DAILY_CATEGORIES.length)
   const category = buildCategory(DAILY_CATEGORIES[idx])
@@ -85,6 +86,11 @@ export async function GET(req: Request) {
   const date = searchParams.get('date') ?? new Date().toISOString().slice(0, 10)
 
   const { distance, category } = getDailyParams(date)
+  // From PIN5_FROM: five par 3s, each with its own distance and question (spec 2026-12-22)
+  const format = pinFormat(date)
+  const holes = format === 'five'
+    ? Array.from({ length: PIN_HOLES }, (_, i) => getDailyParams(date, pinHoleSeed(date, i)))
+    : [{ distance, category }]
   const db = getClient()
 
   const q = db
@@ -99,7 +105,7 @@ export async function GET(req: Request) {
   const oob     = entries.filter((e: { is_oob: boolean }) =>  e.is_oob)
   const leaderboard = [...onGreen, ...oob]
 
-  return NextResponse.json({ date, distance, category, leaderboard })
+  return NextResponse.json({ date, format, distance, category, holes, leaderboard })
 }
 
 // POST { date, playerName, deviceId, distanceFromPin, isOob }
@@ -107,6 +113,11 @@ export async function POST(req: Request) {
   const { date, playerName, deviceId, distanceFromPin, isOob } = await req.json()
   if (!date || !playerName || !deviceId) return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
   if (!isNameAllowed(String(playerName))) return NextResponse.json({ error: 'name' }, { status: 400 })
+  // Five-shot days post the total of the best three (each shot 0–100 yds), never an OOB entry
+  if (pinFormat(date) === 'five') {
+    const d = Number(distanceFromPin)
+    if (isOob || !Number.isInteger(d) || d < 0 || d > PIN_COUNTED * PIN_OOB_YDS) return NextResponse.json({ error: 'Bad score' }, { status: 400 })
+  }
 
   const db = getClient()
 

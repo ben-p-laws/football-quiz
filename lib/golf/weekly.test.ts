@@ -39,6 +39,16 @@ ok(isRateLimited(new Date(now.getTime()-60e3),now,9) && !isRateLimited(new Date(
   ok(holesToRecord([4,4,3,3],[4,4,3,4],3).length===1 && holesToRecord([4,4,3,3],[4,4,3,4],3)[0].par===4,'starts after holes already recorded')
   ok(holesToRecord([null],[4],0).length===0,'hole with no strokes skipped') }
 
+// Handicap decay on the board: stored index keeps losing 0.15 a day after the row's last update
+{ const { boardIndex } = (await import(W)) as typeof import('./weekly')
+  ok(boardIndex(4.1,'2026-12-10T20:00:00Z',1,'2026-12-10')===4.1,'no decay on the day of the update')
+  ok(boardIndex(4.1,'2026-12-10T20:00:00Z',1,'2026-12-11')===4.1,'one day of grace after a played day')
+  ok(boardIndex(4.1,'2026-12-10T20:00:00Z',1,'2026-12-15')===3.5,'played then 4 missed days = -0.6')
+  ok(boardIndex(4.1,'2026-12-10T20:00:00Z',0,'2026-12-11')===4,'grace already used when the streak was 0')
+  ok(boardIndex(4.1,'2026-10-25T12:00:00Z',1,'2026-12-15')===-3.4,'51 days away = 50 missed days')
+  ok(boardIndex(2,'2026-07-10T23:30:00Z',1,'2026-07-12')===2,'update just after London midnight counts as that day')
+  ok(boardIndex(1.2,'2026-12-12T10:00:00Z',null,'2026-12-12')===1.2,'old rows with no streak') }
+
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
 

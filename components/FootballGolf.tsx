@@ -1,11 +1,12 @@
 'use client'
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react'
 import NavBar from '@/components/NavBar'
 import GolfRulesDialog from '@/components/GolfRulesDialog'
 import { CONTINENT_MAP } from '@/lib/continents'
 import { isNameAllowed } from '@/lib/name-filter'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
-import { londonDate, streakFrom, missedDays, holesToRecord, type HoleScore } from '@/lib/golf/weekly'
+import { londonDate, streakFrom, missedDays, holesToRecord, DECAY_RATE, type HoleScore } from '@/lib/golf/weekly'
+import { PIN_HOLES, pinFormat, shotYards, pinTotal, countedShots } from '@/lib/golf/pin'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, dailyLeagues, pickTop5Category, pickTop5SeasonCategory, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
@@ -896,8 +897,6 @@ async function syncServerRounds(){
   }catch{}
 }
 
-const DECAY_RATE = 0.15 // index points lost per missed day
-
 function getRealRounds(rounds:GolfRound[]){ return rounds.filter(r=>r.date!=='2000-01-01') }
 
 // Played days come from every counted mode (golf_played_days) plus saved Solo/Tournament rounds.
@@ -997,7 +996,8 @@ type PlayerDataLocal = {
 function normSearch(s:string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/['''`]/g,'').toLowerCase()}
 
 type H2HStep = 'off'|'create'|'join'|'waiting-host'|'waiting-guest'|'lobby'|'playing'
-type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'handicap'|'weekly'
+type PinResult = {distanceFromPin:number|null;isOob:boolean;shots?:number[]}
+type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'pin'|'round'|'handicap'|'weekly'
 
 // This device's place in a started 1v1 match, so a reload can resume it
 const H2H_ACTIVE_KEY = 'golf_h2h_active'
@@ -1053,7 +1053,7 @@ function calcNewBallState(result:ShotResult, remaining:number, pastPin:boolean):
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function FootballGolf(){
-  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-setup'|'daily-done'|'daily-round-setup'|'daily-round-done'|'h2h-done'>('setup')
+  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-done'|'daily-round-done'|'h2h-done'>('setup')
   const [tournamentMode,setTournamentMode]       = useState(false)
   const [tournamentId,setTournamentId]           = useState<string|null>(null)
   const [tournamentStartScore,setTournamentStartScore] = useState(-11)
@@ -1131,7 +1131,10 @@ export default function FootballGolf(){
   const [dailyDate, setDailyDate]     = useState('')
   const [dailyPlayerName, setDailyPlayerName] = useState('')
   const [dailyLeaderboard, setDailyLeaderboard] = useState<DailyEntry[]>([])
-  const [dailyResult, setDailyResult] = useState<{distanceFromPin:number|null;isOob:boolean}|null>(null)
+  const [dailyResult, setDailyResult] = useState<PinResult|null>(null)
+  // Five-shot pin days: each hole's question, and the yards of every shot so far
+  const dailyCatsRef = useRef<Category[]>([])
+  const dailyShotsRef = useRef<number[]>([])
 
   type DailyRoundEntry = { player_name:string; total_strokes:number; score_to_par:number }
   const [dailyRoundMode, setDailyRoundMode]       = useState(false)
@@ -1897,29 +1900,30 @@ export default function FootballGolf(){
       setPhase('daily-done')
       return
     }
-    const dist: number = data.distance
-    // Today's leagues, and the shot's question picked with today's seed so everyone gets the same one
-    let dailyCat = data.category as Category
-    try {
-      await ensureTop5Data()
-      setGameLeagues(dailyLeagues(today))
-      const ix = top5IxRef.current
-      if (ix) {
-        const club = getClub(dist)
-        const { comp: _c, club_euro: _e, ...probs } = typeProbs(club)
-        dailyCat = withRandom(seededRandom(dateSeed(today)), () => top5Category(pickTop5Category(ix, {
-          dist, club, used: new Set(), recentFilters: [], recentStats: [], minReach: dist - 20, probs, namer: TOP5_NAMER,
-        })))
-      }
-    } catch { setGameLeagues(null) }   // no Top 5 data: fall back to today's PL question
-    const dz = Math.round(dist * 0.34)
-    const hole: Hole = {
-      number:1, par:3, distance:dist,
-      hazards:[{start:25, end:dist-20}],
+    // Five par 3s from PIN5_FROM (spec 2026-12-22), else the one-shot day; each hole's question seeded so everyone gets the same ones
+    const specs: {distance:number;category:Category}[] = data.holes?.length ? data.holes : [{distance:data.distance, category:data.category}]
+    const five = pinFormat(today)==='five' && specs.length===PIN_HOLES
+    let ix: Top5Index | null = null
+    try { await ensureTop5Data(); setGameLeagues(dailyLeagues(today)); ix = top5IxRef.current } catch { setGameLeagues(null) }
+    const cats = specs.map((h, i) => {
+      if (!ix) return h.category
+      const dist = h.distance, club = getClub(dist)
+      const { comp: _c, club_euro: _e, ...probs } = typeProbs(club)
+      return withRandom(seededRandom(five ? dateSeed(today) * 10 + i + 1 : dateSeed(today)), () => top5Category(pickTop5Category(ix!, {
+        dist, club, used: new Set(), recentFilters: [], recentStats: [], minReach: dist - 20, probs, namer: TOP5_NAMER,
+      })))
+    })
+    const builtHoles: Hole[] = specs.map((h, i) => ({
+      number:i+1, par:3, distance:h.distance,
+      hazards:[{start:25, end:h.distance-20}],
       bunkers:[], path:RANDOM_PATHS[0],
-      isIsland:true, dropZoneYards:dz,
-    }
-    setHoles([hole])
+      isIsland:true, dropZoneYards:Math.round(h.distance * 0.34),
+    }))
+    dailyCatsRef.current = cats
+    dailyShotsRef.current = []
+    const dist = builtHoles[0].distance
+    const dailyCat = cats[0]
+    setHoles(builtHoles)
     setHoleIdx(0)
     setScores([])
     setRemaining(dist)
@@ -2439,13 +2443,35 @@ export default function FootballGolf(){
     if(dailyMode){
       const distFromPin = shotResult.isOOB ? null : Math.abs(remaining - shotResult.total)
       const isOob = shotResult.isOOB
-      const res = {distanceFromPin: isOob ? null : Math.round(distFromPin!), isOob}
+      const five = holes.length===PIN_HOLES
+      if(five){
+        // One tee shot per hole; OOB counts as 100 yds. Next hole until all five are played
+        const shots=[...dailyShotsRef.current, shotYards(isOob?null:Math.round(distFromPin!), isOob)]
+        dailyShotsRef.current=shots
+        if(shots.length<PIN_HOLES){
+          const nextIdx=shots.length
+          setHoleIdx(nextIdx)
+          setRemaining(holes[nextIdx].distance)
+          setPastPin(false)
+          setStrokes(0)
+          setShotResult(null)
+          setBunkerQ(null)
+          oobDir.current = 0
+          setArcOffset(0)
+          setQuestion(dailyCatsRef.current[nextIdx])
+          resetInputs()
+          return
+        }
+      }
+      const res: PinResult = five
+        ? {distanceFromPin: pinTotal(dailyShotsRef.current), isOob:false, shots:dailyShotsRef.current}
+        : {distanceFromPin: isOob ? null : Math.round(distFromPin!), isOob}
       setDailyResult(res)
       setShotResult(null)
       localStorage.setItem(`golf_daily_${dailyDate}`, JSON.stringify(res))
       const deviceId = getDeviceId()
       fetch('/api/golf-daily',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({date:dailyDate,playerName:dailyPlayerName,deviceId,distanceFromPin:res.distanceFromPin,isOob})
+        body:JSON.stringify({date:dailyDate,playerName:dailyPlayerName,deviceId,distanceFromPin:res.distanceFromPin,isOob:res.isOob})
       }).then(r=>r.json()).then(d=>{ if(d.leaderboard) setDailyLeaderboard(d.leaderboard) }).catch(()=>{})
       setDailyMode(false)
       setPhase('daily-done')
@@ -3978,6 +4004,9 @@ export default function FootballGolf(){
         }} style={{...h2hSecBtnStyle,width:'100%',maxWidth:340}}>
           {h2hResultCopied?'✓ Result copied!':'Share result'}
         </button>
+        <div style={{width:'100%',maxWidth:340}}>
+          <ShareTargets testId="h2h-share-targets" url={`${window.location.origin}/football-golf`} text={`${mrShareHead}\n${mrRows.map(x=>x.r==='W'?'🟩':x.r==='L'?'🟥':'⬜').join('')}\nPlay Top Bins Golf:`} />
+        </div>
         {!is2v2Done && h2hIsHost.current ? (
           <div style={{display:'flex',flexDirection:'column',gap:10,width:'100%',maxWidth:340}}>
             {isHalved && (
@@ -4003,11 +4032,9 @@ export default function FootballGolf(){
     </>)
   }
 
-  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={()=>setPhase('daily-setup')} onDailyRound={()=>setPhase('daily-round-setup')} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
+  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDailyRound={startDailyRoundChallenge} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
   if(phase==='done')  return <><NavBar back={navBack} /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
-  if(phase==='daily-setup') return <><NavBar back={navBack} /><DailySetupScreen onPlay={startDailyChallenge} onBack={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar back={navBack} /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
-  if(phase==='daily-round-setup') return <><NavBar back={navBack} /><DailyRoundSetupScreen onPlay={startDailyRoundChallenge} onBack={()=>setPhase('setup')} /></>
   if(phase==='daily-round-done')  return <><NavBar back={navBack} /><DailyRoundDoneScreen result={dailyRoundResult} leaderboard={dailyRoundLeaderboard} playerName={dailyRoundPlayerName} onBack={()=>{setDailyRoundResult(null);setDailyRoundLeaderboard([]);setPhase('setup')}} /></>
   if(!currentHole) return null
 
@@ -4193,7 +4220,7 @@ export default function FootballGolf(){
                     {matchScore===0?'AS':matchScore>0?`${matchScore} UP`:`${Math.abs(matchScore)} DN`}
                   </div>
                 )}
-                <div style={{fontSize:9,color:'rgba(255,255,255,0.2)',marginTop:1}}>Hole {holeIdx+1} · Par {currentHole.par}</div>
+                <div style={{fontSize:9,color:'rgba(255,255,255,0.2)',marginTop:1}}>Hole {holeIdx+1}{dailyMode&&holes.length>1?` of ${holes.length}`:''} · Par {currentHole.par}</div>
               </div>
               <div style={{flex:1,display:'flex',flexDirection:'column',gap:1,alignItems:'flex-end'}}>
                 <div style={{display:'flex',alignItems:'center',gap:5}}>
@@ -4423,6 +4450,7 @@ export default function FootballGolf(){
                   onContinue={shotResult.isInBunker ? triggerBunkerQuestion : advanceFromResult}
                   isBunker={shotResult.isInBunker}
                   isDaily={dailyMode}
+                  dailyNext={dailyMode&&holes.length===PIN_HOLES&&holeIdx<PIN_HOLES-1}
                 />
               </>
             ) : isAnimating ? (
@@ -5099,6 +5127,32 @@ const TB_LOGO_SVG = (
   </svg>
 )
 
+// Share a result straight to WhatsApp or X, or copy the link (sits under the main share button)
+function ShareTargets({text,url,testId}:{text:string;url:string;testId?:string}){
+  const [copied,setCopied] = useState(false)
+  const btn:React.CSSProperties = {flex:1,minWidth:0,height:44,borderRadius:999,display:'flex',alignItems:'center',justifyContent:'center',gap:7,
+    background:'rgb(255 255 255 / .06)',border:'1px solid var(--color-rule)',color:'var(--color-ink)',fontSize:14,fontWeight:700,fontFamily:'inherit',cursor:'pointer',textDecoration:'none'}
+  const wa = `https://wa.me/?text=${encodeURIComponent(text+'\n'+url)}`
+  const x  = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`
+  return(
+    <div data-testid={testId} style={{display:'flex',gap:8,width:'100%'}}>
+      <a href={wa} target="_blank" rel="noopener noreferrer" style={btn} aria-label="Share on WhatsApp">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden><path fill="#25d366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Z"/><path fill="#fff" d="M16.9 14.3c-.3-.1-1.6-.8-1.8-.9-.3-.1-.4-.1-.6.1l-.8 1c-.2.2-.3.2-.6.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-2c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.6-.7 1.8-1.3.2-.6.2-1.2.2-1.3-.1-.2-.3-.2-.6-.4Z"/></svg>
+        WhatsApp
+      </a>
+      <a href={x} target="_blank" rel="noopener noreferrer" style={btn} aria-label="Post on X">
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden><path fill="currentColor" d="M17.8 2h3.4l-7.4 8.5L22.5 22h-6.8l-5.3-7-6.1 7H.9l7.9-9L.5 2h7l4.8 6.4L17.8 2Zm-1.2 18h1.9L6.6 3.9H4.6l12 16.1Z"/></svg>
+        Post
+      </a>
+      <button type="button" style={btn} aria-label="Copy link" onClick={()=>{
+        navigator.clipboard?.writeText(url).then(()=>{ setCopied(true); setTimeout(()=>setCopied(false),2000) }).catch(()=>{})
+      }}>
+        {copied ? 'Copied' : <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Link</>}
+      </button>
+    </div>
+  )
+}
+
 function Scorecard({holes,scores,currentIdx,course,h2hHoleResults,h2hHoleStrokes,oppLabel}:{
   holes:Hole[];scores:(number|null)[];currentIdx:number;course?:string;h2hHoleResults?:('W'|'L'|'H')[]
   h2hHoleStrokes?:{me:number;opp:number}[];oppLabel?:string
@@ -5292,17 +5346,22 @@ const RES_ICON_PATHS = {
   alert: <><path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></>,
 }
 const LOBBY_ICON_PATHS = {
-  users:    <><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18.2 14a6.5 6.5 0 0 1 3.3 6"/></>,
-  trophy:   <><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.6 4"/><path d="M16 6h2.5a2.5 2.5 0 0 1-2.6 4"/><path d="M12 13v4"/><path d="M8.5 20.5h7"/><path d="M10 17h4l.5 3.5h-5z"/></>,
-  target:   <><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9" fill="currentColor"/></>,
-  clock:    <><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></>,
-  route:    <><circle cx="5.5" cy="18.5" r="2.2"/><circle cx="12" cy="8" r="2.2"/><circle cx="18.5" cy="15.5" r="2.2"/><path d="m6.8 16.6 4-6.7M13.4 9.9l3.8 3.8"/></>,
-  trend:    <><path d="M3.5 20h17"/><path d="m4.5 15.5 5-5 3.5 3.5 6.5-6.5"/><path d="M15 7.5h4.5V12"/></>,
-  shield:   <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/>,
+  // Two players: the near one solid-toned, the other set back
+  users:    <><circle cx="9" cy="8" r="3.3" fill="currentColor" fillOpacity=".16"/><path d="M2.8 19.8a6.2 6.2 0 0 1 12.4 0z" fill="currentColor" fillOpacity=".16"/><path d="M15.6 4.9a3.3 3.3 0 0 1 0 6.2"/><path d="M17.6 14.1a6.2 6.2 0 0 1 3.6 5.7"/></>,
+  // A cup with handles on a stepped base
+  trophy:   <><path d="M7.5 3.8h9v5.4a4.5 4.5 0 0 1-9 0z" fill="currentColor" fillOpacity=".16"/><path d="M7.5 5.8H5.2a2.6 2.6 0 0 0 2.9 4.3"/><path d="M16.5 5.8h2.3a2.6 2.6 0 0 1-2.9 4.3"/><path d="M12 13.7v3.2"/><path d="M8.5 20.3h7l-.8-3.4H9.3z" fill="currentColor" fillOpacity=".16"/></>,
+  // A pin in the cup, the ball a putt away
+  flag:     <><ellipse cx="12" cy="19" rx="8.6" ry="2.4" fill="currentColor" fillOpacity=".16"/><path d="M12 19V3.8"/><path d="M12 4.3 18 6.8 12 9.3z" fill="currentColor" fillOpacity=".55"/><circle cx="6.2" cy="17.9" r="1.35" fill="currentColor" stroke="none"/></>,
+  // Three holes joined by the route you play
+  club:     <><path d="m7.3 16.9 3.4-6M13.6 9.6l3.3 3.6"/><circle cx="5.8" cy="18.6" r="2.3" fill="currentColor" fillOpacity=".16"/><circle cx="12.1" cy="8.2" r="2.3" fill="currentColor" fillOpacity=".16"/><circle cx="18.4" cy="15.2" r="2.3" fill="currentColor" fillOpacity=".16"/></>,
+  // Three joined steps, winner in the middle
+  podium:   <><path d="M3 20.5v-6h5.5v6z"/><path d="M8.5 20.5V8.5h7v12z" fill="currentColor" fillOpacity=".16"/><path d="M15.5 20.5v-4H21v4z"/></>,
+  // A gauge with its needle
+  dial:     <><path d="M3.6 17.2a8.4 8.4 0 0 1 16.8 0"/><path d="M3.6 17.2a8.4 8.4 0 0 1 4.6-7.5" strokeWidth="3" strokeOpacity=".35"/><path d="M12 8.8v1.3M6.1 11.3l.9.9M17.9 11.3l-.9.9"/><path d="m12 17.2 3.7-4.6"/><circle cx="12" cy="17.2" r="1.7" fill="currentColor" stroke="none"/></>,
   chevron:  <path d="m9.5 6 6 6-6 6"/>,
 }
 function LobbyIcon({name,size=18}:{name:keyof typeof LOBBY_ICON_PATHS;size?:number}){
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{LOBBY_ICON_PATHS[name]}</svg>
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{LOBBY_ICON_PATHS[name]}</svg>
 }
 
 function ResIcon({name}:{name:keyof typeof RES_ICON_PATHS}){
@@ -5395,8 +5454,8 @@ function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=fal
 
 // ── Shot result panel ──────────────────────────────────────────────────────────
 
-function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily}:{
-  result:ShotResult;club:ClubType;remaining:number;onContinue:()=>void;isBunker:boolean;isDaily?:boolean
+function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily,dailyNext}:{
+  result:ShotResult;club:ClubType;remaining:number;onContinue:()=>void;isBunker:boolean;isDaily?:boolean;dailyNext?:boolean
 }){
   const {total,breakdown,isOOB,isHoled,isGimme,penaltyReason,waterDropRemaining}=result
   const overshoot=total-remaining
@@ -5420,7 +5479,7 @@ function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily}:{
     : overshoot>0          ? `${overshoot} yds past the flag, playing back from the other side`
     : `${remaining-total} yds remaining`
 
-  const btnLabel = isDaily?'Finish Challenge':isWater?'Take Drop':isOOB?'Retake Shot':isBunker?'Answer the bunker question':(isHoled||isGimme)?'Finish Hole':'Next Shot'
+  const btnLabel = dailyNext?'Next Hole':isDaily?'Finish Challenge':isWater?'Take Drop':isOOB?'Retake Shot':isBunker?'Answer the bunker question':(isHoled||isGimme)?'Finish Hole':'Next Shot'
 
   return(
     <div className="fg-res-slot">
@@ -5845,6 +5904,59 @@ const GS_CSS = `
 @media (prefers-reduced-motion:reduce){.gs-cta{transition:none}.gs-spin{animation-duration:2s}}
 `
 
+// ── Board sheet: the lobby's leaderboard box grows into a panel over most of the screen ──
+type SheetRect = {top:number;left:number;width:number;height:number}
+function BoardSheet({from,title,sub,onClose,children,setup=false}:{from:SheetRect|null;title:string;sub?:string;onClose:()=>void;children:React.ReactNode;setup?:boolean}){
+  const panel=useRef<HTMLDivElement>(null)
+  const [open,setOpen]=useState(false)
+  const closing=useRef(false)
+  // The panel sits at its full size; a clip shaped like the box it came from opens out to the panel
+  const clipFrom=useCallback(()=>{
+    const p=panel.current?.getBoundingClientRect()
+    if(!p||!from) return 'inset(40% 10% 40% 10% round 14px)'
+    const t=Math.max(0,from.top-p.top), l=Math.max(0,from.left-p.left)
+    const b=Math.max(0,p.bottom-(from.top+from.height)), r=Math.max(0,p.right-(from.left+from.width))
+    return `inset(${t}px ${r}px ${b}px ${l}px round 14px)`
+  },[from])
+  useLayoutEffect(()=>{
+    const el=panel.current; if(!el) return
+    el.style.clipPath=clipFrom()
+    const id=requestAnimationFrame(()=>requestAnimationFrame(()=>{ setOpen(true); el.style.clipPath='inset(0px 0px 0px 0px round 20px)' }))
+    return ()=>cancelAnimationFrame(id)
+  },[clipFrom])
+  const close=useCallback(()=>{
+    if(closing.current) return
+    closing.current=true
+    setOpen(false)
+    if(panel.current) panel.current.style.clipPath=clipFrom()
+    const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setTimeout(onClose,reduce?0:380)
+  },[clipFrom,onClose])
+  useEffect(()=>{
+    const onKey=(e:KeyboardEvent)=>{ if(e.key==='Escape') close() }
+    window.addEventListener('keydown',onKey)
+    const prev=document.body.style.overflow; document.body.style.overflow='hidden'
+    return ()=>{ window.removeEventListener('keydown',onKey); document.body.style.overflow=prev }
+  },[close])
+  return(
+    <div className="fg-sheet-wrap" data-open={open||undefined}>
+      <div className="fg-sheet-scrim" onClick={close} aria-hidden />
+      <div ref={panel} className="fg-sheet" data-setup={setup||undefined} role="dialog" aria-modal="true" aria-label={title} data-testid={setup?"setup-sheet":"board-sheet"}>
+        <div className="fg-sheet-head">
+          <div>
+            <h2 className="fg-sheet-t">{title}</h2>
+            {sub&&<div className="fg-sheet-sub">{sub}</div>}
+          </div>
+          <button className="fg-sheet-x" onClick={close} aria-label="Close" autoFocus>
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+          </button>
+        </div>
+        <div className="fg-sheet-body">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 // No back button: the site header ("← Football Golf") and browser back both return to the lobby
 function GsHeader({title,sub}:{title:string;sub?:string;onBack?:()=>void}){
   return(
@@ -5914,7 +6026,7 @@ const LOBBY_HOLES:Record<'solo',LobbyHole> = {
 }
 
 function LobbyHoleCard({img,ar,pin,balls,title,label,onClick}:LobbyHole&{
-  title:string; label:string; onClick:()=>void
+  title:string; label:string; onClick:(e:React.MouseEvent<HTMLElement>)=>void
 }){
   const at=(f:Frac):React.CSSProperties=>({left:`${f[0]*100}%`,top:`${f[1]*100}%`})
   return(
@@ -5949,7 +6061,7 @@ const fmtPar=(n:number)=>n<0?`−${Math.abs(n)}`:n>0?`+${n}`:'E'
 // Head to head: a finished six-hole match. White = you won the hole, red = your friend, grey on both = halved.
 const MATCH_RESULTS:('you'|'friend'|'half')[]=['you','friend','half','you','friend','you']
 const MATCH_STATUS=(()=>{ const d=MATCH_RESULTS.reduce((a,r)=>a+(r==='you'?1:r==='friend'?-1:0),0); return d>0?`You ${d} UP`:d<0?`Friend ${-d} UP`:'All square' })()
-function LobbyMatchCard({title,onClick}:{title:string;onClick:()=>void}){
+function LobbyMatchCard({title,onClick}:{title:string;onClick:(e:React.MouseEvent<HTMLElement>)=>void}){
   const row=(who:'you'|'friend')=>(
     <div className="fg-mp-row" data-who={who}>
       <span>{who==='you'?'You':'Friend'}</span>
@@ -5958,7 +6070,7 @@ function LobbyMatchCard({title,onClick}:{title:string;onClick:()=>void}){
   )
   return(
     <button className="fg-card fg-hc" data-l="tile" onClick={onClick} aria-label={title}>
-      <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
+      <div className="fg-hc-txt"><span className="fg-hc-ico"><LobbyIcon name="users" size={18}/></span><div className="fg-hc-t">{title}</div></div>
       <div className="fg-mp" aria-hidden>
         <div className="fg-mp-st">{MATCH_STATUS}</div>
         {row('you')}
@@ -5970,10 +6082,10 @@ function LobbyMatchCard({title,onClick}:{title:string;onClick:()=>void}){
 
 // Tournament: Masters leaders going into the finish, you one back in 2nd.
 const BOARD_ROWS:{name:string;score:number;you?:boolean}[]=[{name:'R. McIlroy',score:-10},{name:'You',score:-9,you:true},{name:'S. Scheffler',score:-8}]
-function LobbyBoardCard({title,onClick}:{title:string;onClick:()=>void}){
+function LobbyBoardCard({title,onClick}:{title:string;onClick:(e:React.MouseEvent<HTMLElement>)=>void}){
   return(
     <button className="fg-card fg-hc" data-l="tile" onClick={onClick} aria-label={title}>
-      <div className="fg-hc-txt"><div className="fg-hc-t">{title}</div></div>
+      <div className="fg-hc-txt"><span className="fg-hc-ico"><LobbyIcon name="trophy" size={18}/></span><div className="fg-hc-t">{title}</div></div>
       <div className="fg-lb" aria-hidden>
         {BOARD_ROWS.map((r,i)=>(
           <div key={r.name} className="fg-lb-r" data-you={r.you||undefined}>
@@ -5991,7 +6103,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
   numHoles:number; setNumHoles:(n:any)=>void
   tee:Tee; setTee:(t:Tee)=>void
   startHole:number; setStartHole:(n:number)=>void
-  onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:()=>void; onDailyRound:()=>void
+  onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:(name:string)=>void; onDailyRound:(name:string)=>void
   metaReady: boolean
   dataError?: boolean
   onRetryData?: ()=>void
@@ -6029,6 +6141,8 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
   },[])
   useEffect(()=>{ loadWeekly() },[loadWeekly])
   const [weeklyName,setWeeklyName] = useState('')
+  const [board,setBoard] = useState<'weekly'|'handicap'|null>(null)
+  const [boardFrom,setBoardFrom] = useState<SheetRect|null>(null)
   const hasName = !!playerName.trim()
   const roundCount = typeof window!=='undefined' ? (readJSON<GolfRound[]>('golf_rounds')??[]).length : 0
 
@@ -6045,11 +6159,253 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
 
   // Solo is real courses only (Ben, 2026-12-09): never let a stale 'random' stick
   useEffect(()=>{ if(setupStep==='solo'&&courseMode!=='real') setCourseMode('real') },[setupStep,courseMode,setCourseMode])
-  const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 32px',overflowY:'auto',overflowX:'hidden'}
+  const screenStyle:React.CSSProperties = {width:'100%',minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',display:'flex',flexDirection:'column',alignItems:'center',fontFamily:'inherit',padding:'0 20px 16px',overflowY:'auto',overflowX:'hidden'}
   const maxW:React.CSSProperties = {width:'100%',maxWidth:420}
 
+  // ── Board contents for the expanding sheet ──
+  const weeklyBody=()=>{
+    const me=weekly?.me
+    const top=weekly?.top??[]
+    const meInTop=!!me&&me.position<=top.length&&me.position<=10
+    const saveName=()=>{
+      const n=weeklyName.trim()
+      if(!n||!isNameAllowed(n)) return
+      setPlayerName(n)
+      void flushWeekly().then(loadWeekly)
+    }
+    return(<>
+          {me ? (
+            <div className="gs-hero" data-testid="weekly-hero">
+              <div className="gs-hero-big">{me.points}<small>pts · {ordinal(me.position)} of {weekly!.field}</small></div>
+              <div className="gs-hero-stats">
+                <div><b>{me.eagles+me.birdies}</b>birdies</div>
+                <div><b>{me.pars}</b>pars</div>
+                <div><b>{me.holes}</b>holes</div>
+              </div>
+            </div>
+          ) : !hasName ? (
+            <div className="gs-hero">
+              <div style={{fontSize:15,fontWeight:600,marginBottom:10}}>Add your name to appear on the board</div>
+              <div style={{display:'flex',gap:8}}>
+                <input className="gs-field" style={{margin:0,flex:1}} data-testid="weekly-name" value={weeklyName} maxLength={20}
+                  onChange={e=>setWeeklyName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&saveName()} placeholder="Your name" />
+                <button className="gs-cta" style={{width:'auto',padding:'0 18px'}} onClick={saveName} disabled={!weeklyName.trim()}>Save</button>
+              </div>
+            </div>
+          ) : (
+            <div className="gs-hero"><div className="gs-hero-note" style={{marginTop:0}}>No rounds yet this week. Every hole you play scores points.</div></div>
+          )}
+          <div className="gs-lbl gs-board-head"><span>Top 10</span>{weekly&&<span style={{textTransform:'none',letterSpacing:0}}>{weekly.daysLeft} {weekly.daysLeft===1?'day':'days'} left</span>}</div>
+          {top.length ? (
+            <ol className="gs-board" aria-label="Points top 10">
+              {top.map((e,i)=>(
+                <li key={e.username+i} data-you={(meInTop&&me!.position===i+1&&e.points===me!.points)||undefined}>
+                  <span className="gs-board-pos">{i+1}</span>
+                  <span className="gs-board-name">{e.username}</span>
+                  <span className="gs-board-score">{e.points}</span>
+                </li>
+              ))}
+              {me&&!meInTop&&<>
+                <li className="gs-board-gap" aria-hidden>···</li>
+                <li data-you><span className="gs-board-pos">{me.position}</span><span className="gs-board-name">You</span><span className="gs-board-score">{me.points}</span></li>
+              </>}
+            </ol>
+          ) : (
+            <div className="gs-note">Be the first on this week&apos;s board.</div>
+          )}
+    </>)
+  }
+  const [setupFrom,setSetupFrom] = useState<SheetRect|null>(null)
+  const openSetup=(step:SetupStep,e:React.MouseEvent<HTMLElement>)=>{
+    const box=e.currentTarget.getBoundingClientRect()
+    setSetupFrom({top:box.top,left:box.left,width:box.width,height:box.height})
+    setSetupStep(step)
+  }
+  const openBoard=(kind:'weekly'|'handicap',e:React.MouseEvent<HTMLElement>)=>{
+    const box=(e.currentTarget.closest('.fg-group') as HTMLElement|null)?.getBoundingClientRect()
+    setBoardFrom(box?{top:box.top,left:box.left,width:box.width,height:box.height}:null)
+    setBoard(kind)
+  }
+
+  // ── Tournament screen ─────────────────────────────────────────────────────────
+  const tournamentSheet=()=>{
+    const t=TOURNAMENTS.find(x=>x.id===selectedTournament)??TOURNAMENTS[0]
+    return {body:(<>
+          <div className="gs-sec">
+            <div className="gs-lbl">Major</div>
+            <div className="gs-seg">
+              {TOURNAMENTS.map(x=>(
+                <button key={x.id} aria-pressed={x.id===t.id} onClick={()=>setSelectedTournament(x.id)}>{x.name}</button>
+              ))}
+            </div>
+          </div>
+          <div className="gs-sec">
+            {/* Top 3 of the final standings with you slotted in at your Sunday start: the score to beat */}
+            <div className="gs-lbl">Final round · you start at {fmtPar(t.r3LeaderScore)}</div>
+            <ol className="gs-board" aria-label={`${t.name} final standings`}>
+              {getTournamentLeaderboard(t.standings,t.r3LeaderScore).rows.slice(0,3).map((e,_,all)=>(
+                <li key={e.name} data-you={e.isUser||undefined}>
+                  <span className="gs-board-pos">{all.filter(x=>x.pos===e.pos).length>1?`T${e.pos}`:e.pos}</span>
+                  <span className="gs-board-name">{e.name}</span>
+                  <span className="gs-board-score">{fmtPar(e.total)}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="gs-sec" style={{marginBottom:20}}>
+            <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
+          </div>
+          {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
+    </>), foot:(
+          <button className="gs-cta" data-testid="tournament-begin" onClick={()=>onTournament(t.id)} disabled={!metaReady}>
+            {metaReady||dataError?'Start round →':<GsLoading />}
+          </button>
+    )}
+  }
+
+  // ── Solo config screen ────────────────────────────────────────────────────────
+  const soloSheet=()=>{
+    const maxH=courseHoleCount(selectedCourse)
+    const wii=courseMode==='real'&&selectedCourse==='wii-golf'
+    return {body:(<>
+
+          {courseMode==='real'&&(
+            <div className="gs-sec">
+              <div className="gs-lbl">Course</div>
+              <div className="gs-selwrap">
+                <select className="gs-field" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(3) }}>
+                  {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
+                  {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
+                </select>
+                <GsChevron />
+              </div>
+              <div className="gs-step">
+                <div className="gs-step-lbl">Start hole</div>
+                <button onClick={()=>setStartHole(startHole===1?maxH:startHole-1)}><span>‹</span></button>
+                <div className="gs-step-num">{String(Math.min(startHole,maxH)).padStart(2,'0')}</div>
+                <button onClick={()=>setStartHole(startHole===maxH?1:startHole+1)}><span>›</span></button>
+              </div>
+            </div>
+          )}
+
+          <div className="gs-sec">
+            <div className="gs-lbl">Holes</div>
+            <div className="gs-seg">
+              {([3,6,9,18] as number[]).map(n=>{
+                const disabled=wii&&n===18
+                return <button key={n} disabled={disabled} aria-disabled={disabled||undefined} aria-pressed={numHoles===n&&!disabled} onClick={()=>{ if(!disabled) setNumHoles(n) }}>{n}</button>
+              })}
+            </div>
+            {wii&&<div className="gs-note">Wii Sports has 9 holes</div>}
+          </div>
+
+          <div className="gs-sec" style={{marginBottom:20}}>
+            <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
+          </div>
+
+          {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
+    </>), foot:(
+          <button className="gs-cta" onClick={onStart} disabled={!metaReady}>
+            {metaReady||dataError?'Tee Off →':<GsLoading />}
+          </button>
+    )}
+  }
+
+  // ── vs Friend screen ──────────────────────────────────────────────────────────
+  // 44px tall controls and 16px fields so iOS Safari doesn't zoom on focus (ux-tester 010)
+  const h2hSheet=()=>{
+  const createH2H=()=>{
+    if(!playerName.trim()){ setNameMissing(true); nameInputRef.current?.focus(); return }
+    onH2H()
+  }
+  const modes:{id:MultiMode;title:string;desc:string}[]=[
+    {id:'h2h-1v1',title:'1v1',desc:'Same course, take turns · lowest score wins'},
+    {id:'team-scramble',title:'Team Scramble',desc:'Both play every shot · best ball counts'},
+    {id:'team-alt',title:'Team Alt Shot',desc:'Take turns hitting the same ball'},
+  ]
+  return {body:(<>
+
+        {/* Mode selection */}
+        <div className="gs-sec">
+          <div className="gs-lbl">Mode</div>
+          <div className="gs-modes">
+            {modes.map(m=>(
+              <button key={m.id} className="gs-mode" aria-pressed={multiMode===m.id} onClick={()=>setMultiMode(m.id)}>
+                <div style={{flex:1}}>
+                  <div className="gs-mode-title">{m.title}</div>
+                  <div className="gs-mode-desc">{m.desc}</div>
+                </div>
+                {multiMode===m.id&&<div className="gs-dot"/>}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Course */}
+        <div className="gs-sec">
+          <div className="gs-lbl">Course</div>
+          <div className="gs-selwrap">
+            <select className="gs-field" data-testid="h2h-setup-course" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(9) }}>
+              {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
+              {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
+            </select>
+            <GsChevron />
+          </div>
+        </div>
+
+        {/* Holes */}
+        <div className="gs-sec">
+          <div className="gs-lbl">Holes</div>
+          <div data-testid="h2h-setup-holes" className="gs-seg">
+            {([3,6,9,18] as number[]).map(n=>{
+              const disabled=selectedCourse==='wii-golf'&&n===18
+              return(
+                <button key={n} disabled={disabled} aria-disabled={disabled||undefined} aria-pressed={numHoles===n&&!disabled} onClick={()=>setNumHoles(n)}>
+                  {n}
+                </button>
+              )
+            })}
+          </div>
+          {selectedCourse==='wii-golf'&&<div data-testid="h2h-setup-wii-note" className="gs-note">Wii Sports has 9 holes</div>}
+        </div>
+
+        {/* Name + Dataset */}
+        <div className="gs-sec" style={{marginBottom:24}}>
+          <div className="gs-lbl">Your name</div>
+          <input
+            ref={nameInputRef} data-testid="h2h-setup-name"
+            className={`gs-field${nameMissing?' gs-warn':''}`}
+            value={playerName} onChange={e=>{ setPlayerName(e.target.value); if(e.target.value.trim()) setNameMissing(false) }} maxLength={20}
+            placeholder="Enter your name"
+            style={{marginBottom:nameMissing?6:14}}
+          />
+          {nameMissing&&<div data-testid="h2h-setup-name-hint" style={{fontSize:12,color:'#f59e0b',marginBottom:14}}>Add your name so your friend knows it&apos;s you</div>}
+          <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
+        </div>
+
+        {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
+  </>), foot:(<>
+        <button className="gs-cta" data-testid="h2h-setup-create" onClick={createH2H} disabled={!metaReady}>
+          {metaReady||dataError?'Create game →':<GsLoading />}
+        </button>
+        <button className="gs-link" onClick={onJoin}>Join a game</button>
+  </>)}
+  }
+
+  // ── Setup sheets: each lobby box grows into its setup, start button pinned at the bottom (2026-12-22) ──
+  const asSheet=(c:{body:React.ReactNode;foot:React.ReactNode})=><><div className="fg-sheet-scroll">{c.body}</div><div className="fg-sheet-foot">{c.foot}</div></>
+  const dayLabel=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
+  const setupSheet:{title:string;sub?:string;content:React.ReactNode}|null =
+    setupStep==='solo'       ? {title:'Solo round',content:asSheet(soloSheet())} :
+    setupStep==='vs-friend'  ? {title:'Head to head',content:asSheet(h2hSheet())} :
+    setupStep==='tournament' ? {title:'Tournament',content:asSheet(tournamentSheet())} :
+    setupStep==='pin'        ? {title:'Closest to the pin',sub:dayLabel,content:<DailyGate kind="pin" onPlay={onDaily} />} :
+    setupStep==='round'      ? {title:'3-hole shootout',sub:dayLabel,content:<DailyGate kind="round" onPlay={onDailyRound} />} :
+    null
+
   // ── Home screen ──────────────────────────────────────────────────────────────
-  if(setupStep==='home') return(
+  // Weekly and handicap boards open in place, in a sheet the lobby box expands into (2026-12-22), so they render the lobby
+  return(
     <div style={screenStyle}>
       <style>{`
         *{box-sizing:border-box;}
@@ -6071,7 +6427,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         .fg-row+.fg-row::before{content:'';position:absolute;left:46px;right:0;top:0;height:1px;background:rgba(255,255,255,.07);}
         .fg-row:active{background:rgba(255,255,255,.07);transition-duration:0s;}
         @media (hover:hover){.fg-row:hover{background:rgba(255,255,255,.03);}}
-        .fg-ico{flex-shrink:0;width:20px;display:grid;place-items:center;color:rgba(255,255,255,.55);}
+        .fg-ico{flex-shrink:0;width:20px;display:grid;place-items:center;color:rgba(255,255,255,.72);}
         .fg-row-t{font-size:15px;font-weight:400;letter-spacing:-.01em;line-height:1.2;color:rgba(255,255,255,.9);}
         .fg-row-v{flex-shrink:0;font-size:15px;color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums;}
         .fg-row-v[data-done]{color:#4ade80;}
@@ -6146,15 +6502,83 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         .fg-lb-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
         .fg-lb-r b{font-weight:500;color:inherit;}
         .fg-lb-r[data-you]{background:rgba(232,194,106,.14);color:#f3dca0;font-weight:500;}
+        /* ── Layout: one column on phones, everything on one screen; two columns on desktop ── */
+        .fg-lobby{width:100%;max-width:420px;}
+        .fg-intro{padding-top:26px;}
+        .fg-play-stack{margin-top:22px;display:flex;flex-direction:column;gap:12px;}
+        .fg-sec{margin:28px 14px 8px;}
+        .fg-row{min-height:50px;}
+        .fg-hc-ico{display:none;}
+        /* Phones: Head to head and Tournament are pills with an icon, no scorecard graphics */
+        @media (max-width:899px){
+          .fg-hc[data-l=tile]{flex-direction:row;align-items:center;gap:0;min-height:50px;padding:0 16px;border-radius:18px;}
+          .fg-hc[data-l=tile] .fg-hc-txt{display:flex;align-items:center;gap:9px;}
+          .fg-hc-ico{display:grid;place-items:center;color:rgba(255,255,255,.6);}
+          .fg-hc[data-l=tile] .fg-hc-t{font-size:15px;}
+          .fg-mp,.fg-lb{display:none;}
+        }
+        /* Short phones: a flatter Solo card keeps the leaderboard on screen */
+        @media (max-width:899px) and (max-height:760px){
+          .fg-intro{padding-top:16px;}
+          .fg-intro h1{font-size:30px !important;}
+          .fg-hc[data-l=wide]{aspect-ratio:2.35;}
+          .fg-hole{width:calc((100% - 20px) / 2.6);}
+          .fg-play-stack{margin-top:16px;gap:10px;}
+          .fg-sec{margin:20px 14px 7px;}
+          .fg-row{min-height:46px;}
+        }
+        @media (min-width:900px){
+          /* Title across the top; Solo and the right-hand column start on the same line */
+          .fg-lobby{max-width:840px;display:grid;grid-template-columns:minmax(0,440px) minmax(0,360px);
+            grid-template-areas:"intro intro" "shared shared" "play side";justify-content:center;gap:0 40px;align-items:start;}
+          .fg-main{display:contents;}
+          .fg-intro{grid-area:intro;padding-top:28px;}
+          .fg-shared{grid-area:shared;max-width:440px;}
+          .fg-play-stack{grid-area:play;margin-top:22px;}
+          .fg-side{grid-area:side;margin-top:2px;} /* label sits above the line; the boxes start level with Solo */
+          .fg-sec-first{margin-top:0;}
+        }
+
+        /* ── Board sheet ── */
+        .fg-sheet-wrap{position:fixed;inset:0;z-index:60;}
+        .fg-sheet-scrim{position:absolute;inset:0;background:rgba(3,6,14,.6);opacity:0;transition:opacity .35s ease;
+          -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);}
+        .fg-sheet-wrap[data-open] .fg-sheet-scrim{opacity:1;}
+        .fg-sheet{position:absolute;top:68px;bottom:12px;left:12px;right:12px;margin:0 auto;max-width:520px;display:flex;flex-direction:column;
+          border-radius:20px;background:#141824;border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 60px rgba(0,0,0,.55);
+          transition:clip-path .38s cubic-bezier(.2,.9,.25,1);}
+        .fg-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 16px 12px 18px;
+          opacity:0;transform:translateY(6px);transition:opacity .25s ease .12s,transform .3s ease .12s;}
+        .fg-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 18px;
+          opacity:0;transition:opacity .25s ease .16s;}
+        .fg-sheet-wrap[data-open] .fg-sheet-head{opacity:1;transform:none;}
+        .fg-sheet-wrap[data-open] .fg-sheet-body{opacity:1;}
+        .fg-sheet-t{margin:0;font-size:22px;font-weight:700;letter-spacing:-.025em;color:#fff;}
+        .fg-sheet-sub{margin-top:3px;font-size:13px;color:rgba(255,255,255,.5);}
+        .fg-sheet-x{flex-shrink:0;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:0;cursor:pointer;
+          background:rgba(255,255,255,.08);color:rgba(255,255,255,.75);}
+        .fg-sheet-x:focus-visible{outline:2px solid #22c55e;outline-offset:2px;}
+        .fg-sheet-body .gs-hero{margin-bottom:16px;}
+        /* Setup sheets hug their contents from the bottom; only the settings scroll, the start button stays put */
+        .fg-sheet[data-setup]{top:auto;max-height:calc(100% - 80px);}
+        .fg-sheet[data-setup] .fg-sheet-body{display:flex;flex-direction:column;overflow:hidden;padding:0;}
+        .fg-sheet-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 16px 8px;}
+        .fg-sheet-scroll .gs-sec:last-child{margin-bottom:4px !important;}
+        .fg-sheet-foot{flex-shrink:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.07);background:#141824;}
+        .fg-sheet-foot .gs-link{margin-top:4px;}
+        @media (min-width:900px){.fg-sheet{top:84px;bottom:28px;} .fg-sheet[data-setup]{top:0;bottom:0;height:fit-content;max-height:calc(100% - 112px);margin:auto;}}
+        @media (prefers-reduced-motion:reduce){.fg-sheet,.fg-sheet-scrim,.fg-sheet-head,.fg-sheet-body{transition:none}}
         @media (prefers-reduced-motion:reduce){.fg-card,.fg-hole,.fg-row{transition:none}.fg-card:active{transform:none}.fg-fl{display:none}}
       `}</style>
-      <div style={{...maxW,paddingTop:28,paddingBottom:4}}>
+      <div className="fg-lobby">
+      <div className="fg-main">
+      <div className="fg-intro">
         <h1 style={{margin:0,fontSize:34,fontWeight:800,color:'white',letterSpacing:'-0.035em',lineHeight:1.05}}>Football Golf</h1>
         <p style={{margin:'6px 0 0',fontSize:15,fontWeight:500,color:'rgba(255,255,255,.55)',letterSpacing:'-0.005em',lineHeight:1.35}}>Golf, played with football stats.</p>
       </div>
 
       {sharedResult&&(
-        <div style={{...maxW,marginTop:16,background:'#0d1627',border:'1px solid rgba(34,197,94,0.3)',borderRadius:14,padding:'14px 16px',position:'relative'}}>
+        <div className="fg-shared" style={{marginTop:14,background:'#0d1627',border:'1px solid rgba(34,197,94,0.3)',borderRadius:14,padding:'14px 16px',position:'relative'}}>
           <button onClick={onDismissShare} style={{position:'absolute',top:8,right:10,background:'none',border:'none',color:'rgba(255,255,255,0.3)',fontSize:16,cursor:'pointer',lineHeight:1}}>✕</button>
           <div style={{fontSize:11,fontWeight:700,color:'rgba(34,197,94,0.8)',marginBottom:6}}>Challenge from a friend</div>
           <div style={{fontSize:15,fontWeight:800,color:'white',marginBottom:4}}>
@@ -6165,26 +6589,29 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         </div>
       )}
 
-      <div style={{...maxW,marginTop:22,display:'flex',flexDirection:'column',gap:10}}>
+      <div className="fg-play-stack">
 
         {/* Play — Solo is the illustrated default; Head to head and Tournament are matching data tiles */}
-        <LobbyHoleCard {...LOBBY_HOLES.solo} title="Solo round" label="Play a solo round" onClick={()=>setSetupStep('solo')} />
+        <LobbyHoleCard {...LOBBY_HOLES.solo} title="Solo round" label="Play a solo round" onClick={e=>openSetup('solo',e)} />
         <div className="fg-pair">
-          <LobbyMatchCard title="Head to head" onClick={()=>setSetupStep('vs-friend')} />
-          <LobbyBoardCard title="Tournament" onClick={()=>setSetupStep('tournament')} />
+          <LobbyMatchCard title="Head to head" onClick={e=>openSetup('vs-friend',e)} />
+          <LobbyBoardCard title="Tournament" onClick={e=>openSetup('tournament',e)} />
         </div>
+      </div>
+      </div>
 
+      <div className="fg-side">
         {/* Daily challenges */}
-        <h2 className="fg-sec">Daily challenges</h2>
+        <h2 className="fg-sec fg-sec-first">Daily challenges</h2>
         <div className="fg-group">
-          <button className="fg-row" onClick={onDaily} aria-label={`Closest to the pin${pinHuntStatus?`, played today: ${pinHuntStatus}`:''}`}>
-            <span className="fg-ico"><LobbyIcon name="target" size={19}/></span>
+          <button className="fg-row" onClick={e=>openSetup('pin',e)} aria-label={`Closest to the pin${pinHuntStatus?`, played today: ${pinHuntStatus}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="flag" size={20}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>Closest to the pin</div>
             {pinHuntStatus&&<span className="fg-row-v" data-done>✓ {pinHuntStatus}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
-          <button className="fg-row" onClick={onDailyRound} aria-label={`3-hole shootout${dayRoundStatus?`, played today: ${dayRoundStatus}`:''}`}>
-            <span className="fg-ico"><LobbyIcon name="route" size={19}/></span>
+          <button className="fg-row" onClick={e=>openSetup('round',e)} aria-label={`3-hole shootout${dayRoundStatus?`, played today: ${dayRoundStatus}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="club" size={20}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>3-hole shootout</div>
             {dayRoundStatus&&<span className="fg-row-v" data-done>✓ {dayRoundStatus}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
@@ -6197,271 +6624,37 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
           {streak>0&&<span className="fg-streak" aria-label={`${streak}-day streak`}><StreakFlame />{streak} {streak===1?'day':'days'}</span>}
         </h2>
         <div className="fg-group">
-          <button className="fg-row" onClick={()=>setSetupStep('weekly')} aria-label={`Points this week${weekly?.me?`: ${weekly.me.points} points, ${ordinal(weekly.me.position)}`:''}`}>
-            <span className="fg-ico"><LobbyIcon name="clock" size={19}/></span>
-            <div className="fg-row-t" style={{flex:1,minWidth:0,whiteSpace:'nowrap'}}>Points</div>
+          <button className="fg-row" onClick={e=>openBoard('weekly',e)} aria-expanded={board==='weekly'} aria-label={`Weekly${weekly?.me?`: ${weekly.me.points} points, ${ordinal(weekly.me.position)}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="podium" size={20}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0,whiteSpace:'nowrap'}}>Weekly</div>
             {weekly?.me&&<span className="fg-row-v">{weekly.me.points} · #{weekly.me.position}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
-          <button className="fg-row" onClick={()=>setSetupStep('handicap')} aria-label={`Handicap${!mounted?'':hcp?`: ${fmtIndex(hcp.index)}${globalRank?`, number ${globalRank}`:''}`:`: ${Math.min(roundCount,5)} of 5 rounds`}`}>
-            <span className="fg-ico"><LobbyIcon name="trend" size={19}/></span>
+          <button className="fg-row" onClick={e=>openBoard('handicap',e)} aria-expanded={board==='handicap'} aria-label={`Handicap${!mounted?'':hcp?`: ${fmtIndex(hcp.index)}${globalRank?`, number ${globalRank}`:''}`:`: ${Math.min(roundCount,5)} of 5 rounds`}`}>
+            <span className="fg-ico"><LobbyIcon name="dial" size={20}/></span>
             <div className="fg-row-t" style={{flex:1,minWidth:0}}>Handicap</div>
             {mounted&&<span className="fg-row-v">{hcp?`${fmtIndex(hcp.index)}${globalRank?` · #${globalRank}`:''}`:`${Math.min(roundCount,5)}/5 rounds`}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
         </div>
       </div>
+      </div>
+      {board&&(
+        <BoardSheet from={boardFrom} onClose={()=>setBoard(null)}
+          title={board==='weekly'?'Weekly':'Handicap'} sub={board==='weekly'?'Stableford · resets Monday':'All-time · best 5 rounds'}>
+          <style>{GS_CSS+GS_BOARD_CSS}</style>
+          {board==='weekly' ? weeklyBody() : <HandicapBoard hcp={hcp} roundCount={roundCount} streak={streak} rank={globalRank} />}
+        </BoardSheet>
+      )}
+      {setupSheet&&(
+        <BoardSheet key={setupStep} setup from={setupFrom} onClose={()=>setSetupStep('home')} title={setupSheet.title} sub={setupSheet.sub}>
+          <style>{GS_CSS+GS_BOARD_CSS}</style>
+          {setupSheet.content}
+        </BoardSheet>
+      )}
     </div>
   )
 
-  // ── Weekly leaderboard: Stableford board ──────────────────────────────────────────────
-  if(setupStep==='weekly'){
-    const me=weekly?.me
-    const top=weekly?.top??[]
-    const meInTop=!!me&&me.position<=top.length&&me.position<=10
-    const saveName=()=>{
-      const n=weeklyName.trim()
-      if(!n||!isNameAllowed(n)) return
-      setPlayerName(n)
-      void flushWeekly().then(loadWeekly)
-    }
-    return(
-      <div className="gs-page">
-        <style>{GS_CSS+GS_BOARD_CSS}</style>
-        <div className="gs-col gs-solo">
-          <GsHeader title="Points" sub="Stableford · resets Monday" />
-          {me ? (
-            <div className="gs-hero" data-testid="weekly-hero">
-              <div className="gs-hero-big">{me.points}<small>pts · {ordinal(me.position)} of {weekly!.field}</small></div>
-              <div className="gs-hero-stats">
-                <div><b>{me.eagles+me.birdies}</b>birdies</div>
-                <div><b>{me.pars}</b>pars</div>
-                <div><b>{me.holes}</b>holes</div>
-              </div>
-            </div>
-          ) : !hasName ? (
-            <div className="gs-hero">
-              <div style={{fontSize:15,fontWeight:600,marginBottom:10}}>Add your name to appear on the board</div>
-              <div style={{display:'flex',gap:8}}>
-                <input className="gs-field" style={{margin:0,flex:1}} data-testid="weekly-name" value={weeklyName} maxLength={20}
-                  onChange={e=>setWeeklyName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&saveName()} placeholder="Your name" />
-                <button className="gs-cta" style={{width:'auto',padding:'0 18px'}} onClick={saveName} disabled={!weeklyName.trim()}>Save</button>
-              </div>
-            </div>
-          ) : (
-            <div className="gs-hero"><div className="gs-hero-note" style={{marginTop:0}}>No rounds yet this week. Every hole you play scores points.</div></div>
-          )}
-          <div className="gs-lbl gs-board-head"><span>Top 10</span>{weekly&&<span style={{textTransform:'none',letterSpacing:0}}>{weekly.daysLeft} {weekly.daysLeft===1?'day':'days'} left</span>}</div>
-          {top.length ? (
-            <ol className="gs-board" aria-label="Points top 10">
-              {top.map((e,i)=>(
-                <li key={e.username+i} data-you={(meInTop&&me!.position===i+1&&e.points===me!.points)||undefined}>
-                  <span className="gs-board-pos">{i+1}</span>
-                  <span className="gs-board-name">{e.username}</span>
-                  <span className="gs-board-score">{e.points}</span>
-                </li>
-              ))}
-              {me&&!meInTop&&<>
-                <li className="gs-board-gap" aria-hidden>···</li>
-                <li data-you><span className="gs-board-pos">{me.position}</span><span className="gs-board-name">You</span><span className="gs-board-score">{me.points}</span></li>
-              </>}
-            </ol>
-          ) : (
-            <div className="gs-note">Be the first on this week&apos;s board.</div>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  // ── Handicap: all-time board ──────────────────────────────────────────────────
-  if(setupStep==='handicap') return(
-    <div className="gs-page">
-      <style>{GS_CSS+GS_BOARD_CSS}</style>
-      <div className="gs-col gs-solo">
-        <GsHeader title="Handicap" sub="All-time · best 5 rounds" />
-        <HandicapBoard hcp={hcp} roundCount={roundCount} streak={streak} rank={globalRank} />
-      </div>
-    </div>
-  )
-
-  // ── Tournament screen ─────────────────────────────────────────────────────────
-  if(setupStep==='tournament'){
-    const t=TOURNAMENTS.find(x=>x.id===selectedTournament)??TOURNAMENTS[0]
-    return(
-      <div className="gs-page">
-        <style>{GS_CSS+GS_BOARD_CSS}</style>
-        <div className="gs-col gs-solo">
-          <GsHeader title="Tournament" />
-          <div className="gs-sec">
-            <div className="gs-lbl">Major</div>
-            <div className="gs-seg">
-              {TOURNAMENTS.map(x=>(
-                <button key={x.id} aria-pressed={x.id===t.id} onClick={()=>setSelectedTournament(x.id)}>{x.name}</button>
-              ))}
-            </div>
-          </div>
-          <div className="gs-sec">
-            {/* Top 3 of the final standings with you slotted in at your Sunday start: the score to beat */}
-            <div className="gs-lbl">Final round · you start at {fmtPar(t.r3LeaderScore)}</div>
-            <ol className="gs-board" aria-label={`${t.name} final standings`}>
-              {getTournamentLeaderboard(t.standings,t.r3LeaderScore).rows.slice(0,3).map((e,_,all)=>(
-                <li key={e.name} data-you={e.isUser||undefined}>
-                  <span className="gs-board-pos">{all.filter(x=>x.pos===e.pos).length>1?`T${e.pos}`:e.pos}</span>
-                  <span className="gs-board-name">{e.name}</span>
-                  <span className="gs-board-score">{fmtPar(e.total)}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="gs-sec" style={{marginBottom:20}}>
-            <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
-          </div>
-          {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
-          <button className="gs-cta" data-testid="tournament-begin" onClick={()=>onTournament(t.id)} disabled={!metaReady}>
-            {metaReady||dataError?'Start round →':<GsLoading />}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Solo config screen ────────────────────────────────────────────────────────
-  if(setupStep==='solo'){
-    const maxH=courseHoleCount(selectedCourse)
-    const wii=courseMode==='real'&&selectedCourse==='wii-golf'
-    return(
-      <div className="gs-page">
-        <style>{GS_CSS}</style>
-        <div className="gs-col gs-solo">
-          <GsHeader title="Solo round" onBack={()=>setSetupStep('home')} />
-
-          {courseMode==='real'&&(
-            <div className="gs-sec">
-              <div className="gs-lbl">Course</div>
-              <div className="gs-selwrap">
-                <select className="gs-field" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(3) }}>
-                  {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
-                  {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
-                </select>
-                <GsChevron />
-              </div>
-              <div className="gs-step">
-                <div className="gs-step-lbl">Start hole</div>
-                <button onClick={()=>setStartHole(startHole===1?maxH:startHole-1)}><span>‹</span></button>
-                <div className="gs-step-num">{String(Math.min(startHole,maxH)).padStart(2,'0')}</div>
-                <button onClick={()=>setStartHole(startHole===maxH?1:startHole+1)}><span>›</span></button>
-              </div>
-            </div>
-          )}
-
-          <div className="gs-sec">
-            <div className="gs-lbl">Holes</div>
-            <div className="gs-seg">
-              {([3,6,9,18] as number[]).map(n=>{
-                const disabled=wii&&n===18
-                return <button key={n} disabled={disabled} aria-disabled={disabled||undefined} aria-pressed={numHoles===n&&!disabled} onClick={()=>{ if(!disabled) setNumHoles(n) }}>{n}</button>
-              })}
-            </div>
-            {wii&&<div className="gs-note">Wii Sports has 9 holes</div>}
-          </div>
-
-          <div className="gs-sec" style={{marginBottom:20}}>
-            <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
-          </div>
-
-          {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
-          <button className="gs-cta" onClick={onStart} disabled={!metaReady}>
-            {metaReady||dataError?'Tee Off →':<GsLoading />}
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // ── vs Friend screen ──────────────────────────────────────────────────────────
-  // 44px tall controls and 16px fields so iOS Safari doesn't zoom on focus (ux-tester 010)
-  const createH2H=()=>{
-    if(!playerName.trim()){ setNameMissing(true); nameInputRef.current?.focus(); return }
-    onH2H()
-  }
-  const modes:{id:MultiMode;title:string;desc:string}[]=[
-    {id:'h2h-1v1',title:'1v1',desc:'Same course, take turns · lowest score wins'},
-    {id:'team-scramble',title:'Team Scramble',desc:'Both play every shot · best ball counts'},
-    {id:'team-alt',title:'Team Alt Shot',desc:'Take turns hitting the same ball'},
-  ]
-  return(
-    <div className="gs-page">
-      <style>{GS_CSS}</style>
-      <div className="gs-col">
-        <GsHeader title="Head to head" onBack={()=>setSetupStep('home')} />
-
-        {/* Mode selection */}
-        <div className="gs-sec">
-          <div className="gs-lbl">Mode</div>
-          <div className="gs-modes">
-            {modes.map(m=>(
-              <button key={m.id} className="gs-mode" aria-pressed={multiMode===m.id} onClick={()=>setMultiMode(m.id)}>
-                <div style={{flex:1}}>
-                  <div className="gs-mode-title">{m.title}</div>
-                  <div className="gs-mode-desc">{m.desc}</div>
-                </div>
-                {multiMode===m.id&&<div className="gs-dot"/>}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Course */}
-        <div className="gs-sec">
-          <div className="gs-lbl">Course</div>
-          <div className="gs-selwrap">
-            <select className="gs-field" data-testid="h2h-setup-course" value={selectedCourse} onChange={e=>{ setSelectedCourse(e.target.value); if(e.target.value==='wii-golf'&&numHoles===18) setNumHoles(9) }}>
-              {REAL_COURSES.filter(c=>c.available).map(c=>(<option key={c.id} value={c.id}>{c.name}</option>))}
-              {REAL_COURSES.filter(c=>!c.available).map(c=>(<option key={c.id} value={c.id} disabled>{c.name} (soon)</option>))}
-            </select>
-            <GsChevron />
-          </div>
-        </div>
-
-        {/* Holes */}
-        <div className="gs-sec">
-          <div className="gs-lbl">Holes</div>
-          <div data-testid="h2h-setup-holes" className="gs-seg">
-            {([3,6,9,18] as number[]).map(n=>{
-              const disabled=selectedCourse==='wii-golf'&&n===18
-              return(
-                <button key={n} disabled={disabled} aria-disabled={disabled||undefined} aria-pressed={numHoles===n&&!disabled} onClick={()=>setNumHoles(n)}>
-                  {n}
-                </button>
-              )
-            })}
-          </div>
-          {selectedCourse==='wii-golf'&&<div data-testid="h2h-setup-wii-note" className="gs-note">Wii Sports has 9 holes</div>}
-        </div>
-
-        {/* Name + Dataset */}
-        <div className="gs-sec" style={{marginBottom:24}}>
-          <div className="gs-lbl">Your name</div>
-          <input
-            ref={nameInputRef} data-testid="h2h-setup-name"
-            className={`gs-field${nameMissing?' gs-warn':''}`}
-            value={playerName} onChange={e=>{ setPlayerName(e.target.value); if(e.target.value.trim()) setNameMissing(false) }} maxLength={20}
-            placeholder="Enter your name"
-            style={{marginBottom:nameMissing?6:14}}
-          />
-          {nameMissing&&<div data-testid="h2h-setup-name-hint" style={{fontSize:12,color:'#f59e0b',marginBottom:14}}>Add your name so your friend knows it&apos;s you</div>}
-          <DatasetPicker dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} />
-        </div>
-
-        {dataError&&<div className="gs-data-err" role="alert" data-testid="golf-data-error"><span>Couldn&apos;t load player stats.</span><button type="button" onClick={onRetryData}>Retry</button></div>}
-        <button className="gs-cta" data-testid="h2h-setup-create" onClick={createH2H} disabled={!metaReady}>
-          {metaReady||dataError?'Create game →':<GsLoading />}
-        </button>
-        <button className="gs-link" onClick={onJoin}>Join a game</button>
-      </div>
-    </div>
-  )
 }
 
 // ── Dataset picker: Premier League or Top 5 Leagues (and which leagues) ─────────────
@@ -6501,17 +6694,20 @@ function DatasetPicker({dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
 
 // ── Daily challenge screens ────────────────────────────────────────────────────
 
-// Pin Hunt and 3-Hole Round name gate, one layout (ui-reviewer 009)
-function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,onBack}:{
-  title:string; eyebrow:string; cardTitle:string; cardDesc:string; alreadyPlayed:boolean
-  onPlay:(name:string)=>void; onBack:()=>void
-}){
+// Closest to the pin and 3-hole shootout: today's card, your name and Tee off, inside the lobby sheet (2026-12-22)
+function DailyGate({kind,onPlay}:{kind:'pin'|'round';onPlay:(name:string)=>void}){
   const [name,setName] = useState(getSavedUsername)
   const [loading,setLoading] = useState(false)
   const [nameError,setNameError] = useState(false)
-  const todayLabel = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
+  const todayKey = new Date().toISOString().slice(0,10)
+  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(kind==='pin'?`golf_daily_${todayKey}`:`golf_daily_round_${todayKey}`)
   // Same date key as the daily routes and startDaily*: the UTC date
-  const todaysLeagues = leaguesText(dailyLeagues(new Date().toISOString().slice(0,10)))
+  const todaysLeagues = leaguesText(dailyLeagues(todayKey))
+  const card = kind==='pin'
+    ? (pinFormat(todayKey)==='five'
+      ? {eyebrow:"Today's holes", title:'5 par 3s · Island greens', desc:'One tee shot on each · your best 3 count · lowest total wins'}
+      : {eyebrow:"Today's hole", title:'Par 3 · Island Green', desc:'One tee shot · closest to the pin wins'})
+    : {eyebrow:"Today's challenge", title:'3 Seeded Holes', desc:'Pebble Beach or Augusta · lowest score wins'}
   function submit(){
     const n=name.trim()
     if(!n) return
@@ -6520,44 +6716,36 @@ function DailyGateScreen({title,eyebrow,cardTitle,cardDesc,alreadyPlayed,onPlay,
     setLoading(true)
     onPlay(n)
   }
-  return(
-    <div className="gs-page">
-      <style>{GS_CSS}</style>
-      <div className="gs-col">
-        <GsHeader title={title} sub={todayLabel} onBack={onBack} />
-        <div className="gs-card" data-testid="daily-setup-card">
-          <span className={`gs-tag${alreadyPlayed?' gs-played':''}`}>{alreadyPlayed?'✓ Played':'Today'}</span>
-          <div className="gs-card-eyebrow">{eyebrow}</div>
-          <div className="gs-card-title">{cardTitle}</div>
-          <div className="gs-card-desc">{alreadyPlayed?'Already played today. Enter your name to see the leaderboard.':cardDesc}</div>
-          <div className="gs-card-desc" data-testid="daily-leagues" style={{marginTop:6}}>Today&apos;s leagues: <b style={{color:'var(--color-accent-2-text)'}}>{todaysLeagues}</b></div>
-        </div>
-        <div className="gs-lbl">Your name</div>
-        <input className="gs-field" data-testid="daily-setup-name"
-          value={name} onChange={e=>{ setName(e.target.value); setNameError(false); if(e.target.value.trim()) setSavedUsername(e.target.value.trim()) }}
-          onKeyDown={e=>e.key==='Enter'&&submit()}
-          placeholder="Enter your name"
-          style={{marginBottom:nameError?6:24}}
-        />
-        {nameError&&<div data-testid="name-error" style={{fontSize:12,color:'var(--color-error)',marginBottom:18}}>Pick a different name</div>}
-        {alreadyPlayed
-          ? <button className="gs-cta2" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'View Leaderboard →'}</button>
-          : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'Tee Off →'}</button>}
+  return(<>
+    <div className="fg-sheet-scroll">
+      <div className="gs-card" data-testid="daily-setup-card">
+        <span className={`gs-tag${alreadyPlayed?' gs-played':''}`}>{alreadyPlayed?'✓ Played':'Today'}</span>
+        <div className="gs-card-eyebrow">{card.eyebrow}</div>
+        <div className="gs-card-title">{card.title}</div>
+        <div className="gs-card-desc">{alreadyPlayed?'Already played today. Enter your name to see the leaderboard.':card.desc}</div>
+        <div className="gs-card-desc" data-testid="daily-leagues" style={{marginTop:6}}>Today&apos;s leagues: <b style={{color:'var(--color-accent-2-text)'}}>{todaysLeagues}</b></div>
       </div>
+      <div className="gs-lbl">Your name</div>
+      <input className="gs-field" data-testid="daily-setup-name"
+        value={name} onChange={e=>{ setName(e.target.value); setNameError(false); if(e.target.value.trim()) setSavedUsername(e.target.value.trim()) }}
+        onKeyDown={e=>e.key==='Enter'&&submit()}
+        placeholder="Enter your name"
+        style={{marginBottom:nameError?6:8}}
+      />
+      {nameError&&<div data-testid="name-error" style={{fontSize:12,color:'var(--color-error)',marginBottom:8}}>Pick a different name</div>}
     </div>
-  )
-}
-
-function DailySetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
-  const todayKey = new Date().toISOString().slice(0,10)
-  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_${todayKey}`)
-  return <DailyGateScreen title="Closest to the pin" eyebrow="Today's hole" cardTitle="Par 3 · Island Green" cardDesc="One tee shot · closest to the pin wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
+    <div className="fg-sheet-foot">
+      {alreadyPlayed
+        ? <button className="gs-cta2" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'View Leaderboard →'}</button>
+        : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'Tee Off →'}</button>}
+    </div>
+  </>)
 }
 
 type DailyEntry = { player_name:string; distance_from_pin:number|null; is_oob:boolean }
 
 function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
-  result:{distanceFromPin:number|null;isOob:boolean}|null
+  result:PinResult|null
   leaderboard:DailyEntry[]; playerName:string; distance:number; onBack:()=>void
 }){
   const today = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
@@ -6591,7 +6779,22 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
             <>
               <div style={{fontSize:13,color:'rgba(255,255,255,0.4)',marginBottom:4,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em'}}>Your result</div>
               <div style={{fontSize:36,fontWeight:900,color:'#3b82f6'}}>{result.distanceFromPin} yds</div>
-              <div style={{fontSize:13,color:'rgba(255,255,255,0.5)',marginTop:4}}>from the pin</div>
+              <div style={{fontSize:13,color:'rgba(255,255,255,0.5)',marginTop:4}}>{result.shots?'best 3 of 5 shots':'from the pin'}</div>
+              {result.shots&&(()=>{
+                const counted=countedShots(result.shots)
+                return(
+                  <div data-testid="pin-shots" style={{display:'flex',gap:6,justifyContent:'center',marginTop:12}}>
+                    {result.shots.map((y,i)=>{
+                      const c=counted.includes(i)
+                      return <div key={i} aria-label={`Hole ${i+1}: ${y} yards${c?', counted':''}`}
+                        style={{minWidth:48,padding:'6px 4px',borderRadius:9,border:`1px solid ${c?'rgba(59,130,246,.55)':'rgba(255,255,255,.08)'}`,background:c?'rgba(59,130,246,.14)':'transparent'}}>
+                        <div style={{fontSize:10,color:'rgba(255,255,255,.4)',fontWeight:700}}>H{i+1}</div>
+                        <div style={{fontSize:14,fontWeight:800,color:c?'#fff':'rgba(255,255,255,.4)',fontVariantNumeric:'tabular-nums',textDecoration:c?'none':'line-through'}}>{y}</div>
+                      </div>
+                    })}
+                  </div>
+                )
+              })()}
               {myRank && <div style={{marginTop:8,fontSize:13,fontWeight:800,color:'#22c55e'}}>#{myRank} on today's leaderboard</div>}
             </>
           )}
@@ -6608,7 +6811,7 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
       )}
 
       {/* Leaderboard */}
-      <div style={{fontWeight:800,fontSize:13,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:10}}>Leaderboard</div>
+      <div style={{fontWeight:800,fontSize:13,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:10}}>Leaderboard{pinFormat(todayISO)==='five'?' · best 3 of 5':''}</div>
       <div style={{display:'flex',flexDirection:'column',gap:6}}>
         {board.length===0 && <div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
         {board.map((e,i)=>{
@@ -6633,12 +6836,6 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
 }
 
 // ── Daily round screens ────────────────────────────────────────────────────────
-
-function DailyRoundSetupScreen({onPlay,onBack}:{onPlay:(name:string)=>void;onBack:()=>void}){
-  const todayKey = new Date().toISOString().slice(0,10)
-  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(`golf_daily_round_${todayKey}`)
-  return <DailyGateScreen title="3-hole shootout" eyebrow="Today's challenge" cardTitle="3 Seeded Holes" cardDesc="Pebble Beach or Augusta · lowest score wins" alreadyPlayed={alreadyPlayed} onPlay={onPlay} onBack={onBack} />
-}
 
 type DailyRoundEntry = { player_name:string; total_strokes:number; score_to_par:number }
 
@@ -6767,10 +6964,14 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
     setSaving(false)
   }
 
+  // Built after mount: the link needs window.location
+  const [mounted,setMounted] = useState(false)
+  useEffect(()=>{ Promise.resolve().then(()=>setMounted(true)) },[])
+  const shareUrl = mounted ? `${window.location.origin}/football-golf?s=${encodeShare({ n: name.trim()||'Someone', h: numHoles, sp: vsPar, st: totalStrokes, b: diffs })}` : ''
+
   async function share(){
-    const payload: SharePayload = { n: name.trim()||'Someone', h: numHoles, sp: vsPar, st: totalStrokes, b: diffs }
-    const url = `${window.location.origin}/football-golf?s=${encodeShare(payload)}`
-    const text = `I shot ${vsParLabel(vsPar)} over ${numHoles} holes on Top Bins Golf. Can you beat it?\n${strip}`
+    const url = shareUrl
+    const text = `I shot ${vsParLabel(vsPar)} on ${numHoles} holes on Top Bins Golf. Can you beat it?\n${strip}`
     if(typeof navigator.share==='function' && window.matchMedia('(pointer: coarse)').matches){
       try{ await navigator.share({title:'Top Bins Golf',text,url}); return }
       catch(e){ if((e as Error)?.name==='AbortError') return }
@@ -6826,6 +7027,7 @@ function DoneScreen({holes,scores,numHoles,onRestart}:{holes:Hole[];scores:numbe
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
                 Challenge a friend</>}
             </button>
+            {mounted && <ShareTargets testId="done-share-targets" url={shareUrl} text={`I shot ${vsParLabel(vsPar)} on ${numHoles} holes on Top Bins Golf. Can you beat it?\n${strip}`} />}
             <div aria-label="Round summary" style={{fontSize:20,letterSpacing:2}}>{strip}</div>
             <div style={{fontSize:13,fontWeight:500,color:'var(--color-muted)',textAlign:'center'}}>They play the same holes and try to beat {vsParLabel(vsPar)}.</div>
           </div>

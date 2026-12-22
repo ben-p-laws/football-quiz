@@ -81,6 +81,22 @@ export function missedDays(days: Iterable<string>, today: string): number {
   return Math.max(0, diff - 1)
 }
 
+/** Index points a handicap loses per missed day (after one day of grace). */
+export const DECAY_RATE = 0.15
+
+/**
+ * A handicap as the board should show it today. The stored index already has decay up to the row's
+ * last update (sent from the player's browser), but nothing updates it while they stay away, so
+ * keep decaying from that day. With a streak at the update they had played that day or the day
+ * before: the day of grace is still to come. With no streak the grace is already used.
+ */
+export function boardIndex(stored: number, updatedAt: string, streak: number | null, today: string): number {
+  const from = londonDate(new Date(updatedAt))
+  const days = Math.max(0, Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5))
+  const missed = streak && streak > 0 ? Math.max(0, days - 1) : days
+  return Math.round((stored - missed * DECAY_RATE) * 10) / 10
+}
+
 /** About 120 holes an hour: each post needs 30 s per hole since the row's last update. */
 export function isRateLimited(lastUpdate: Date | null, now: Date, holeCount: number): boolean {
   if (!lastUpdate) return false

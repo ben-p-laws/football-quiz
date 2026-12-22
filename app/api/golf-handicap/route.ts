@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { isNameAllowed, allowedRows } from '@/lib/name-filter'
+import { boardIndex, londonDate } from '@/lib/golf/weekly'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,6 +12,21 @@ function getClient() {
   )
 }
 
+type Row = { device_id: string; username: string; handicap_index: number; tier: string; total_rounds: number; rounds?: unknown; streak: number | null; updated_at: string }
+
+// Every row with its index decayed to today, best first. Decay is worked out in the player's
+// browser, so a player who stops visiting would otherwise keep their last index for ever.
+async function decayedBoard(db: ReturnType<typeof getClient>, withRounds = false) {
+  const { data } = await db
+    .from('golf_handicap')
+    .select('device_id, username, handicap_index, tier, total_rounds, streak, updated_at' + (withRounds ? ', rounds' : ''))
+    .limit(5000)
+  const today = londonDate(new Date())
+  return ((data ?? []) as unknown as Row[])
+    .map(r => ({ ...r, handicap_index: boardIndex(r.handicap_index, r.updated_at, r.streak, today) }))
+    .sort((a, b) => b.handicap_index - a.handicap_index)
+}
+
 // GET ?limit=50 → top players by handicap index
 // GET ?deviceId=xxx → single player's entry
 export async function GET(req: Request) {
@@ -18,30 +34,19 @@ export async function GET(req: Request) {
   const deviceId = searchParams.get('deviceId')
   const limit = Math.min(parseInt(searchParams.get('limit') ?? '50'), 100)
   const db = getClient()
+  const board = await decayedBoard(db, !!deviceId)
 
   if (deviceId) {
-    const { data: entry } = await db
-      .from('golf_handicap')
-      .select('username, handicap_index, tier, total_rounds, rounds')
-      .eq('device_id', deviceId)
-      .maybeSingle()
-    if (!entry) return NextResponse.json({ entry: null, rank: null })
-    // Rank = number of players with higher handicap_index (better) + 1
-    const { count } = await db
-      .from('golf_handicap')
-      .select('*', { count: 'exact', head: true })
-      .gt('handicap_index', entry.handicap_index)
-    return NextResponse.json({ entry, rank: (count ?? 0) + 1 })
+    const me = board.find(r => r.device_id === deviceId)
+    if (!me) return NextResponse.json({ entry: null, rank: null })
+    // Rank = players with a better (higher) index today + 1
+    const rank = board.filter(r => r.handicap_index > me.handicap_index).length + 1
+    const { username, handicap_index, tier, total_rounds, rounds } = me
+    return NextResponse.json({ entry: { username, handicap_index, tier, total_rounds, rounds }, rank })
   }
 
-  const q = db
-    .from('golf_handicap')
-    .select('username, handicap_index, tier, total_rounds')
-    .order('handicap_index', { ascending: false })
-    .limit(limit + 20)
-  const { data } = await q
-
-  return NextResponse.json({ leaderboard: allowedRows(data, 'username').slice(0, limit) })
+  const rows = board.map(({ username, handicap_index, tier, total_rounds }) => ({ username, handicap_index, tier, total_rounds }))
+  return NextResponse.json({ leaderboard: allowedRows(rows, 'username').slice(0, limit) })
 }
 
 // POST { deviceId, username, handicapIndex, tier, totalRounds, rounds? }
