@@ -5879,13 +5879,12 @@ function courseHoleCount(courseId: string) {
 
 // All-time handicap board (spec 2026-12-10): your index, rank and streak, then the world top 10
 function HandicapBoard({hcp,roundCount,streak,rank}:{hcp:HandicapData|null;roundCount:number;streak:number;rank:number|null}){
-  const [board,setBoard] = useState<{username:string;handicap_index:number}[]|null>(null)
+  const [board,setBoard] = useState<{username:string;handicap_index:number;you?:boolean}[]|null>(null)
   useEffect(()=>{
-    fetch('/api/golf-handicap?limit=10').then(r=>r.json()).then(d=>setBoard(d.leaderboard??[])).catch(()=>setBoard([]))
+    fetch('/api/golf-handicap?limit=10&me='+encodeURIComponent(getDeviceId())).then(r=>r.json()).then(d=>setBoard(d.leaderboard??[])).catch(()=>setBoard([]))
   },[])
-  const me = getSavedUsername()
   const n = Math.min(roundCount,5)
-  const meInTop = !!hcp && !!rank && rank<=(board?.length??0)
+  const meInTop = !!board?.some(e=>e.you)
   return(
     <>
       <div className="gs-hero" data-testid="handicap-hero">
@@ -5905,9 +5904,9 @@ function HandicapBoard({hcp,roundCount,streak,rank}:{hcp:HandicapData|null;round
       <div className="gs-lbl">World top 10</div>
       {board===null ? <div className="gs-note">Loading…</div>
         : board.length===0 ? <div className="gs-note">No handicaps yet.</div>
-        : <ol className="gs-board" aria-label="World top 10 handicaps">
+        : <ol className="gs-board gs-board-flat" aria-label="World top 10 handicaps">
             {board.map((e,i)=>(
-              <li key={e.username+i} data-you={(meInTop&&rank===i+1&&!!me&&e.username===me)||undefined}>
+              <li key={e.username+i} data-you={e.you||undefined}>
                 <span className="gs-board-pos">{i+1}</span>
                 <span className="gs-board-name">{e.username}</span>
                 <span className="gs-board-score">{fmtIndex(e.handicap_index)}</span>
@@ -5939,6 +5938,18 @@ const GS_CSS = `
 .gs-head{margin-bottom:24px;}
 .gs-solo{padding-top:16px;}.gs-solo .gs-head{margin-bottom:14px;}
 .gs-sec{border-bottom:1px solid var(--color-rule);padding-bottom:14px;margin-bottom:14px;}
+.dg-rules{list-style:none;margin:4px 0 22px;padding:0;display:flex;flex-direction:column;gap:12px;}
+.dg-rules li{display:flex;align-items:center;gap:12px;font-size:15px;line-height:1.3;letter-spacing:-.005em;color:var(--color-ink);}
+.dg-ic{flex-shrink:0;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgb(255 255 255 / .06);color:rgb(255 255 255 / .7);}
+.dg-ic[data-done]{background:color-mix(in oklab,var(--color-success) 16%,transparent);color:var(--color-success);}
+.dg-val{margin-left:auto;color:var(--color-muted);font-variant-numeric:tabular-nums;}
+.dg-name{display:flex;align-items:center;gap:14px;min-height:50px;padding:0 14px;border-radius:12px;background:var(--color-paper-3);border:1px solid rgb(255 255 255 / .08);transition:border-color .15s,box-shadow .15s;cursor:text;}
+.dg-name:focus-within{border-color:var(--color-accent-2);box-shadow:0 0 0 3px color-mix(in oklch,var(--color-accent-2) 20%,transparent);}
+.dg-name[data-invalid]{border-color:var(--color-error);}
+.dg-name span{font-size:15px;color:var(--color-muted);flex-shrink:0;}
+.dg-name input{flex:1;min-width:0;height:48px;background:none;border:none;outline:none;padding:0;font:inherit;font-size:16px;font-weight:500;color:var(--color-ink);}
+.dg-name input::placeholder{color:rgb(255 255 255 / .3);}
+.dg-err{margin-top:8px;font-size:13px;color:var(--color-error);}
 .gs-lbl{font-size:10px;font-weight:700;color:var(--color-muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:9px;}
 .gs-seg{display:flex;background:rgb(255 255 255 / .06);border-radius:12px;padding:3px;gap:3px;}
 .gs-seg button{flex:1;min-height:44px;border:none;border-radius:8px;background:transparent;color:var(--color-muted);font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;padding:0 6px;}
@@ -6084,6 +6095,10 @@ const GS_BOARD_CSS = `
 .gs-hero-stats{display:flex;gap:22px;margin-top:14px;font-size:12px;color:rgba(255,255,255,.5);}
 .gs-hero-stats b{display:flex;align-items:center;gap:4px;font-size:16px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;}
 .gs-hero-note{margin-top:12px;font-size:13px;color:rgba(255,255,255,.5);line-height:1.4;}
+.gs-board-flat{padding:0;border:none;background:none;border-radius:0;}
+.gs-board-flat li+li{border-top:none;}
+.gs-board-flat li{height:42px;padding:0 12px;margin:0 -12px;border-radius:10px;}
+.gs-board-flat li[data-you]{margin:0 -12px;padding:0 12px;}
 .gs-board-head{display:flex;justify-content:space-between;align-items:baseline;}
 .gs-progress{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:14px;overflow:hidden;}
 .gs-progress span{display:block;height:100%;border-radius:2px;background:#e8c26a;}
@@ -6296,7 +6311,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
           )}
           <div className="gs-lbl gs-board-head"><span>Top 10</span>{weekly&&<span style={{textTransform:'none',letterSpacing:0}}>{weekly.daysLeft} {weekly.daysLeft===1?'day':'days'} left</span>}</div>
           {top.length ? (
-            <ol className="gs-board" aria-label="Points top 10">
+            <ol className="gs-board gs-board-flat" aria-label="Points top 10">
               {top.map((e,i)=>(
                 <li key={e.username+i} data-you={(meInTop&&me!.position===i+1&&e.points===me!.points)||undefined}>
                   <span className="gs-board-pos">{i+1}</span>
@@ -6524,7 +6539,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         .fg-group{border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);overflow:hidden;}
         .fg-row{position:relative;width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:0 14px;background:transparent;border:0;
           text-align:left;font-family:inherit;color:white;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .25s;}
-        .fg-row+.fg-row::before{content:'';position:absolute;left:46px;right:0;top:0;height:1px;background:rgba(255,255,255,.07);}
+        .fg-row+.fg-row::before{content:'';position:absolute;left:46px;right:46px;top:0;height:1px;background:rgba(255,255,255,.07);}
         .fg-row:active{background:rgba(255,255,255,.07);transition-duration:0s;}
         @media (hover:hover){.fg-row:hover{background:rgba(255,255,255,.03);}}
         .fg-ico{flex-shrink:0;width:20px;display:grid;place-items:center;color:rgba(255,255,255,.72);}
@@ -6664,7 +6679,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
         .fg-sheet[data-setup] .fg-sheet-body{display:flex;flex-direction:column;overflow:hidden;padding:0;}
         .fg-sheet-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 16px 8px;}
         .fg-sheet-scroll .gs-sec:last-child{margin-bottom:4px !important;}
-        .fg-sheet-foot{flex-shrink:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.07);background:#141824;}
+        .fg-sheet-foot{flex-shrink:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:#141824;box-shadow:0 -14px 18px -6px #141824;position:relative;}
         .fg-sheet-foot .gs-link{margin-top:4px;}
         @media (min-width:900px){.fg-sheet{top:84px;bottom:28px;} .fg-sheet[data-setup]{top:0;bottom:0;height:fit-content;max-height:calc(100% - 112px);margin:auto;}}
         @media (prefers-reduced-motion:reduce){.fg-sheet,.fg-sheet-scrim,.fg-sheet-head,.fg-sheet-body{transition:none}}
@@ -6807,16 +6822,15 @@ function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt';onPlay:(name:string)
   const [nameError,setNameError] = useState(false)
   const todayKey = new Date().toISOString().slice(0,10)
   const storeKey = kind==='pin'?`golf_daily_${todayKey}`:kind==='drive'?`golf_daily_drive_${todayKey}`:`golf_daily_putt_${todayKey}`
-  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(storeKey)
-  // Same date key as the daily routes and startDaily*: the UTC date
-  const todaysLeagues = leaguesText(dailyLeagues(todayKey))
-  const card = kind==='pin'
-    ? (pinFormat(todayKey)==='five'
-      ? {eyebrow:"Today's holes", title:'5 par 3s · Island greens', desc:'One tee shot on each · your best 3 count · lowest total wins'}
-      : {eyebrow:"Today's hole", title:'Par 3 · Island Green', desc:'One tee shot · closest to the pin wins'})
-    : kind==='drive'
-      ? {eyebrow:"Today's drive", title:'One shot · No limit', desc:'Pick 3 players · highest combined total wins'}
-      : {eyebrow:"Today's gauntlet", title:'10 putts · Shrinking safe zone', desc:'One player per putt · ±10 down to ±1 · most putts made wins'}
+  const stored = typeof window!=='undefined' ? (()=>{ try{ return JSON.parse(localStorage.getItem(storeKey)??'null') }catch{ return null } })() : null
+  const alreadyPlayed = !!stored
+  // The rules as plain lines, one weight, left aligned (2026-12-23)
+  const rules:[keyof typeof DG_ICONS,string][] = kind==='pin'
+    ? (pinFormat(todayKey)==='five' ? [['flag','5 rounds'],['star','Your best 3 count'],['down','Lowest total wins']] : [['flag','One par 3, one tee shot'],['down','Closest to the pin wins']])
+    : kind==='drive' ? [['people','One shot, pick 3 players'],['arc','No limit on distance'],['up','Highest total wins']]
+    : [['flag','10 putts, one player each'],['rings','Safe zone shrinks from ±10 to ±1'],['check','Most putts made wins']]
+  const playedValue = !stored ? '' : kind==='pin' ? (stored.isOob||stored.distanceFromPin==null?'In the water':`${stored.distanceFromPin} yds`)
+    : kind==='drive' ? `${stored.distance} yds` : `${stored.made}/${PUTT_ROUNDS}`
   function submit(){
     const n=name.trim()
     if(!n) return
@@ -6827,23 +6841,24 @@ function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt';onPlay:(name:string)
   }
   return(<>
     <div className="fg-sheet-scroll">
-      <div className="gs-card" data-testid="daily-setup-card">
-        <span className={`gs-tag${alreadyPlayed?' gs-played':''}`}>{alreadyPlayed?'✓ Played':'Today'}</span>
-        <div className="gs-card-eyebrow">{card.eyebrow}</div>
-        <div className="gs-card-title">{card.title}</div>
-        <div className="gs-card-desc">{alreadyPlayed?'Already played today. Enter your name to see the leaderboard.':card.desc}</div>
-        <div className="gs-card-desc" data-testid="daily-leagues" style={{marginTop:6}}>{kind==='putt'
-          ? <>Leagues: <b style={{color:'var(--color-accent-2-text)'}}>mostly Premier League</b>, one league per putt</>
-          : <>Today&apos;s leagues: <b style={{color:'var(--color-accent-2-text)'}}>{todaysLeagues}</b></>}</div>
-      </div>
-      <div className="gs-lbl">Your name</div>
-      <input className="gs-field" data-testid="daily-setup-name"
-        value={name} onChange={e=>{ setName(e.target.value); setNameError(false); if(e.target.value.trim()) setSavedUsername(e.target.value.trim()) }}
-        onKeyDown={e=>e.key==='Enter'&&submit()}
-        placeholder="Enter your name"
-        style={{marginBottom:nameError?6:8}}
-      />
-      {nameError&&<div data-testid="name-error" style={{fontSize:12,color:'var(--color-error)',marginBottom:8}}>Pick a different name</div>}
+      {alreadyPlayed ? (
+        <ul className="dg-rules" data-testid="daily-setup-card">
+          <li><DgIcon name="check" done/><span>Played today</span><span className="dg-val">{playedValue}</span></li>
+        </ul>
+      ) : (
+        <ul className="dg-rules" data-testid="daily-setup-card">
+          {rules.map(([ic,r])=><li key={r}><DgIcon name={ic}/><span>{r}</span></li>)}
+        </ul>
+      )}
+      <label className="dg-name" data-invalid={nameError||undefined}>
+        <span>Name</span>
+        <input data-testid="daily-setup-name"
+          value={name} onChange={e=>{ setName(e.target.value); setNameError(false); if(e.target.value.trim()) setSavedUsername(e.target.value.trim()) }}
+          onKeyDown={e=>e.key==='Enter'&&submit()}
+          placeholder="Your name" autoComplete="nickname" spellCheck={false}
+        />
+      </label>
+      {nameError&&<div data-testid="name-error" className="dg-err">Pick a different name</div>}
     </div>
     <div className="fg-sheet-foot">
       {alreadyPlayed
@@ -7663,4 +7678,19 @@ function PinStrip({shots,current,total}:{shots:number[];current:number;total:num
       })}
     </div>
   )
+}
+
+// Small glyphs for the daily rules list (2026-12-23)
+const DG_ICONS = {
+  flag:   <><path d="M7 20V4.5"/><path d="M7 5h9l-2 3 2 3H7"/></>,
+  star:   <path d="m12 4.5 2.3 4.7 5.2.7-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z"/>,
+  down:   <><path d="M12 5v13"/><path d="m6.5 12.5 5.5 5.5 5.5-5.5"/></>,
+  up:     <><path d="M12 19V6"/><path d="m6.5 11.5 5.5-5.5 5.5 5.5"/></>,
+  people: <><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.8a3 3 0 0 1 0 5.4M17.5 13.6a5.5 5.5 0 0 1 3 5.4"/></>,
+  arc:    <><path d="M4 18C7 8 15 6 20 15" strokeDasharray="2 2.4"/><circle cx="20" cy="17.5" r="1.6"/></>,
+  rings:  <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></>,
+  check:  <path d="m6 12.5 4 4 8-9"/>,
+}
+function DgIcon({name,done}:{name:keyof typeof DG_ICONS;done?:boolean}){
+  return <span className="dg-ic" data-done={done||undefined} aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{DG_ICONS[name]}</svg></span>
 }

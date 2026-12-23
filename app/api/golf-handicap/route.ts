@@ -45,7 +45,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ entry: { username, handicap_index, tier, total_rounds, rounds }, rank })
   }
 
-  const rows = board.map(({ username, handicap_index, tier, total_rounds }) => ({ username, handicap_index, tier, total_rounds }))
+  // ?me=deviceId marks the caller's own row (a flag only; device ids never leave the server)
+  const meId = searchParams.get('me')
+  const rows = board.map(({ device_id, username, handicap_index, tier, total_rounds }) => ({ username, handicap_index, tier, total_rounds, ...(meId && device_id === meId ? { you: true } : {}) }))
   return NextResponse.json({ leaderboard: allowedRows(rows, 'username').slice(0, limit) })
 }
 
