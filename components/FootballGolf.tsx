@@ -4412,7 +4412,7 @@ export default function FootballGolf(){
             const animYScale = courseMode==='real' && !anyDaily ? (selectedCourse==='augusta' ? AUGUSTA_YSCALE[currentHole.number] : selectedCourse==='wii-golf' ? WII_GOLF_YSCALE[currentHole.number] : PEBBLE_YSCALE[currentHole.number]) : undefined
             return (
               <div style={{position:'absolute',inset:0,zIndex:10,background:'#0a0f1e',display:'flex',flexDirection:'column'}}>
-                <CourseView
+                {driveMode ? <DriveFairway pos={displayPos} landed={shotResult?shotResult.total:null} max={Math.max(DRIVE_SCALE, Math.ceil(currentHole.distance/50)*50)} /> : <CourseView
                   hole={currentHole}
                   displayBallPos={displayPos}
                   preAnimBallPos={preAnimBallPos}
@@ -4439,15 +4439,15 @@ export default function FootballGolf(){
                   myBallColor={h2hStep==='playing'?'white':undefined}
                   myBallRing={h2hStep==='playing'?'#22c55e':undefined}
                   oppBallColor={h2hStep==='playing'?'#fbbf24':undefined}
-                />
+                />}
                 <div style={{position:'absolute',bottom:16,left:16,background:'rgba(0,0,0,0.65)',backdropFilter:'blur(8px)',borderRadius:14,padding:'8px 16px',textAlign:'left',minWidth:100}}>
                   <div style={{fontSize:10,fontWeight:800,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.1em',marginBottom:2}}>Shot</div>
                   <div style={{fontSize:40,fontWeight:900,color:'white',lineHeight:1,fontVariantNumeric:'tabular-nums'}}>
                     {Math.abs(Math.round(animBallPos - preAnimBallPos))}
                   </div>
-                  <div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,0.4)',marginTop:3}}>
+                  {!driveMode&&<div style={{fontSize:11,fontWeight:700,color:'rgba(255,255,255,0.4)',marginTop:3}}>
                     <span style={{color:'rgba(255,255,255,0.25)'}}>pin </span>{currentHole.distance - preAnimBallPos} yds
-                  </div>
+                  </div>}
                 </div>
               </div>
             )
@@ -4736,7 +4736,7 @@ export default function FootballGolf(){
               const cvYScale = isReal ? (selectedCourse==='augusta' ? AUGUSTA_YSCALE[currentHole.number] : selectedCourse==='wii-golf' ? WII_GOLF_YSCALE[currentHole.number] : PEBBLE_YSCALE[currentHole.number]) : undefined
               return (
                 <div style={{flex:1,minHeight:0,position:'relative'}}>
-                  <CourseView
+                  {driveMode ? <DriveFairway pos={displayPos} landed={shotResult?shotResult.total:null} max={Math.max(DRIVE_SCALE, Math.ceil(currentHole.distance/50)*50)} /> : <CourseView
                     hole={currentHole}
                     displayBallPos={displayPos}
                     preAnimBallPos={preAnimBallPos}
@@ -4761,7 +4761,7 @@ export default function FootballGolf(){
                     myBallColor={h2hStep==='playing'?'white':undefined}
                   myBallRing={h2hStep==='playing'?'#22c55e':undefined}
                     oppBallColor={h2hStep==='playing'?'#fbbf24':undefined}
-                  />
+                  />}
                 </div>
               )
             })()}
@@ -7693,4 +7693,35 @@ const DG_ICONS = {
 }
 function DgIcon({name,done}:{name:keyof typeof DG_ICONS;done?:boolean}){
   return <span className="dg-ic" data-done={done||undefined} aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{DG_ICONS[name]}</svg></span>
+}
+
+// Longest drive: a wide fairway with yardage lines, no green or pin (2026-12-23). The scale runs to 500 yds,
+// further if today's best possible drive is longer.
+const DRIVE_SCALE = 500
+function DriveFairway({pos,landed,max}:{pos:number;landed:number|null;max:number}){
+  const TEE=420, TOP=24, yOf=(yd:number)=>TEE-Math.min(yd,max)/max*(TEE-TOP)
+  const lines=Array.from({length:Math.floor(max/50)},(_,i)=>(i+1)*50)
+  const by=yOf(pos)
+  return(
+    <svg viewBox="0 0 140 440" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" data-testid="drive-fairway"
+      aria-label={landed!=null?`Drive of ${landed} yards`:'Fairway marked every 50 yards'} style={{display:'block'}}>
+      <defs><pattern id="fgDriveMow" width="140" height="44" patternUnits="userSpaceOnUse"><rect width="140" height="22" fill="#ffffff" fillOpacity=".04"/></pattern></defs>
+      <rect x="2" y="2" width="136" height="436" rx="12" fill="#1d5332"/>
+      <rect x="20" y="2" width="100" height="436" fill="#2f7d4a"/>
+      <rect x="20" y="2" width="100" height="436" fill="url(#fgDriveMow)"/>
+      {lines.map(yd=>{ const y=yOf(yd), major=yd%100===0
+        return <g key={yd}>
+          <line x1="20" x2="120" y1={y} y2={y} stroke="#fff" strokeOpacity={major?.5:.22} strokeWidth="1" strokeDasharray="3 3"/>
+          {major&&<text x="25" y={y-3} fontSize="9" fontWeight="700" fill="#fff" fillOpacity=".75">{yd}</text>}
+        </g> })}
+      <rect x="58" y={TEE-6} width="24" height="10" rx="2.5" fill="#3f9a5c"/>
+      {pos>0&&<path d={`M70 ${TEE} Q 62 ${(TEE+by)/2} 70 ${by}`} fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="1.3" strokeDasharray="2.5 3.5"/>}
+      {landed!=null&&Math.abs(pos-landed)<1&&<g>
+        <line x1="20" x2="120" y1={yOf(landed)} y2={yOf(landed)} stroke="#fbbf24" strokeWidth="1.5"/>
+        <rect x="84" y={yOf(landed)-17} width="34" height="14" rx="3.5" fill="#fbbf24"/>
+        <text x="101" y={yOf(landed)-7} textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#412402">{landed}</text>
+      </g>}
+      <circle cx="70" cy={by} r="4.2" fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/>
+    </svg>
+  )
 }
