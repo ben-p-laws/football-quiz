@@ -7,8 +7,10 @@ import { isNameAllowed } from '@/lib/name-filter'
 import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_THRESHOLD, cacheKeyFor } from '@/lib/golf-logic'
 import { londonDate, streakFrom, missedDays, holesToRecord, DECAY_RATE, type HoleScore } from '@/lib/golf/weekly'
 import { PIN_HOLES, pinFormat, shotYards, pinTotal, countedShots } from '@/lib/golf/pin'
+import { driveSeed, driveRanks } from '@/lib/golf/drive'
+import { PUTT_ROUNDS, PUTT_MISS, puttLeagues, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
-import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, dailyLeagues, pickTop5Category, pickTop5SeasonCategory, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
+import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, dailyLeagues, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
 
@@ -997,7 +999,13 @@ function normSearch(s:string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').r
 
 type H2HStep = 'off'|'create'|'join'|'waiting-host'|'waiting-guest'|'lobby'|'playing'
 type PinResult = {distanceFromPin:number|null;isOob:boolean;shots?:number[]}
-type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'pin'|'round'|'handicap'|'weekly'
+type DriveEntry = {player_name:string;distance:number}
+type DriveResult = {distance:number;picks:{name:string;value:number}[]}
+type PuttEntry = {player_name:string;made:number;total_distance:number}
+type PuttShotRec = {name:string;value:number;distance:number;made:boolean}
+type PuttResult = {made:number;totalDistance:number;shots:PuttShotRec[]}
+type PuttGame = {date:string;putts:{target:number;zone:number;cat:Category}[];shots:PuttShotRec[]}
+type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'pin'|'drive'|'putt'|'handicap'|'weekly'
 
 // This device's place in a started 1v1 match, so a reload can resume it
 const H2H_ACTIVE_KEY = 'golf_h2h_active'
@@ -1053,7 +1061,7 @@ function calcNewBallState(result:ShotResult, remaining:number, pastPin:boolean):
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function FootballGolf(){
-  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-done'|'daily-round-done'|'h2h-done'>('setup')
+  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-done'|'daily-round-done'|'drive-done'|'putt'|'putt-done'|'h2h-done'>('setup')
   const [tournamentMode,setTournamentMode]       = useState(false)
   const [tournamentId,setTournamentId]           = useState<string|null>(null)
   const [tournamentStartScore,setTournamentStartScore] = useState(-11)
@@ -1142,6 +1150,21 @@ export default function FootballGolf(){
   const [dailyRoundPlayerName, setDailyRoundPlayerName] = useState('')
   const [dailyRoundLeaderboard, setDailyRoundLeaderboard] = useState<DailyRoundEntry[]>([])
   const [dailyRoundResult, setDailyRoundResult]   = useState<{totalStrokes:number;scoreToPar:number}|null>(null)
+
+  // Longest drive (spec 2026-12-23): one shot, highest combined total wins
+  const [driveMode, setDriveMode]                 = useState(false)
+  const [driveDate, setDriveDate]                 = useState('')
+  const [drivePlayerName, setDrivePlayerName]     = useState('')
+  const [driveLeaderboard, setDriveLeaderboard]   = useState<DriveEntry[]>([])
+  const [driveResult, setDriveResult]             = useState<DriveResult|null>(null)
+  // The pin and the drive both play on a plain drawn hole, never a course photo
+  const anyDaily = dailyMode || driveMode
+
+  // Putting gauntlet (spec 2026-12-23): 10 putts, own screen
+  const [puttGame, setPuttGame]                   = useState<PuttGame|null>(null)
+  const [puttLeaderboard, setPuttLeaderboard]     = useState<PuttEntry[]>([])
+  const [puttResult, setPuttResult]               = useState<PuttResult|null>(null)
+  const [puttPlayerName, setPuttPlayerName]       = useState('')
 
   // ── Multiplayer mode ───────────────────────────────────────────────────────
   const [multiMode, setMultiMode] = useState<MultiMode>('h2h-1v1')
@@ -1696,11 +1719,11 @@ export default function FootballGolf(){
 
   // Reset + open tee picker when entering a branched hole
   useEffect(() => {
-    if (!currentHole || courseMode !== 'real' || selectedCourse !== 'wii-golf' || dailyMode) { setBranchPicker(null); setBranchChoice({}); return }
+    if (!currentHole || courseMode !== 'real' || selectedCourse !== 'wii-golf' || dailyMode || driveMode) { setBranchPicker(null); setBranchChoice({}); return }
     setBranchChoice({})
     setBranchPicker(WII_GOLF_BRANCHES[currentHole.number] ? 'tee' : null)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [holeIdx, currentHole?.number, courseMode, selectedCourse, dailyMode])
+  }, [holeIdx, currentHole?.number, courseMode, selectedCourse, dailyMode, driveMode])
 
   // Mid-fork detection: Route A only, fire when ball lands in trigger range
   useEffect(() => {
@@ -1938,40 +1961,80 @@ export default function FootballGolf(){
     setPhase('playing')
   }
 
-  async function startDailyRoundChallenge(playerName: string) {
+  async function startDailyDrive(playerName: string) {
     const today = new Date().toISOString().slice(0,10)
-    const stored = localStorage.getItem(`golf_daily_round_${today}`)
-    const resp = await fetch(`/api/golf-daily-round?date=${today}`)
-    const data = await resp.json()
-    setDailyRoundDate(today)
-    setDailyRoundPlayerName(playerName)
-    setDailyRoundLeaderboard(data.leaderboard ?? [])
-    if (stored) {
-      setDailyRoundResult(JSON.parse(stored))
-      setPhase('daily-round-done')
-      return
-    }
-    const builtHoles = buildCourseFromHoles(data.holeNumbers, data.course)
-    // Today's leagues, the same for every shot of the round
-    try { await ensureTop5Data(); setGameLeagues(dailyLeagues(today)) } catch { setGameLeagues(null) }
-    usedLabels.current    = new Set()
-    recentFilters.current = []
-    recentStats.current   = []
-    setCourseMode('real')
-    setSelectedCourse(data.course)
-    setHoles(builtHoles)
+    const stored = localStorage.getItem(`golf_daily_drive_${today}`)
+    const data = await fetch(`/api/golf-daily-drive?date=${today}`).then(r=>r.json()).catch(()=>({}))
+    setDriveDate(today)
+    setDrivePlayerName(playerName)
+    setDriveLeaderboard(data.leaderboard ?? [])
+    if (stored) { setDriveResult(JSON.parse(stored)); setPhase('drive-done'); return }
+    // Today's question, the same for everyone: a driver-length category from today's leagues
+    await ensureTop5Data()
+    setGameLeagues(dailyLeagues(today))
+    const ix = top5IxRef.current
+    if (!ix) throw new Error('no data')
+    const { comp: _c, club_euro: _e, ...probs } = typeProbs('driver')
+    const pick = withRandom(seededRandom(driveSeed(today)), () => pickTop5Category(ix, {
+      dist: 300, club: 'driver', used: new Set(), recentFilters: [], recentStats: [], minReach: 250, probs, namer: TOP5_NAMER,
+    }))
+    const cat = top5Category(pick)
+    // The hole runs to the best possible drive (the top three's total), so no pick can go past it
+    const reach = Math.max(250, top5Top3(ix, pick.spec))
+    const hole: Hole = { number:1, par:4, distance:reach, hazards:[], bunkers:[], path:RANDOM_PATHS[0] }
+    setHoles([hole])
     setHoleIdx(0)
     setScores([])
-    setRemaining(builtHoles[0].distance)
+    setRemaining(reach)
     setStrokes(0)
     setShotResult(null)
     setPastPin(false)
-    setDailyRoundResult(null)
-    setDailyRoundMode(true)
-    setQuestion(nextPickedCategory(builtHoles[0].distance))
+    setDriveResult(null)
+    setDriveMode(true)
+    setQuestion(cat)
     resetInputs()
     if (!localStorage.getItem('golf_rules_seen')) setShowRules(true)
     setPhase('playing')
+  }
+
+  async function startDailyPutt(playerName: string) {
+    const today = new Date().toISOString().slice(0,10)
+    const stored = localStorage.getItem(`golf_daily_putt_${today}`)
+    const data = await fetch(`/api/golf-daily-putt?date=${today}`).then(r=>r.json()).catch(()=>({}))
+    setPuttPlayerName(playerName)
+    setPuttLeaderboard(data.leaderboard ?? [])
+    if (stored) { setPuttResult(JSON.parse(stored)); setPhase('putt-done'); return }
+    await ensureTop5Data()
+    // All five leagues are in play, but each putt asks about one: mostly the Premier League
+    setGameLeagues(ALL_TOP5)
+    const ix = top5IxRef.current
+    if (!ix) throw new Error('no data')
+    // Ten putts, each with its own seeded target, league and question, the same for everyone
+    const used = new Set<string>()
+    const leagues = puttLeagues(today)
+    const putts = Array.from({length:PUTT_ROUNDS}, (_, i) => {
+      const target = puttTarget(today, i)
+      const pick = withRandom(seededRandom(puttSeed(today, i)), () => pickTop5PuttCategory(ix, target, leagues[i], TOP5_NAMER, used))
+      used.add(pick.label)
+      return { target, zone: puttZone(i), cat: top5Category(pick) }
+    })
+    setPuttResult(null)
+    setPuttGame({ date: today, putts, shots: [] })
+    setPhase('putt')
+  }
+
+  function finishPutt(shots: PuttShotRec[]) {
+    const g = puttGame
+    if (!g) return
+    const { made, totalDistance } = puttTotals(shots)
+    const res: PuttResult = { made, totalDistance, shots }
+    setPuttResult(res)
+    localStorage.setItem(`golf_daily_putt_${g.date}`, JSON.stringify(res))
+    fetch('/api/golf-daily-putt',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({date:g.date,playerName:puttPlayerName,deviceId:getDeviceId(),made,totalDistance})
+    }).then(r=>r.json()).then(d=>{ if(d.leaderboard) setPuttLeaderboard(d.leaderboard) }).catch(()=>{})
+    setPuttGame(null)
+    setPhase('putt-done')
   }
 
   function resetInputs(){
@@ -2248,7 +2311,7 @@ export default function FootballGolf(){
     let penaltyReason=''
 
     // Club max exceeded
-    const isClubMaxOOB = total > clubMax
+    const isClubMaxOOB = !driveMode && total > clubMax
     if(isClubMaxOOB){
       isOOB=true
       penaltyReason=`Exceeded ${CLUB_LABEL[club]} max of ${clubMax} yds`
@@ -2296,9 +2359,9 @@ export default function FootballGolf(){
     }
 
     // Exact match = holed on this shot
-    const isHoled = !isOOB && total === remaining
+    const isHoled = !driveMode && !isOOB && total === remaining
     // Within 5 yds but not exact = gimme (tap-in conceded, +1 stroke added on advance)
-    const isGimme = !isOOB && !isHoled && Math.abs(overshoot) <= 5
+    const isGimme = !driveMode && !isOOB && !isHoled && Math.abs(overshoot) <= 5
 
     // Bunker: ball lands in one of this hole's bunker zones (approach side only)
     const approachPosNow = currentHole.distance - remaining  // tee-relative position before shot
@@ -2439,6 +2502,19 @@ export default function FootballGolf(){
 
   function advanceFromResult(){
     if(!shotResult||!currentHole) return
+
+    if(driveMode){
+      const res: DriveResult = { distance: shotResult.total, picks: shotResult.breakdown }
+      setDriveResult(res)
+      setShotResult(null)
+      localStorage.setItem(`golf_daily_drive_${driveDate}`, JSON.stringify(res))
+      fetch('/api/golf-daily-drive',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({date:driveDate,playerName:drivePlayerName,deviceId:getDeviceId(),distance:res.distance})
+      }).then(r=>r.json()).then(d=>{ if(d.leaderboard) setDriveLeaderboard(d.leaderboard) }).catch(()=>{})
+      setDriveMode(false)
+      setPhase('drive-done')
+      return
+    }
 
     if(dailyMode){
       const distFromPin = shotResult.isOOB ? null : Math.abs(remaining - shotResult.total)
@@ -3662,13 +3738,16 @@ export default function FootballGolf(){
   const lobbyUrl = useRef<string|null>(null)
   const goLobbyRef = useRef<()=>void>(()=>{})
   goLobbyRef.current = ()=>{
-    const live = phase==='playing' || h2hStep==='playing' || h2hStep==='lobby' || h2hStep==='waiting-host' || h2hStep==='waiting-guest'
+    const live = phase==='playing' || phase==='putt' || h2hStep==='playing' || h2hStep==='lobby' || h2hStep==='waiting-host' || h2hStep==='waiting-guest'
     if(live && !window.confirm('Leave this game and go back to the golf lobby?')){
       window.history.pushState(null,'',window.location.href); histPushed.current=true; return
     }
     if(rematchPollRef.current){clearInterval(rematchPollRef.current);rematchPollRef.current=null}
     if(phase==='daily-done'){setDailyResult(null);setDailyLeaderboard([])}
     if(phase==='daily-round-done'){setDailyRoundResult(null);setDailyRoundLeaderboard([])}
+    if(phase==='drive-done'){setDriveResult(null);setDriveLeaderboard([])}
+    if(phase==='putt-done'||phase==='putt'){setPuttResult(null);setPuttLeaderboard([]);setPuttGame(null)}
+    if(driveMode) setDriveMode(false)
     if(h2hResuming) cancelH2HResume()
     else if(h2hStep!=='off'||phase==='h2h-done') leaveH2HMatch()
     else setPhase('setup')
@@ -4032,9 +4111,14 @@ export default function FootballGolf(){
     </>)
   }
 
-  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDailyRound={startDailyRoundChallenge} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
+  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDrive={startDailyDrive} onPutt={startDailyPutt} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
   if(phase==='done')  return <><NavBar back={navBack} /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar back={navBack} /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
+  if(phase==='drive-done')  return <><NavBar back={navBack} /><DriveDoneScreen result={driveResult} leaderboard={driveLeaderboard} playerName={drivePlayerName} /></>
+  if(phase==='putt'&&puttGame)  return <><NavBar back={navBack} /><PuttScreen game={puttGame} loading={namesLoading} onFinish={finishPutt}
+    search={q=>{ const n=normSearch(q); return allPlayerNames.filter((_,i)=>normalisedNames.current[i]?.includes(n)).slice(0,8) }}
+    valueOf={(name,cat)=>cat.top5&&top5IxRef.current?top5Value(top5IxRef.current,name,cat.top5):0} /></>
+  if(phase==='putt-done')  return <><NavBar back={navBack} /><PuttDoneScreen result={puttResult} leaderboard={puttLeaderboard} playerName={puttPlayerName} /></>
   if(phase==='daily-round-done')  return <><NavBar back={navBack} /><DailyRoundDoneScreen result={dailyRoundResult} leaderboard={dailyRoundLeaderboard} playerName={dailyRoundPlayerName} onBack={()=>{setDailyRoundResult(null);setDailyRoundLeaderboard([]);setPhase('setup')}} /></>
   if(!currentHole) return null
 
@@ -4325,7 +4409,7 @@ export default function FootballGolf(){
           })()}
           {/* Shot animation overlay — same position as background, full brightness */}
           {shotOverlay && currentHole && (() => {
-            const animYScale = courseMode==='real' && !dailyMode ? (selectedCourse==='augusta' ? AUGUSTA_YSCALE[currentHole.number] : selectedCourse==='wii-golf' ? WII_GOLF_YSCALE[currentHole.number] : PEBBLE_YSCALE[currentHole.number]) : undefined
+            const animYScale = courseMode==='real' && !anyDaily ? (selectedCourse==='augusta' ? AUGUSTA_YSCALE[currentHole.number] : selectedCourse==='wii-golf' ? WII_GOLF_YSCALE[currentHole.number] : PEBBLE_YSCALE[currentHole.number]) : undefined
             return (
               <div style={{position:'absolute',inset:0,zIndex:10,background:'#0a0f1e',display:'flex',flexDirection:'column'}}>
                 <CourseView
@@ -4335,22 +4419,22 @@ export default function FootballGolf(){
                   arcOffset={arcOffset}
                   isAnimating={isAnimating}
                   strokes={strokes}
-                  useMeet={courseMode!=='real' || dailyMode}
-                  imageUrl={courseMode==='real' && !dailyMode ? (
+                  useMeet={courseMode!=='real' || anyDaily}
+                  imageUrl={courseMode==='real' && !anyDaily ? (
                     selectedCourse==='augusta' ? `/holes/augusta/hole_${String(currentHole.number).padStart(2,'0')}.png?v=21` :
                     selectedCourse==='wii-golf' ? `/holes/wii-golf/wii-golf-${currentHole.number}.png` :
                     `/holes/hole_${String(currentHole.number).padStart(2,'0')}.png`
                   ) : undefined}
-                  imageRotation={courseMode==='real' && !dailyMode ? (PEBBLE_PHOTO_ROTATIONS[currentHole.number] ?? 0) : undefined}
+                  imageRotation={courseMode==='real' && !anyDaily ? (PEBBLE_PHOTO_ROTATIONS[currentHole.number] ?? 0) : undefined}
                   realYScale={animYScale}
-                  realTeePos={courseMode==='real' && !dailyMode ? fracToSVG((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].teeFrac, animYScale!) : undefined}
-                  realGreenPos={courseMode==='real' && !dailyMode ? fracToSVG((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].greenFrac, animYScale!) : undefined}
-                  hidePin={selectedCourse==='wii-golf' && WII_GOLF_HIDEPIN.has(currentHole.number)}
-                  realWaypoints={courseMode==='real' && !dailyMode ? ((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].waypointFracs ?? []).map(f=>fracToSVG(f, animYScale!)) : undefined}
+                  realTeePos={courseMode==='real' && !anyDaily ? fracToSVG((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].teeFrac, animYScale!) : undefined}
+                  realGreenPos={courseMode==='real' && !anyDaily ? fracToSVG((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].greenFrac, animYScale!) : undefined}
+                  hidePin={driveMode || (selectedCourse==='wii-golf' && WII_GOLF_HIDEPIN.has(currentHole.number))}
+                  realWaypoints={courseMode==='real' && !anyDaily ? ((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].waypointFracs ?? []).map(f=>fracToSVG(f, animYScale!)) : undefined}
                   realPostFork={selectedCourse==='wii-golf' && !dailyMode ? wiiRealPostFork : undefined}
-                  imageZoom={courseMode==='real' && !dailyMode && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGEZOOM[currentHole.number] ?? 1) : 1}
-                  imageShiftX={courseMode==='real' && !dailyMode && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGESHIFTX[currentHole.number] ?? 0) : 0}
-                  imageShiftY={courseMode==='real' && !dailyMode && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGESHIFTY[currentHole.number] ?? 0) : 0}
+                  imageZoom={courseMode==='real' && !anyDaily && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGEZOOM[currentHole.number] ?? 1) : 1}
+                  imageShiftX={courseMode==='real' && !anyDaily && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGESHIFTX[currentHole.number] ?? 0) : 0}
+                  imageShiftY={courseMode==='real' && !anyDaily && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGESHIFTY[currentHole.number] ?? 0) : 0}
                   oppBallPos={h2hStep==='playing'&&h2hOppRemaining!==null ? (h2hOppPastPin?currentHole.distance+h2hOppRemaining:currentHole.distance-h2hOppRemaining) : undefined}
                   myBallColor={h2hStep==='playing'?'white':undefined}
                   myBallRing={h2hStep==='playing'?'#22c55e':undefined}
@@ -4371,12 +4455,13 @@ export default function FootballGolf(){
 
           {/* Left panel */}
           <div style={{flex:13,padding:'12px 8px 20px',display:'flex',flexDirection:'column',gap:10,minWidth:0,position:'relative',zIndex:1}}>
-            <Scorecard holes={holes} scores={scores} currentIdx={holeIdx} course={courseMode === 'real' ? selectedCourse : 'random'} h2hHoleResults={h2hStep==='playing'?h2hHoleResults:undefined} h2hHoleStrokes={h2hStep==='playing'?h2hHoleStrokes:undefined} oppLabel={initials(h2hOppName)} />
+            {dailyMode&&<PinStrip shots={dailyShotsRef.current} current={holeIdx} total={holes.length} />}
+            {!driveMode&&!dailyMode&&<Scorecard holes={holes} scores={scores} currentIdx={holeIdx} course={courseMode === 'real' ? selectedCourse : 'random'} h2hHoleResults={h2hStep==='playing'?h2hHoleResults:undefined} h2hHoleStrokes={h2hStep==='playing'?h2hHoleStrokes:undefined} oppLabel={initials(h2hOppName)} />}
             {/* Hole info */}
             <div style={{display:'flex',flexDirection:'column',gap:4,padding:'2px 0 4px',borderBottom:'1px solid var(--color-rule)',paddingBottom:10}}>
               <div style={{display:'flex',alignItems:'center'}}>
                 <div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}}>
-                  Hole {currentHole.number} · Par {currentHole.par}
+                  {driveMode?'Daily challenge':`Hole ${currentHole.number} · Par ${currentHole.par}`}
                 </div>
               </div>
               {(()=>{
@@ -4394,6 +4479,12 @@ export default function FootballGolf(){
                   <div style={{display:'flex',flexDirection:'column',gap:2}}>
                     <span style={{fontSize:12,fontWeight:800,color:'#fbbf24',textTransform:'uppercase',letterSpacing:'0.04em',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{h2hOppName||oppWord}</span>
                     <span style={{fontSize:22,fontWeight:800,letterSpacing:'-0.03em',fontVariantNumeric:'tabular-nums',color:'var(--color-ink)',lineHeight:1}}>Shot {h2hOppShotCount+1} · {h2hOppRemaining!==null?`${h2hOppRemaining} yds`:'—'}</span>
+                  </div>
+                )
+                if(driveMode) return (
+                  <div style={{display:'flex',flexDirection:'column',gap:2}}>
+                    <span style={{fontSize:22,fontWeight:800,letterSpacing:'-0.03em',color:'var(--color-ink)',lineHeight:1}}>Longest drive</span>
+                    <span style={{fontSize:12,fontWeight:700,color:'var(--color-accent-2-text)'}}>No limit · go as far as you can</span>
                   </div>
                 )
                 return (
@@ -4449,7 +4540,8 @@ export default function FootballGolf(){
                   remaining={remaining}
                   onContinue={shotResult.isInBunker ? triggerBunkerQuestion : advanceFromResult}
                   isBunker={shotResult.isInBunker}
-                  isDaily={dailyMode}
+                  isDaily={dailyMode||driveMode}
+                  drive={driveMode}
                   dailyNext={dailyMode&&holes.length===PIN_HOLES&&holeIdx<PIN_HOLES-1}
                 />
               </>
@@ -4620,7 +4712,7 @@ export default function FootballGolf(){
           <div style={{flex:7,minWidth:0,display:'flex',flexDirection:'column',padding:'12px 8px 8px',gap:8}}>
             {/* Header: overall score + rules button — same height as scorecard */}
             <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',flexShrink:0,height:72,paddingTop:6}}>
-              <div style={{display:'flex',flexDirection:'column',alignItems:'center'}}>
+              <div style={{display:'flex',flexDirection:'column',alignItems:'center',visibility:driveMode||dailyMode?'hidden':undefined}}>
                 <div style={{fontSize:10,fontWeight:700,color:tournamentMode?'#c9a84c':'var(--color-muted)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:2}}>
                   {tournamentMode?(TOURNAMENTS.find(t=>t.id===tournamentId)?.name??'Tournament'):'Overall'}
                 </div>
@@ -4640,7 +4732,7 @@ export default function FootballGolf(){
             </div>
             {/* Hole view */}
             {currentHole && (()=>{
-              const isReal = courseMode==='real' && !dailyMode
+              const isReal = courseMode==='real' && !anyDaily
               const cvYScale = isReal ? (selectedCourse==='augusta' ? AUGUSTA_YSCALE[currentHole.number] : selectedCourse==='wii-golf' ? WII_GOLF_YSCALE[currentHole.number] : PEBBLE_YSCALE[currentHole.number]) : undefined
               return (
                 <div style={{flex:1,minHeight:0,position:'relative'}}>
@@ -4657,7 +4749,7 @@ export default function FootballGolf(){
                     realYScale={cvYScale}
                     realTeePos={isReal ? fracToSVG((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].teeFrac, cvYScale!) : undefined}
                     realGreenPos={isReal ? fracToSVG((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].greenFrac, cvYScale!) : undefined}
-                    hidePin={isReal && selectedCourse==='wii-golf' && WII_GOLF_HIDEPIN.has(currentHole.number)}
+                    hidePin={driveMode || (isReal && selectedCourse==='wii-golf' && WII_GOLF_HIDEPIN.has(currentHole.number))}
                     realWaypoints={isReal ? ((selectedCourse==='augusta'?AUGUSTA_POSITIONS:selectedCourse==='wii-golf'?wiiActiveLookup:HOLE_POSITIONS)[currentHole.number].waypointFracs ?? []).map(f=>fracToSVG(f, cvYScale!)) : undefined}
                     realPostFork={isReal && selectedCourse==='wii-golf' ? wiiRealPostFork : undefined}
                     imageZoom={isReal && selectedCourse==='wii-golf' ? (WII_GOLF_IMAGEZOOM[currentHole.number] ?? 1) : 1}
@@ -5352,8 +5444,10 @@ const LOBBY_ICON_PATHS = {
   trophy:   <><path d="M7.5 3.8h9v5.4a4.5 4.5 0 0 1-9 0z" fill="currentColor" fillOpacity=".16"/><path d="M7.5 5.8H5.2a2.6 2.6 0 0 0 2.9 4.3"/><path d="M16.5 5.8h2.3a2.6 2.6 0 0 1-2.9 4.3"/><path d="M12 13.7v3.2"/><path d="M8.5 20.3h7l-.8-3.4H9.3z" fill="currentColor" fillOpacity=".16"/></>,
   // A pin in the cup, the ball a putt away
   flag:     <><ellipse cx="12" cy="19" rx="8.6" ry="2.4" fill="currentColor" fillOpacity=".16"/><path d="M12 19V3.8"/><path d="M12 4.3 18 6.8 12 9.3z" fill="currentColor" fillOpacity=".55"/><circle cx="6.2" cy="17.9" r="1.35" fill="currentColor" stroke="none"/></>,
-  // Three holes joined by the route you play
-  club:     <><path d="m7.3 16.9 3.4-6M13.6 9.6l3.3 3.6"/><circle cx="5.8" cy="18.6" r="2.3" fill="currentColor" fillOpacity=".16"/><circle cx="12.1" cy="8.2" r="2.3" fill="currentColor" fillOpacity=".16"/><circle cx="18.4" cy="15.2" r="2.3" fill="currentColor" fillOpacity=".16"/></>,
+  // A tee, the ball's long flight and where it lands
+  arc:      <><path d="M3 20h4.5M5.2 20v-2.2"/><path d="M5.2 16.6C8.4 6.2 15.4 4.6 19.3 14.8" strokeDasharray="2.2 2.4"/><circle cx="19.4" cy="17.4" r="2" fill="currentColor" fillOpacity=".16"/><path d="M15.6 20.2h7" strokeOpacity=".45"/></>,
+  // Rings stepping in to the hole: the safe zone that shrinks each putt
+  target:   <><circle cx="12" cy="12" r="8.8" strokeOpacity=".45"/><circle cx="12" cy="12" r="5.6" fill="currentColor" fillOpacity=".16"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></>,
   // Three joined steps, winner in the middle
   podium:   <><path d="M3 20.5v-6h5.5v6z"/><path d="M8.5 20.5V8.5h7v12z" fill="currentColor" fillOpacity=".16"/><path d="M15.5 20.5v-4H21v4z"/></>,
   // A gauge with its needle
@@ -5368,8 +5462,8 @@ function ResIcon({name}:{name:keyof typeof RES_ICON_PATHS}){
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{RES_ICON_PATHS[name]}</svg>
 }
 
-function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=false,onChange,onConfirm,onClear}:{
-  idx:number;value:string;confirmed:boolean;suggestions:string[];active?:boolean;loading?:boolean
+function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=false,placeholder,onChange,onConfirm,onClear}:{
+  idx:number;value:string;confirmed:boolean;suggestions:string[];active?:boolean;loading?:boolean;placeholder?:string
   onChange:(v:string)=>void;onConfirm:(n:string)=>void;onClear:()=>void
 }){
   const uid=React.useId()
@@ -5415,7 +5509,7 @@ function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=fal
           aria-activedescendant={showList?`${uid}-opt-${hiIdx}`:undefined}
           aria-disabled={!active||undefined}
           aria-label={`Player ${idx+1}`}
-          placeholder={idx===0?'Player 1 (required)':`Player ${idx+1} (optional)`}
+          placeholder={placeholder??(idx===0?'Player 1 (required)':`Player ${idx+1} (optional)`)}
           value={value} autoComplete="off"
           onChange={e=>{ onChange(e.target.value); setOpen(true); setHi(0) }}
           onFocus={()=>{ setFocused(true); setOpen(true) }}
@@ -5454,14 +5548,15 @@ function PlayerInputRow({idx,value,confirmed,suggestions,active=true,loading=fal
 
 // ── Shot result panel ──────────────────────────────────────────────────────────
 
-function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily,dailyNext}:{
-  result:ShotResult;club:ClubType;remaining:number;onContinue:()=>void;isBunker:boolean;isDaily?:boolean;dailyNext?:boolean
+function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily,dailyNext,drive}:{
+  result:ShotResult;club:ClubType;remaining:number;onContinue:()=>void;isBunker:boolean;isDaily?:boolean;dailyNext?:boolean;drive?:boolean
 }){
   const {total,breakdown,isOOB,isHoled,isGimme,penaltyReason,waterDropRemaining}=result
   const overshoot=total-remaining
   const isWater = isOOB && waterDropRemaining !== undefined
 
-  const headline = isWater   ? 'Water hazard'
+  const headline = drive     ? `${total} yds`
+    : isWater                ? 'Water hazard'
     : isOOB                  ? 'Out of bounds'
     : isBunker               ? 'In the bunker'
     : isHoled                ? 'In the hole'
@@ -5472,7 +5567,8 @@ function ShotResultPanel({result,club,remaining,onContinue,isBunker,isDaily,dail
   const icon:keyof typeof RES_ICON_PATHS|null = isWater?'drop':isOOB?'noEntry':isBunker?'sand':isHoled?'flag':isGimme?'hand':null
   const tone = (isOOB&&!isWater)?'error':(isWater||isBunker)?'warning':(isHoled||isGimme)?'success':'normal'
 
-  const subtext = isOOB    ? `${penaltyReason}`
+  const subtext = drive    ? (remaining-total===0 ? 'The longest drive possible today' : `${remaining-total} yds short of the longest possible`)
+    : isOOB                ? `${penaltyReason}`
     : isBunker             ? `Ball in the sand. Answer a question to play on.`
     : isHoled              ? 'Holed out.'
     : isGimme              ? `${Math.abs(overshoot) || remaining - total} yds away, tap-in conceded`
@@ -6097,13 +6193,13 @@ function LobbyBoardCard({title,onClick}:{title:string;onClick:(e:React.MouseEven
   )
 }
 
-function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDailyRound,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
+function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDrive,onPutt,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
   numHoles:number; setNumHoles:(n:any)=>void
   tee:Tee; setTee:(t:Tee)=>void
   startHole:number; setStartHole:(n:number)=>void
-  onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:(name:string)=>void; onDailyRound:(name:string)=>void
+  onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:(name:string)=>void|Promise<void>; onDrive:(name:string)=>void|Promise<void>; onPutt:(name:string)=>void|Promise<void>
   metaReady: boolean
   dataError?: boolean
   onRetryData?: ()=>void
@@ -6122,10 +6218,6 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
   const nameInputRef = useRef<HTMLInputElement>(null)
   const today = new Date().toISOString().slice(0,10)
   const readJSON=<T,>(k:string):T|null=>{ if(typeof window==='undefined') return null; try{ const v=localStorage.getItem(k); return v?JSON.parse(v) as T:null }catch{ return null } }
-  const pinHunt   = readJSON<{distanceFromPin:number|null;isOob:boolean}>(`golf_daily_${today}`)
-  const dayRound  = readJSON<{totalStrokes:number;scoreToPar:number}>(`golf_daily_round_${today}`)
-  const pinHuntStatus = pinHunt ? (pinHunt.isOob||pinHunt.distanceFromPin==null ? 'OOB' : pinHunt.distanceFromPin===0 ? 'Holed' : `${pinHunt.distanceFromPin} yds`) : null
-  const dayRoundStatus = dayRound ? fmtPar(dayRound.scoreToPar) : null
   const hcp = useMemo(()=>getHandicapData(),[])
   // Device-only values (streak, round count) render after mount, so the server HTML matches the first client render
   const [device,setDevice] = useState<{streak:number}|null>(null)
@@ -6134,6 +6226,13 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     setDevice({ streak:getStreak([...(readJSON<GolfRound[]>('golf_rounds')??[]), ...getServerRounds()]) })
   },[])
   const mounted = device!==null
+  // Today's daily results live on this device only: read after mount so the server HTML matches
+  const pinHunt   = mounted ? readJSON<{distanceFromPin:number|null;isOob:boolean}>(`golf_daily_${today}`) : null
+  const dayDrive  = mounted ? readJSON<DriveResult>(`golf_daily_drive_${today}`) : null
+  const dayPutt   = mounted ? readJSON<PuttResult>(`golf_daily_putt_${today}`) : null
+  const pinHuntStatus = pinHunt ? (pinHunt.isOob||pinHunt.distanceFromPin==null ? 'OOB' : pinHunt.distanceFromPin===0 ? 'Holed' : `${pinHunt.distanceFromPin} yds`) : null
+  const dayDriveStatus = dayDrive ? `${dayDrive.distance} yds` : null
+  const dayPuttStatus  = dayPutt ? `${dayPutt.made}/${PUTT_ROUNDS}` : null
   const streak = device?.streak ?? 0
   const [weekly,setWeekly] = useState<WeeklyBoard|null>(null)
   const loadWeekly = useCallback(()=>{
@@ -6400,7 +6499,8 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     setupStep==='vs-friend'  ? {title:'Head to head',content:asSheet(h2hSheet())} :
     setupStep==='tournament' ? {title:'Tournament',content:asSheet(tournamentSheet())} :
     setupStep==='pin'        ? {title:'Closest to the pin',sub:dayLabel,content:<DailyGate kind="pin" onPlay={onDaily} />} :
-    setupStep==='round'      ? {title:'3-hole shootout',sub:dayLabel,content:<DailyGate kind="round" onPlay={onDailyRound} />} :
+    setupStep==='drive'      ? {title:'Longest drive',sub:dayLabel,content:<DailyGate kind="drive" onPlay={onDrive} />} :
+    setupStep==='putt'       ? {title:'Putting gauntlet',sub:dayLabel,content:<DailyGate kind="putt" onPlay={onPutt} />} :
     null
 
   // ── Home screen ──────────────────────────────────────────────────────────────
@@ -6610,10 +6710,16 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
             {pinHuntStatus&&<span className="fg-row-v" data-done>✓ {pinHuntStatus}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
-          <button className="fg-row" onClick={e=>openSetup('round',e)} aria-label={`3-hole shootout${dayRoundStatus?`, played today: ${dayRoundStatus}`:''}`}>
-            <span className="fg-ico"><LobbyIcon name="club" size={20}/></span>
-            <div className="fg-row-t" style={{flex:1,minWidth:0}}>3-hole shootout</div>
-            {dayRoundStatus&&<span className="fg-row-v" data-done>✓ {dayRoundStatus}</span>}
+          <button className="fg-row" onClick={e=>openSetup('drive',e)} aria-label={`Longest drive${dayDriveStatus?`, played today: ${dayDriveStatus}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="arc" size={20}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Longest drive</div>
+            {dayDriveStatus&&<span className="fg-row-v" data-done>✓ {dayDriveStatus}</span>}
+            <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
+          </button>
+          <button className="fg-row" onClick={e=>openSetup('putt',e)} aria-label={`Putting gauntlet${dayPuttStatus?`, played today: ${dayPuttStatus}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="target" size={20}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Putting gauntlet</div>
+            {dayPuttStatus&&<span className="fg-row-v" data-done>✓ {dayPuttStatus}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
         </div>
@@ -6694,27 +6800,30 @@ function DatasetPicker({dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
 
 // ── Daily challenge screens ────────────────────────────────────────────────────
 
-// Closest to the pin and 3-hole shootout: today's card, your name and Tee off, inside the lobby sheet (2026-12-22)
-function DailyGate({kind,onPlay}:{kind:'pin'|'round';onPlay:(name:string)=>void}){
+// Daily challenges: today's card, your name and Tee off, inside the lobby sheet (2026-12-22)
+function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt';onPlay:(name:string)=>void|Promise<void>}){
   const [name,setName] = useState(getSavedUsername)
   const [loading,setLoading] = useState(false)
   const [nameError,setNameError] = useState(false)
   const todayKey = new Date().toISOString().slice(0,10)
-  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(kind==='pin'?`golf_daily_${todayKey}`:`golf_daily_round_${todayKey}`)
+  const storeKey = kind==='pin'?`golf_daily_${todayKey}`:kind==='drive'?`golf_daily_drive_${todayKey}`:`golf_daily_putt_${todayKey}`
+  const alreadyPlayed = typeof window!=='undefined' && !!localStorage.getItem(storeKey)
   // Same date key as the daily routes and startDaily*: the UTC date
   const todaysLeagues = leaguesText(dailyLeagues(todayKey))
   const card = kind==='pin'
     ? (pinFormat(todayKey)==='five'
       ? {eyebrow:"Today's holes", title:'5 par 3s · Island greens', desc:'One tee shot on each · your best 3 count · lowest total wins'}
       : {eyebrow:"Today's hole", title:'Par 3 · Island Green', desc:'One tee shot · closest to the pin wins'})
-    : {eyebrow:"Today's challenge", title:'3 Seeded Holes', desc:'Pebble Beach or Augusta · lowest score wins'}
+    : kind==='drive'
+      ? {eyebrow:"Today's drive", title:'One shot · No limit', desc:'Pick 3 players · highest combined total wins'}
+      : {eyebrow:"Today's gauntlet", title:'10 putts · Shrinking safe zone', desc:'One player per putt · ±10 down to ±1 · most putts made wins'}
   function submit(){
     const n=name.trim()
     if(!n) return
     if(!isNameAllowed(n)){ setNameError(true); return }
     setSavedUsername(n)
     setLoading(true)
-    onPlay(n)
+    Promise.resolve(onPlay(n)).catch(()=>setLoading(false))
   }
   return(<>
     <div className="fg-sheet-scroll">
@@ -6723,7 +6832,9 @@ function DailyGate({kind,onPlay}:{kind:'pin'|'round';onPlay:(name:string)=>void}
         <div className="gs-card-eyebrow">{card.eyebrow}</div>
         <div className="gs-card-title">{card.title}</div>
         <div className="gs-card-desc">{alreadyPlayed?'Already played today. Enter your name to see the leaderboard.':card.desc}</div>
-        <div className="gs-card-desc" data-testid="daily-leagues" style={{marginTop:6}}>Today&apos;s leagues: <b style={{color:'var(--color-accent-2-text)'}}>{todaysLeagues}</b></div>
+        <div className="gs-card-desc" data-testid="daily-leagues" style={{marginTop:6}}>{kind==='putt'
+          ? <>Leagues: <b style={{color:'var(--color-accent-2-text)'}}>mostly Premier League</b>, one league per putt</>
+          : <>Today&apos;s leagues: <b style={{color:'var(--color-accent-2-text)'}}>{todaysLeagues}</b></>}</div>
       </div>
       <div className="gs-lbl">Your name</div>
       <input className="gs-field" data-testid="daily-setup-name"
@@ -6737,7 +6848,7 @@ function DailyGate({kind,onPlay}:{kind:'pin'|'round';onPlay:(name:string)=>void}
     <div className="fg-sheet-foot">
       {alreadyPlayed
         ? <button className="gs-cta2" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'View Leaderboard →'}</button>
-        : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'Tee Off →'}</button>}
+        : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:kind==='putt'?'Start →':'Tee Off →'}</button>}
     </div>
   </>)
 }
@@ -7281,6 +7392,275 @@ function BranchPickerModal({hole, type, branch, teeRouteId, ballPosFrac, questio
           <button onClick={()=>onPick(b.id)} style={{flex:1, background:'#f97316', color:'#0a0f1e', border:'none', borderRadius:10, padding:'13px 0', fontSize:14, fontWeight:900, fontFamily:'inherit', cursor:'pointer'}}>{b.label}</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+// ── Longest drive and Putting gauntlet (spec 2026-12-23) ───────────────────────
+
+const DAILY_WRAP:React.CSSProperties = {minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'16px 24px'}
+const DAILY_EYEBROW:React.CSSProperties = {fontSize:13,color:'rgba(255,255,255,0.4)',marginBottom:4,fontWeight:700,textTransform:'uppercase',letterSpacing:'0.06em'}
+const DAILY_SEC:React.CSSProperties = {fontWeight:800,fontSize:13,color:'rgba(255,255,255,0.35)',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:10}
+const rankColor=(r:number)=>r===1?'#fbbf24':r===2?'#9ca3af':r===3?'#cd7c2f':'rgba(255,255,255,0.3)'
+
+function DailyBoardRow({rank,name,isMe,value,sub}:{rank:number;name:string;isMe:boolean;value:string;sub?:string}){
+  return(
+    <div style={{background:isMe?'rgba(59,130,246,0.1)':'#111827',border:`1px solid ${isMe?'rgba(59,130,246,0.4)':'#1e2d4a'}`,borderRadius:10,padding:'11px 14px',display:'flex',alignItems:'center',gap:12}}>
+      <div style={{width:28,fontSize:14,fontWeight:900,color:rankColor(rank),textAlign:'center'}}>#{rank}</div>
+      <div style={{flex:1,minWidth:0,fontSize:14,fontWeight:isMe?800:600,color:isMe?'white':'rgba(255,255,255,0.7)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{name}</div>
+      <div style={{fontSize:14,fontWeight:900,color:'#3b82f6',fontVariantNumeric:'tabular-nums'}}>{value}</div>
+      {sub&&<div style={{fontSize:11,color:'rgba(255,255,255,0.3)',minWidth:40,textAlign:'right',fontVariantNumeric:'tabular-nums'}}>{sub}</div>}
+    </div>
+  )
+}
+
+function DailyHeader({title}:{title:string}){
+  const today = new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})
+  return(
+    <div style={{textAlign:'center',marginBottom:20}}>
+      <div style={{fontSize:24,fontWeight:900,color:'white'}}>{title}</div>
+      <div style={{fontSize:12,color:'rgba(255,255,255,0.35)',marginTop:4}}>{today}</div>
+    </div>
+  )
+}
+
+function DriveDoneScreen({result,leaderboard,playerName}:{result:DriveResult|null;leaderboard:DriveEntry[];playerName:string}){
+  const ranks = driveRanks(leaderboard.map(e=>e.distance))
+  const mine = leaderboard.findIndex(e=>e.player_name===playerName)
+  const myRank = mine>=0 ? ranks[mine] : null
+  const distance = result?.distance ?? (mine>=0 ? leaderboard[mine].distance : null)
+  return(
+    <div style={DAILY_WRAP} data-testid="drive-done">
+      <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
+        <DailyHeader title="Longest drive" />
+        <div style={{background:'#111827',border:'2px solid #3b82f6',borderRadius:14,padding:'18px 20px',marginBottom:20,textAlign:'center'}}>
+          {distance!=null ? (<>
+            <div style={DAILY_EYEBROW}>{result?'Your drive':"Today's drive"}</div>
+            <div style={{fontSize:40,fontWeight:900,color:'#3b82f6',fontVariantNumeric:'tabular-nums'}}>{distance} yds</div>
+            {result&&(
+              <div style={{display:'flex',flexDirection:'column',gap:4,marginTop:12}}>
+                {result.picks.map(p=>(
+                  <div key={p.name} style={{display:'flex',justifyContent:'space-between',fontSize:13}}>
+                    <span style={{color:'rgba(255,255,255,0.6)',fontWeight:600}}>{p.name}</span>
+                    <span style={{color:p.value?'white':'rgba(255,255,255,0.3)',fontWeight:800,fontVariantNumeric:'tabular-nums'}}>{p.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {myRank&&<div style={{marginTop:10,fontSize:13,fontWeight:800,color:'#22c55e'}}>#{myRank} on today&apos;s leaderboard</div>}
+          </>) : (
+            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)'}}>You&apos;ve already played today. Come back tomorrow!</div>
+          )}
+        </div>
+        <div style={DAILY_SEC}>Leaderboard</div>
+        <div style={{display:'flex',flexDirection:'column',gap:6}}>
+          {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
+          {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={`${e.distance} yds`} />)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PuttDoneScreen({result,leaderboard,playerName}:{result:PuttResult|null;leaderboard:PuttEntry[];playerName:string}){
+  const ranks = puttRanks(leaderboard)
+  const mine = leaderboard.findIndex(e=>e.player_name===playerName)
+  const myRank = mine>=0 ? ranks[mine] : null
+  const made = result?.made ?? (mine>=0 ? leaderboard[mine].made : null)
+  const total = result?.totalDistance ?? (mine>=0 ? leaderboard[mine].total_distance : null)
+  return(
+    <div style={DAILY_WRAP} data-testid="putt-done">
+      <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
+        <DailyHeader title="Putting gauntlet" />
+        <div style={{background:'#111827',border:'2px solid #3b82f6',borderRadius:14,padding:'18px 20px',marginBottom:20,textAlign:'center'}}>
+          {made!=null ? (<>
+            <div style={DAILY_EYEBROW}>Putts made</div>
+            <div style={{fontSize:40,fontWeight:900,color:made===PUTT_ROUNDS?'#22c55e':'#3b82f6',fontVariantNumeric:'tabular-nums'}}>{made}/{PUTT_ROUNDS}</div>
+            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)',marginTop:4}}>{total} total distance · misses count {PUTT_MISS}</div>
+            {result&&(
+              <div data-testid="putt-shots" style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:6,marginTop:12}}>
+                {result.shots.map((sh,i)=>(
+                  <div key={i} aria-label={`Putt ${i+1}: ${sh.made?'made':'missed'}, ${sh.distance} off`}
+                    style={{padding:'6px 2px',borderRadius:9,border:`1px solid ${sh.made?'rgba(34,197,94,.5)':'rgba(239,68,68,.35)'}`,background:sh.made?'rgba(34,197,94,.12)':'transparent'}}>
+                    <div style={{fontSize:10,color:'rgba(255,255,255,.4)',fontWeight:700}}>P{i+1} · ±{puttZone(i)}</div>
+                    <div style={{fontSize:14,fontWeight:800,color:sh.made?'#fff':'rgba(255,255,255,.45)',fontVariantNumeric:'tabular-nums'}}>{sh.made?sh.distance:'✕'}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {myRank&&<div style={{marginTop:10,fontSize:13,fontWeight:800,color:'#22c55e'}}>#{myRank} on today&apos;s leaderboard</div>}
+          </>) : (
+            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)'}}>You&apos;ve already played today. Come back tomorrow!</div>
+          )}
+        </div>
+        <div style={DAILY_SEC}>Leaderboard</div>
+        <div style={{display:'flex',flexDirection:'column',gap:6}}>
+          {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
+          {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={`${e.made}/${PUTT_ROUNDS}`} sub={`${e.total_distance} off`} />)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// The green, from above: the hole, the safe-zone ring around it and the ball. Units are stat points;
+// a short putt stops below the hole, a long one runs past it.
+const PUTT_K = 6.4           // px per point: the ±10 ring is 64px
+const PUTT_HOLE = {x:150, y:104}
+const PUTT_TEE  = {x:150, y:238}
+// A putt rolls for this long; the result waits until the ball stops
+const PUTT_ROLL_MS = 2200
+const PUTT_CSS = `
+  .fg-putt-ball { transition: transform ${PUTT_ROLL_MS}ms cubic-bezier(.22,.61,.36,1); }
+  .fg-putt-ring { transition: r .5s cubic-bezier(.2,.8,.2,1); }
+  .fg-putt-dots { display:flex; gap:5px; justify-content:center; }
+  .fg-putt-dot { width:22px; height:6px; border-radius:3px; background:rgb(255 255 255 / .1); }
+  .fg-putt-dot[data-s="made"] { background:var(--color-success); }
+  .fg-putt-dot[data-s="miss"] { background:var(--color-error); }
+  .fg-putt-dot[data-s="now"] { background:rgb(255 255 255 / .55); }
+  @media (prefers-reduced-motion: reduce) { .fg-putt-ball, .fg-putt-ring { transition: none; } }
+`
+
+function PuttGreen({zone,shot,target,idx}:{zone:number;shot:PuttShotRec|null;target:number;idx:number}){
+  // Off by d: past the hole if over the target, short if under; a slight drift so misses read as misses
+  let x = PUTT_TEE.x, y = PUTT_TEE.y
+  if(shot){
+    const over = shot.value>target
+    const d = Math.min(shot.distance, 19)
+    const drift = shot.distance===0 ? 0 : ((idx*7)%5-2)*2.2
+    x = PUTT_HOLE.x + drift
+    y = PUTT_HOLE.y + (over ? -d : d) * PUTT_K
+  }
+  const holed = shot?.distance===0
+  return(
+    <svg viewBox="0 0 300 260" width="100%" style={{display:'block',maxHeight:'38vh'}} role="img"
+      aria-label={shot?`Putt ${shot.made?'made':'missed'}, ${shot.distance} off`:`Safe zone plus or minus ${zone} around the hole`}>
+      <defs>
+        <radialGradient id="fgPuttGreen" cx="50%" cy="40%" r="65%">
+          <stop offset="0" stopColor="#3f9a5c"/><stop offset="1" stopColor="#25683d"/>
+        </radialGradient>
+        <pattern id="fgPuttMow" width="300" height="36" patternUnits="userSpaceOnUse">
+          <rect width="300" height="18" fill="rgb(255 255 255 / .035)"/>
+        </pattern>
+      </defs>
+      <ellipse cx="150" cy="132" rx="146" ry="126" fill="#1d5332"/>
+      <ellipse cx="150" cy="132" rx="138" ry="119" fill="url(#fgPuttGreen)"/>
+      <ellipse cx="150" cy="132" rx="138" ry="119" fill="url(#fgPuttMow)"/>
+      <circle className="fg-putt-ring" cx={PUTT_HOLE.x} cy={PUTT_HOLE.y} r={zone*PUTT_K} fill="rgb(255 255 255 / .09)" stroke="rgb(255 255 255 / .6)" strokeWidth="1.4" strokeDasharray="4 4"/>
+      <text x={PUTT_HOLE.x + zone*PUTT_K + 5} y={PUTT_HOLE.y + 4} fontSize="11" fontWeight="800" fill="rgb(255 255 255 / .75)">±{zone}</text>
+      <circle cx={PUTT_HOLE.x} cy={PUTT_HOLE.y} r="5.5" fill="#06100a"/>
+      <circle cx={PUTT_HOLE.x} cy={PUTT_HOLE.y-0.8} r="5.5" fill="none" stroke="rgb(0 0 0 / .35)" strokeWidth="1"/>
+      <g key={idx} className="fg-putt-ball" style={{transform:`translate(${x}px, ${y}px)`}}>
+        {!holed&&<ellipse cx="1.2" cy="2.4" rx="4.6" ry="2.6" fill="rgb(0 0 0 / .28)"/>}
+        <circle r={holed?3.4:4.6} fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/>
+      </g>
+    </svg>
+  )
+}
+
+function PuttScreen({game,search,valueOf,loading,onFinish}:{
+  game:PuttGame; search:(q:string)=>string[]; valueOf:(name:string,cat:Category)=>number; loading:boolean
+  onFinish:(shots:PuttShotRec[])=>void
+}){
+  const [shots,setShots] = useState<PuttShotRec[]>([])
+  const [input,setInput] = useState('')
+  const [picked,setPicked] = useState<string|null>(null)
+  const [sugg,setSugg] = useState<string[]>([])
+  const [last,setLast] = useState<PuttShotRec|null>(null)
+  const [rolling,setRolling] = useState(false)
+  useEffect(()=>{
+    if(!rolling) return
+    const t=setTimeout(()=>setRolling(false), PUTT_ROLL_MS+150)
+    return ()=>clearTimeout(t)
+  },[rolling])
+  const idx = last ? shots.length-1 : shots.length
+  const putt = game.putts[idx]
+  const done = shots.length===PUTT_ROUNDS
+
+  function putIt(){
+    if(!picked||last) return
+    const value = valueOf(picked, putt.cat)
+    const r = scorePutt(value, putt.target, idx)
+    const rec = { name:picked, value, distance:r.distance, made:r.made }
+    setShots(s=>[...s,rec])
+    setLast(rec)
+    setRolling(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  }
+  function next(){
+    if(done){ onFinish(shots); return }
+    setLast(null); setInput(''); setPicked(null); setSugg([])
+  }
+
+  return(
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'14px 18px 24px'}} data-testid="putt-screen">
+      <style>{PICK_CSS}{RESULT_CSS}{PUTT_CSS}</style>
+      <div style={{maxWidth:460,margin:'0 auto',display:'flex',flexDirection:'column',gap:12}}>
+        <div>
+          <div className="fg-putt-dots" aria-hidden="true">
+            {game.putts.map((_,i)=><span key={i} className="fg-putt-dot" data-s={i<shots.length?(shots[i].made?'made':'miss'):i===idx?'now':undefined}/>)}
+          </div>
+          <div style={{textAlign:'center',fontSize:11,fontWeight:800,color:'rgba(255,255,255,.45)',textTransform:'uppercase',letterSpacing:'.08em',marginTop:8}} data-testid="putt-progress">
+            Putt {idx+1} of {PUTT_ROUNDS} · {shots.filter(s=>s.made).length} made
+          </div>
+        </div>
+
+        <div style={{background:'var(--color-paper-2)',border:'1px solid var(--color-rule)',borderRadius:16,padding:'14px 16px'}}>
+          <div style={{fontSize:15,fontWeight:800,color:'var(--color-ink)',lineHeight:1.3}} data-testid="putt-question">{putt.cat.label}</div>
+          <div style={{display:'flex',gap:18,marginTop:10}}>
+            <div><div style={{fontSize:10,fontWeight:800,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}}>Target</div>
+              <div style={{fontSize:28,fontWeight:900,color:'var(--color-ink)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}} data-testid="putt-target">{putt.target}</div></div>
+            <div><div style={{fontSize:10,fontWeight:800,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}}>Safe zone</div>
+              <div style={{fontSize:28,fontWeight:900,color:'var(--color-accent-2-text)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}}>±{putt.zone}</div></div>
+          </div>
+        </div>
+
+        <PuttGreen zone={putt.zone} shot={last} target={putt.target} idx={idx} />
+
+        {last&&rolling ? (
+          <div data-testid="putt-rolling" style={{textAlign:'center',padding:'18px 0',fontSize:13,fontWeight:700,color:'var(--color-muted)'}}>
+            {last.name} · {last.value}
+          </div>
+        ) : last ? (
+          <div className="fg-res" data-tone={last.made?'success':'error'} data-testid="putt-result">
+            <div>
+              <div className="fg-res-head">{last.made?(last.distance===0?'In the hole':'Made'):'Missed'}</div>
+              <div className="fg-res-sub">{last.made?`${last.distance} off, inside ±${putt.zone}`:`${last.distance} off, outside ±${putt.zone} · counts ${PUTT_MISS}`}</div>
+            </div>
+            <div className="fg-res-rows">
+              <div className="fg-res-row"><span>{last.name}</span><span className={last.value===0?'fg-res-zero':undefined}>{last.value}</span></div>
+            </div>
+            <button className="fg-res-btn" autoFocus onClick={next} data-testid="putt-next">{done?'Finish Gauntlet':'Next Putt'}</button>
+          </div>
+        ) : (
+          <div style={{display:'flex',flexDirection:'column',gap:10}}>
+            <PlayerInputRow idx={0} value={input} confirmed={!!picked} suggestions={sugg} loading={loading} placeholder="Pick a player"
+              onChange={v=>{ setInput(v); setPicked(null); setSugg(v.length<2?[]:search(v)) }}
+              onConfirm={n=>{ setInput(n); setPicked(n); setSugg([]) }}
+              onClear={()=>{ setInput(''); setPicked(null); setSugg([]) }} />
+            <button className="fg-res-btn" onClick={putIt} disabled={!picked} data-testid="putt-go" style={{opacity:picked?1:.45}}>Putt</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Closest to the pin: the five holes' results so far, in place of the scorecard (2026-12-23)
+function PinStrip({shots,current,total}:{shots:number[];current:number;total:number}){
+  return(
+    <div data-testid="pin-strip" style={{display:'flex',gap:6,height:72,alignItems:'center'}}>
+      {Array.from({length:total},(_,i)=>{
+        const y=shots[i], now=i===current&&y==null
+        return(
+          <div key={i} aria-label={`Hole ${i+1}: ${y!=null?`${y} yards`:now?'playing':'to play'}`}
+            style={{flex:1,minWidth:0,padding:'7px 2px',borderRadius:10,textAlign:'center',
+              border:`1px solid ${now?'var(--color-accent-2)':'rgb(255 255 255 / .08)'}`,
+              background:y!=null?'rgb(255 255 255 / .05)':'transparent'}}>
+            <div style={{fontSize:10,fontWeight:700,color:'var(--color-muted)',letterSpacing:'.04em'}}>H{i+1}</div>
+            <div style={{fontSize:15,fontWeight:800,color:y!=null?'var(--color-ink)':'rgb(255 255 255 / .25)',fontVariantNumeric:'tabular-nums',marginTop:2}}>{y!=null?y:'–'}</div>
+          </div>
+        )
+      })}
     </div>
   )
 }

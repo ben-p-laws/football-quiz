@@ -152,15 +152,19 @@ export function top5Value(ix: Top5Index, name: string, s: Top5Spec): number {
   return p ? valueOf(ix, p, s) : 0
 }
 
+// The players a question can count: its narrowest group, else everyone
+function poolOf(ix: Top5Index, s: Top5Spec): Player[] {
+  return (s.club ? ix.groups.get(`club:${s.club}`) : s.nat ? ix.groups.get(`nat:${s.nat}`)
+    : s.letter ? ix.groups.get(`letter:${s.letter}`) : s.cont ? ix.groups.get(`cont:${s.cont}`) : ix.players) ?? []
+}
+
 // Sum of the best three players' values: the furthest a shot can go (same reach rule as the PL mode)
 export function top5Top3(ix: Top5Index, s: Top5Spec): number {
   const key = JSON.stringify(s)
   const hit = ix.memo.get(key)
   if (hit !== undefined) return hit
-  const pool = s.club ? ix.groups.get(`club:${s.club}`) : s.nat ? ix.groups.get(`nat:${s.nat}`)
-    : s.letter ? ix.groups.get(`letter:${s.letter}`) : s.cont ? ix.groups.get(`cont:${s.cont}`) : ix.players
   let a = 0, b = 0, c = 0
-  for (const p of pool ?? []) {
+  for (const p of poolOf(ix, s)) {
     const v = valueOf(ix, p, s)
     if (v > a) { c = b; b = a; a = v } else if (v > b) { c = b; b = v } else if (v > c) c = v
   }
@@ -336,6 +340,41 @@ export function pickTop5SeasonCategory(ix: Top5Index, namer: Namer): Top5Pick {
     if (top5Top3(ix, s) >= 10) return pick(ix, s, namer)
   }
   return pick(ix, { stat: 'goals', leagues: ix.leagues, from: LAST_SEASON, to: LAST_SEASON + 1 }, namer)
+}
+
+// Putting gauntlet (spec 2026-12-23): one player's value is the putt, so a question only counts if
+// enough players land within 1 of the target to make even the ±1 putt fair
+const PUTT_STATS: Top5Stat[] = ['goals', 'assists', 'goals_assists', 'yellow_cards']
+const PUTT_KINDS: [Top5Kind, number][] = [['all', 0.2], ['nat', 0.3], ['club', 0.3], ['cont', 0.1], ['letter', 0.1]]
+export const PUTT_NEAR_MIN = 3
+export function puttNearCount(ix: Top5Index, s: Top5Spec, target: number): number {
+  let n = 0
+  for (const p of poolOf(ix, s)) if (Math.abs(valueOf(ix, p, s) - target) <= 1) n++
+  return n
+}
+// league: the one league this putt asks about (an index into TOP5_LEAGUES, which ix must include)
+export function pickTop5PuttCategory(ix: Top5Index, target: number, league: number, namer: Namer, used: Set<string> = new Set()): Top5Pick {
+  const clubs = LEAGUE_CLUBS[league].filter(c => ix.clubId.has(c))
+  const kindOf = () => { let r = random(); for (const [k, w] of PUTT_KINDS) { r -= w; if (r <= 0) return k } return 'all' as Top5Kind }
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const kind = kindOf(), stat = rand(PUTT_STATS)
+    const f: Partial<Top5Spec> = kind === 'nat' ? { nat: rand(ix.nations.slice(0, 30)) }
+      : kind === 'cont' ? { cont: rand(ix.continents) }
+      : kind === 'club' ? { club: rand(clubs) }
+      : kind === 'letter' ? { letter: rand(LETTERS) } : {}
+    if (Object.values(f).some(v => v == null)) continue
+    const leagues = [league]
+    const start = statStart(stat, leagues)
+    // Everyone-questions over a whole career run large, so half of them ask about one season
+    let from = start, to: number | undefined
+    if (kind === 'all' && random() < 0.5) { from = start + Math.floor(random() * (LAST_SEASON - start + 1)); to = from + 1 }
+    const s: Top5Spec = { stat, leagues, from, ...(to ? { to } : {}), ...f }
+    const p = pick(ix, s, namer)
+    if (used.has(p.label)) continue
+    if (puttNearCount(ix, s, target) < PUTT_NEAR_MIN) continue
+    return p
+  }
+  return pick(ix, { stat: 'goals', leagues: [league], from: statStart('goals', [league]) }, namer)
 }
 
 // Bunker quiz: "How many La Liga goals did X score in 04/05?" for a well-known player of the selected leagues
