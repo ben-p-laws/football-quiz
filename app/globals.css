@@ -9,3 +9,15 @@
 html {
   scrollbar-gutter: stable;
 }
+
+/* Landing row grows into the game's lobby (spec 2026-12-23-landing-page-grow-into-lobby-design.md) */
+::view-transition-group(.game-morph) { animation-duration: 380ms; animation-timing-function: cubic-bezier(.32,.72,0,1); }
+::view-transition-image-pair(.game-morph) { animation-name: game-morph-blur; }
+@keyframes game-morph-blur { 35% { filter: blur(3px); } }
+::view-transition-new(.game-morph) { height: 100%; object-fit: cover; object-position: top; animation: 200ms ease-out both game-morph-in; }
+::view-transition-old(.game-morph) { display: none; }
+@keyframes game-morph-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 160ms !important; }
+  ::view-transition-group(.game-morph), ::view-transition-image-pair(.game-morph) { animation-name: none; }
+}

@@ -1,7 +1,7 @@
 'use client'
 // Perfect 10 — the Minimise design language: a dealt player card, ten lanes to place them in,
 // ratings hidden until the end, then your player's shape as a radar. Restart is one tap.
-import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PLAYERS, CATEGORIES, type P10Player } from '@/lib/perfect10-players'
 import { supabase } from '@/lib/supabase'
 import { weekStartIso } from '@/lib/londonWeek'
@@ -42,7 +42,8 @@ function Radar({ values, size = 220, step = N }: { values: number[]; size?: numb
   )
 }
 
-export default function Perfect10() {
+// embedded: the lobby shown inside the landing page's card; Play goes to /perfect10?play=1, which starts straight away
+export default function Perfect10({ embedded }: { embedded?: { onPlay: () => void } }) {
   const [phase, setPhase] = useState<Phase>('lobby')
   const [name, setName] = useState('')
   const [best, setBest] = useState(0)
@@ -104,6 +105,19 @@ export default function Perfect10() {
     setPhase('play'); setSpin(x => x + 1)
     deal(new Set())
   }, [deal])
+
+  // ?play=1 (Play in the home page card) starts straight away. Read after commit: on a client navigation the URL
+  // isn't updated yet while the page first renders. Kept in state so React's dev remount can't strand the deal.
+  const [autoPlay, setAutoPlay] = useState(false)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!embedded && new URLSearchParams(window.location.search).get('play') === '1') setAutoPlay(true)
+  }, [embedded])
+  useEffect(() => {
+    if (!autoPlay) return
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
+    start()
+  }, [autoPlay, start])
 
   const total = slots.reduce((t, p, i) => t + (p ? p[CATEGORIES[i].key] : 0), 0)
 
@@ -191,10 +205,11 @@ export default function Perfect10() {
   // ── Lobby ──────────────────────────────────────────────────────────────────
   if (phase === 'lobby') {
     const demo = [97, 92, 88, 99, 85, 74, 81, 90, 96, 79]
+    const Shell = embedded ? Embedded : Page
     return (
-      <Page>
-        <Title title="Perfect 10" sub="Build the perfect footballer, one legend per skill. Ratings stay hidden until the end." />
-        <Hero play={start} text={<>10 legends, 10 skills.<br />Max score 1000.</>}>
+      <Shell>
+        {!embedded && <Title title="Perfect 10" sub="Build the perfect footballer, one legend per skill. Ratings stay hidden until the end." />}
+        <Hero play={embedded ? embedded.onPlay : start} text={<>10 legends, 10 skills.<br />Max score 1000.</>}>
           <div className={s.heroRadar}><Radar values={demo} size={180} /></div>
         </Hero>
         <Group label="Options">
@@ -209,7 +224,7 @@ export default function Perfect10() {
           <div className={k.secRow}><h2 className={k.sec}>Leaderboard{myPos ? ` · you're #${myPos}` : ''}</h2>{toggle}</div>
           {lb(showAll ? rows.length : 5, true)}
         </>}
-      </Page>
+      </Shell>
     )
   }
 
@@ -279,7 +294,7 @@ export default function Perfect10() {
                 <span className={s.laneFill} />
                 <span className={s.laneLabel}>{c.short}</span>
                 <span className={s.lanePlayer}>{p.name}</span>
-                <span className={s.lanePts}>{shown ? v : '·'}</span>
+                {shown && <span className={s.lanePts}>{v}</span>}
               </div>
             )
           })}
@@ -293,3 +308,5 @@ export default function Perfect10() {
     </Page>
   )
 }
+
+function Embedded({ children }: { children: ReactNode }) { return <div className={k.embed}>{children}</div> }

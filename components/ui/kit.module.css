@@ -1,7 +1,8 @@
 /* TopBins game kit — copied from Minimise: same design language as the Football Golf lobby and the landing page:
    grouped lists, line icons, calm surfaces, logo-red pill buttons, concentric corners. */
 
-.page {
+/* .embed: a lobby shown inside a landing-page card gets the same variables without the page chrome */
+.page, .embed {
   --mn-accent: var(--color-brand-red);
   --mn-accent-ink: #fff;
   --mn-accent-text: #ff6b70;     /* brand red is 4.1:1 on the background; this tint passes for text */
@@ -11,12 +12,15 @@
   --mn-ok: #a3e635;
   --mn-meh: #f5b544;
   --mn-bad: #ff6b70;
+}
+.page {
   min-height: 100dvh;
   background: #0a0f1e;
   color: #fff;
   font-family: inherit;
 }
-.page *, .page *::before, .page *::after { box-sizing: border-box; }
+.page *, .page *::before, .page *::after, .embed *, .embed *::before, .embed *::after { box-sizing: border-box; }
+.embed { color: #fff; }
 .wrap {
   width: 100%;
   max-width: 440px;

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GameCard } from '@/components/ui/GameCard'
 import FirstLight from '@/components/geo/FirstLight'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -21,5 +22,5 @@ export const metadata: Metadata = {
 }
 
 export default function FirstLightPage() {
-  return <FirstLight />
+  return <GameCard slug="geo-first-light"><FirstLight /></GameCard>
 }

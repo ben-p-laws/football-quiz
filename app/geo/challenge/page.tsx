@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GameCard } from '@/components/ui/GameCard'
 import ChallengeMode from '@/components/geo/ChallengeMode'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -23,5 +24,5 @@ export const metadata: Metadata = {
 }
 
 export default function ChallengePage() {
-  return <ChallengeMode />
+  return <GameCard slug="geo-challenge"><ChallengeMode /></GameCard>
 }

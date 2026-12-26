@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GameCard } from '@/components/ui/GameCard'
 import Halfway from '@/components/geo/Halfway'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -21,5 +22,5 @@ export const metadata: Metadata = {
 }
 
 export default function HalfwayPage() {
-  return <Halfway />
+  return <GameCard slug="geo-halfway"><Halfway /></GameCard>
 }

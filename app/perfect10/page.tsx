@@ -1,4 +1,5 @@
 import Perfect10 from "@/components/Perfect10"
+import { GameCard } from '@/components/ui/GameCard'
 import type { Metadata } from 'next'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -16,5 +17,5 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <Perfect10 />
+  return <GameCard slug="perfect10"><Perfect10 /></GameCard>
 }

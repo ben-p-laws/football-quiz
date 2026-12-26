@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GameCard } from '@/components/ui/GameCard'
 import { Page, Title, Icon, Chevron } from '@/components/ui/kit'
 import k from '@/components/ui/kit.module.css'
 import c from './casino.module.css'
@@ -7,6 +8,7 @@ export const metadata = { title: 'Casino – TopBins' }
 
 export default function CasinoLobbyPage() {
   return (
+    <GameCard slug="blackjack">
     <Page>
       <Title title="Casino" sub="Football stats meet the tables. The chips are pretend; the bragging rights aren’t." />
       <section className={k.hero} aria-label="Blackjack">
@@ -39,5 +41,6 @@ export default function CasinoLobbyPage() {
         </div>
       </div>
     </Page>
+    </GameCard>
   )
 }

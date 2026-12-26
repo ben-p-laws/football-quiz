@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GameCard } from '@/components/ui/GameCard'
 import PopulationCircle from '@/components/geo/PopulationCircle'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -23,5 +24,5 @@ export const metadata: Metadata = {
 }
 
 export default function CirclePage() {
-  return <PopulationCircle />
+  return <GameCard slug="geo-circle"><PopulationCircle /></GameCard>
 }

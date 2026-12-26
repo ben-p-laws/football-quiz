@@ -4,9 +4,23 @@ import Link from 'next/link'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import s from './LandingPage.module.css'
 import Wordmark from './Wordmark'
+import { GameCard } from './ui/GameCard'
+import { GrowSheet, type SheetRect } from './ui/GrowSheet'
+import dynamic from 'next/dynamic'
+import { useRouter } from 'next/navigation'
+
+// Lobbies load only when their card opens, so the home page stays light
+const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.ComponentType<{ embedded?: { onPlay: () => void } }> }> = {
+  '/perfect10': {
+    title: 'Perfect 10',
+    sub: 'Build the perfect footballer, one legend per skill. Ratings stay hidden until the end.',
+    Lobby: dynamic(() => import('./Perfect10'), { ssr: false }),
+  },
+}
 
 // done: daily games only; the row shows Done ✓ once today's game is finished on this device
-type Game = { name: string; desc: string; route: string; icon: ReactNode; done?: () => boolean }
+// sheet: the row grows into a card on this page holding the game's lobby (testing on Perfect 10 first)
+type Game = { name: string; desc: string; route: string; icon: ReactNode; done?: () => boolean; sheet?: true }
 
 // 24×24 line icons, drawn with currentColor
 const I = {
@@ -32,10 +46,10 @@ const I = {
 const SHOWN = 4
 
 const FOOTBALL: Game[] = [
+  { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
   { name: 'Minimise',        desc: 'Each player to their best stat',           route: '/minimise',         icon: I.minimise },
   { name: 'FPL Draft',       desc: 'Draft the best FPL XI, a player a round',  route: '/fpl-draft',        icon: I.shirt },
   { name: 'Around the World in 80 Goals', desc: 'Cross the map with football knowledge', route: '/around-the-world', icon: I.globe },
-  { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten },
   { name: 'Grid',            desc: 'A player for every row and column',       route: '/grid',             icon: I.grid,    done: gridDone },
   { name: 'Stat Clash',      desc: 'Get closest to the stat target',           route: '/stat-clash',       icon: I.clash },
   { name: 'Teammates',       desc: 'Guess the player from their teammates',    route: '/teammates',        icon: I.team },
@@ -69,6 +83,14 @@ function streakDone(key: string) {
   return readJSON<{ last?: string }>(key)?.last === new Date().toISOString().slice(0, 10)
 }
 
+// Football Golf dailies saved on this device today (FootballGolf keys them by the UTC date)
+const GOLF_DAILIES = ['golf_daily_', 'golf_daily_drive_', 'golf_daily_putt_']
+const DAILY_NAMES: [string, string][] = [['Closest to the pin', 'Closest to pin'], ['Longest drive', 'Longest drive'], ['Putting gauntlet', 'Putting']]
+function golfDailiesPlayed() {
+  const d = new Date().toISOString().slice(0, 10)
+  return GOLF_DAILIES.filter(k => readJSON(k + d) != null)
+}
+
 const TOTAL = FOOTBALL.length + GEOGRAPHY.length + 1
 
 function Icon({ children }: { children: ReactNode }) {
@@ -87,7 +109,8 @@ function Chevron() {
   )
 }
 
-function Group({ title, games, done }: { title: string; games: Game[]; done: Set<string> }) {
+type OpenSheet = (route: string, from: SheetRect) => void
+function Group({ title, games, done, onOpen }: { title: string; games: Game[]; done: Set<string>; onOpen: OpenSheet }) {
   const [open, setOpen] = useState(false)
   const hidden = games.length - SHOWN
   const shown = open || hidden <= 0 ? games : games.slice(0, SHOWN)
@@ -95,7 +118,7 @@ function Group({ title, games, done }: { title: string; games: Game[]; done: Set
     <section aria-label={title}>
       <h2 className={s.groupTitle}>{title}</h2>
       <div className={s.list}>
-        {shown.map(g => <Row key={g.route} game={g} done={done.has(g.route)} />)}
+        {shown.map(g => <Row key={g.route} game={g} done={done.has(g.route)} onOpen={onOpen} />)}
         {hidden > 0 && (
           <button type="button" className={s.row + ' ' + s.more} aria-expanded={open} onClick={() => setOpen(o => !o)}>
             <span className={s.moreLabel}>{open ? 'Show less' : `${hidden} more`}</span>
@@ -115,31 +138,52 @@ const DEMO = {
   target: 177, tee: TEE, pin: PIN, land: along(0.05), rest: along(0.016),
   // Career PL goals from player_seasons (Dec 2026): 97 + 61 + 17 = 175, two short = on the green.
   // Target 177, not 180: 180 is the perfect score in football darts games.
-  q: 'PL goals by African players',
-  picks: [['Emmanuel Adebayor', 97], ['Yaya Touré', 61], ['Michael Essien', 17]] as [string, number][],
+  q: 'Goals by African players',
+  picks: [['Adebayor', 97], ['Yaya Touré', 61], ['Michael Essien', 17]] as [string, number][],
 }
 const DEMO_TOTAL = DEMO.picks.reduce((a, [, v]) => a + v, 0)
 const at = (f: Frac): CSSProperties => ({ left: `${f[0] * 100}%`, top: `${f[1] * 100}%` })
 
-function Row({ game, done }: { game: Game; done: boolean }) {
+function Row({ game, done, onOpen }: { game: Game; done: boolean; onOpen: OpenSheet }) {
+  const inner = <>
+    <span className={s.ico}><Icon>{game.icon}</Icon></span>
+    <span className={s.rowBody}>
+      <span className={s.rowName}>{game.name}</span>
+      <span className={s.rowDesc}>{game.desc}</span>
+    </span>
+    {done && <span className={s.rowValue} data-done>Done ✓</span>}
+    <span className={s.chev}><Chevron /></span>
+  </>
+  if (game.sheet) return (
+    <button type="button" className={s.row + ' ' + s.rowBtn} aria-haspopup="dialog"
+      onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onOpen(game.route, { top: r.top, left: r.left, width: r.width, height: r.height }) }}>
+      {inner}
+    </button>
+  )
   return (
-    <Link className={s.row} href={game.route}>
-      <span className={s.ico}><Icon>{game.icon}</Icon></span>
-      <span className={s.rowBody}>
-        <span className={s.rowName}>{game.name}</span>
-        <span className={s.rowDesc}>{game.desc}</span>
-      </span>
-      {done && <span className={s.rowValue} data-done>Done ✓</span>}
-      <span className={s.chev}><Chevron /></span>
-    </Link>
+    <GameCard bare slug={game.route.slice(1)}>
+      <Link className={s.row} href={game.route}>
+        <span className={s.ico}><Icon>{game.icon}</Icon></span>
+        <span className={s.rowBody}>
+          <span className={s.rowName}>{game.name}</span>
+          <span className={s.rowDesc}>{game.desc}</span>
+        </span>
+        {done && <span className={s.rowValue} data-done>Done ✓</span>}
+        <span className={s.chev}><Chevron /></span>
+      </Link>
+    </GameCard>
   )
 }
 
 export default function LandingPage() {
   // Read on mount only: the server render can't see this device's saved games
   const [done, setDone] = useState<Set<string>>(new Set())
+  const [sheet, setSheet] = useState<{ route: string; from: SheetRect } | null>(null)
+  const router = useRouter()
+  const openSheet: OpenSheet = (route, from) => setSheet({ route, from })
+  const lobby = sheet ? LOBBIES[sheet.route] : null
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setDone(new Set([...FOOTBALL, ...GEOGRAPHY].filter(g => g.done?.()).map(g => g.route))) }, [])
+  useEffect(() => { setDone(new Set([...[...FOOTBALL, ...GEOGRAPHY].filter(g => g.done?.()).map(g => g.route), ...golfDailiesPlayed()])) }, [])
 
   return (
     <>
@@ -152,11 +196,19 @@ export default function LandingPage() {
         </header>
 
         {/* ── Featured game: one link; hole + ball flight + a real question (same as the social image) ── */}
+        <GameCard bare slug="football-golf">
         <Link href="/football-golf" className={s.feat} aria-label="Play Football Golf">
           <div className={s.featBody}>
-            <span className={s.featPill}><span className={s.featDot}></span>Trending<span className={s.featPillMore}> game</span></span>
             <h1 className={s.featName}>Football{' '}<br />Golf</h1>
             <p className={s.featDesc}>Golf, played with<br className={s.phoneBr} /> football stats.<span className={s.featDescMore}> Pick up to three players per shot, challenge your friends.</span></p>
+            <ul className={s.featDaily} aria-label="Today's dailies">
+              {DAILY_NAMES.map(([long, short], i) => (
+                <li key={long} data-done={done.has(GOLF_DAILIES[i]) || undefined}>
+                  <i aria-hidden="true" /><span className={s.dLong}>{long}</span><span className={s.dShort}>{short}</span>
+                  <span className={s.srOnly}>{done.has(GOLF_DAILIES[i]) ? ', played' : ''}</span>
+                </li>
+              ))}
+            </ul>
             <span className={s.btnPlay}>Tee off →</span>
           </div>
 
@@ -193,12 +245,19 @@ export default function LandingPage() {
             </div>
           </div>
         </Link>
+        </GameCard>
 
         {/* ── Games: Football and Geography side by side on desktop, stacked on phones ── */}
         <div className={s.games}>
-          <Group title="Football" games={FOOTBALL} done={done} />
-          <Group title="Geography" games={GEOGRAPHY} done={done} />
+          <Group title="Football" games={FOOTBALL} done={done} onOpen={openSheet} />
+          <Group title="Geography" games={GEOGRAPHY} done={done} onOpen={openSheet} />
         </div>
+
+        {sheet && lobby && (
+          <GrowSheet from={sheet.from} title={lobby.title} sub={lobby.sub} onClose={() => setSheet(null)}>
+            <lobby.Lobby embedded={{ onPlay: () => router.push(sheet.route + '?play=1') }} />
+          </GrowSheet>
+        )}
 
         {/* ── Footer ───────────────────────────────────────────── */}
         <footer>

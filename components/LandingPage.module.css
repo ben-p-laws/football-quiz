@@ -1,6 +1,10 @@
 /* TopBins landing page — lobby design language, with game art + colour-coded tiles */
 
 .lp {
+  --color-accent-2: var(--color-brand-red);
+  --color-accent-ink: #fff;
+  --color-accent-2-text: #ff6b70;
+  --color-focus: #ff6b70;
   background:
     radial-gradient(1100px 520px at 85% -120px, oklch(40% 0.12 150 / .28), transparent 70%),
     radial-gradient(700px 400px at -10% 20%, oklch(45% 0.15 40 / .10), transparent 70%),
@@ -82,11 +86,11 @@
   gap: 6px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--color-accent-2);
+  color: var(--color-accent-2-text);
   letter-spacing: .08em;
   text-transform: uppercase;
-  background: oklch(88% 0.195 115 / .12);
-  border: 1px solid oklch(88% 0.195 115 / .25);
+  background: color-mix(in oklab, var(--color-brand-red) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-brand-red) 25%, transparent);
   border-radius: 100px;
   padding: 4px 10px;
   margin-bottom: 14px;
@@ -96,12 +100,12 @@
   height: 6px;
   border-radius: 50%;
   background: var(--color-accent-2);
-  box-shadow: 0 0 0 0 oklch(88% 0.195 115 / .6);
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-brand-red) 60%, transparent);
   animation: pulse 2s infinite;
 }
 @keyframes pulse {
-  70%  { box-shadow: 0 0 0 7px oklch(88% 0.195 115 / 0); }
-  100% { box-shadow: 0 0 0 0 oklch(88% 0.195 115 / 0); }
+  70%  { box-shadow: 0 0 0 7px color-mix(in oklab, var(--color-brand-red) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-brand-red) 0%, transparent); }
 }
 
 .featName {
@@ -122,11 +126,20 @@
   margin: 0 0 16px;
 }
 
+/* Today's Football Golf dailies, ticked once played on this device */
+.featDaily { display: flex; flex-direction: column; gap: 5px; margin: -4px 0 16px; padding: 0; list-style: none; font-size: 13px; font-weight: 600; color: oklch(92% 0.05 150 / .85); }
+.featDaily li { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.featDaily li i { flex: none; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .3); display: grid; place-items: center; }
+.featDaily li[data-done] { color: #fff; }
+.featDaily li[data-done] i { border-color: #22c55e; background: #22c55e; }
+.featDaily li[data-done] i::after { content: ''; width: 6px; height: 3.5px; border: solid #052e16; border-width: 0 0 1.8px 1.8px; transform: translateY(-1px) rotate(-45deg); }
+.dShort { display: none; }
+
 .btnPlay {
   display: inline-flex;
   align-items: center;
-  background: var(--color-accent-2);
-  color: var(--color-accent-ink);
+  background: #22c55e;
+  color: #052e16;
   border: none;
   border-radius: 100px;
   padding: 12px 24px;
@@ -135,10 +148,10 @@
   font-weight: 800;
   letter-spacing: -0.01em;
   cursor: pointer;
-  box-shadow: 0 8px 20px -8px oklch(88% 0.195 115 / .7);
+  box-shadow: 0 8px 20px -8px rgb(34 197 94 / .6);
   transition: transform var(--dur-micro), box-shadow var(--dur-micro);
 }
-@media (hover: hover) { .feat:hover .btnPlay { transform: translateY(-1px); box-shadow: 0 10px 24px -8px oklch(88% 0.195 115 / .85); } }
+@media (hover: hover) { .feat:hover .btnPlay { transform: translateY(-1px); box-shadow: 0 10px 24px -8px rgb(34 197 94 / .75); } }
 .feat:active .btnPlay { transform: translateY(0); }
 
 /* ── Game lists: same grouped-list look as the Football Golf lobby ── */
@@ -279,13 +292,10 @@
   flex: none;
   display: grid;
   justify-items: center;
-  padding: 5px 10px 6px;
-  border-radius: 10px;
-  background: oklch(88% 0.195 115 / .1);
-  border: 1px solid oklch(88% 0.195 115 / .25);
+  padding: 0 4px;
 }
 .pvTarget small { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-muted); }
-.pvTarget b { font-size: 20px; font-weight: 800; line-height: 1.05; color: var(--color-accent-2); font-variant-numeric: tabular-nums; }
+.pvTarget b { font-size: 20px; font-weight: 800; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
 .pvQ {
   font-size: 16px;
   font-weight: 700;
@@ -300,13 +310,11 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--color-ink);
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: rgb(255 255 255 / .05);
-  border: 1px solid rgb(255 255 255 / .08);
-  margin-bottom: 6px;
+  padding: 8px 2px;
 }
-.pvPick b { color: var(--color-accent-2); font-weight: 800; }
+/* Rows split by a faint line, like the golf lobby's separators */
+.pvPick + .pvPick { border-top: 1px solid rgb(255 255 255 / .07); }
+.pvPick b { color: #fff; font-weight: 800; }
 .pvEmpty { color: rgb(255 255 255 / .3); border-style: dashed; background: transparent; }
 .pvResult {
   margin-top: 10px;
@@ -327,7 +335,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2));
+  background: linear-gradient(90deg, #15803d, #22c55e);
 }
 
 /* ── Featured card: hole with pin + ball flight, and the question card ──
@@ -409,21 +417,24 @@
   .featBody { display: contents; }
   .featPill { position: absolute; top: 19px; right: 19px; margin: 0; padding: 3px 8px; gap: 5px; }
   .featPillMore, .featDescMore { display: none; }
-  .featName { order: 2; margin: 0 0 4px; font-size: clamp(1.7rem, 8.4vw, 2.6rem); }
+  .featName { order: 2; margin: 0 0 4px; font-size: clamp(1.7rem, 8.4vw, 2.6rem); position: relative; top: 7px; left: 3px; }
   .featName br { display: none; }
-  .featDesc { order: 3; margin: 0; position: relative; z-index: 1; }
+  .featDesc { order: 3; margin: 0; position: relative; z-index: 1; top: 7px; left: 3px; }
   /* Turned 80°, the hole's box is 2.27× its thickness wide; its PNG margins let a 2.1:1 strip hold it */
   .featCourse { order: 4; aspect-ratio: 2.1; margin: -30px -8px 0; }
   .hole { width: calc(100% / 2.27); left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--rot)); }
-  .preview { order: 5; align-self: flex-end; width: 64%; margin: -40px 0 0; padding: 10px; border-radius: 17px; }
+  .preview { order: 5; align-self: flex-end; width: 57%; margin: -40px 0 0; padding: 10px; border-radius: 17px; }
   .pvHead { gap: 9px; margin-bottom: 6px; }
-  .pvTarget { padding: 2px 7px 3px; border-radius: 7px; }
+  .pvTarget { padding: 0 2px; }
   .pvTarget b { font-size: 14px; }
   .pvQ { font-size: 12.5px; min-width: 0; }
-  .pvPick { font-size: 12px; line-height: 1.3; padding: 3px 9px; margin-bottom: 4px; border-radius: 7px; }
-  .pvPick:last-of-type { margin-bottom: 0; }
+  .pvPick { font-size: 12px; line-height: 1.3; padding: 5px 2px; }
   .pvResult { display: none; }
   /* Tee off sits in the space left of the question card, level with its bottom */
+  .featDaily { position: absolute; left: 18px; bottom: 60px; width: calc((100% - 28px) * .36 - 14px); margin: 0; gap: 4px; font-size: 12px; line-height: 1.25; }
+  .featDaily li { gap: 6px; }
+  .featDaily li i { width: 13px; height: 13px; }
+  .dLong { display: none; } .dShort { display: inline; }
   .btnPlay { position: absolute; left: 14px; bottom: 14px; width: calc((100% - 28px) * .36 - 10px); justify-content: center; padding: 8px 0; font-size: 14px; line-height: 18px; white-space: nowrap; }
 }
 
@@ -437,7 +448,7 @@
   .preview { border-radius: 24px; padding: 15px; }
   .pvTarget { border-radius: 9px; }
   .featName { font-size: clamp(2.3rem, 5vw, 3.6rem); }
-  .preview { order: 1; flex: 0 0 clamp(220px, 26vw, 250px); margin-block: 18px; transform: rotate(-2.5deg); }
+  .preview { order: 1; flex: 0 0 clamp(188px, 21vw, 208px); margin-block: 18px; transform: rotate(-2.5deg); }
   @media (hover: hover) { .feat:hover .preview { transform: translateY(-2px) rotate(-1deg); } }
   .featCourse { order: 2; align-self: stretch; flex: 1 1 0; min-width: 160px; container-type: size; }
   /* Same turn as the lobby: tee low-left, green high-right. Fit both the column's width and height. */
@@ -449,7 +460,7 @@
   }
   @media (hover: hover) { .feat:hover .hole { transform: translate(-50%, -50%) rotate(calc(var(--rot) - 3deg)) scale(1.02); } }
 }
-@media (max-width: 359.98px) { .featDot { display: none; } .pvPick { font-size: 11px; } .pvPick span { white-space: nowrap; } .pvPick { gap: 6px; padding-inline: 7px; } }
+@media (max-width: 359.98px) { .featDot { display: none; } .pvPick { font-size: 11px; } .pvPick span { white-space: nowrap; } .pvPick { gap: 6px; } }
 /* Phone-only line break in the caption, so it ends before the hole starts */
 @media (min-width: 720px) { .phoneBr { display: none; } }
 
@@ -457,3 +468,7 @@
 @media (prefers-reduced-transparency: reduce) {
   .preview { background: oklch(16% 0.04 240); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* A row that opens a card on this page: a button styled like the link rows */
+.rowBtn { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

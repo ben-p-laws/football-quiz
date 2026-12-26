@@ -1,4 +1,5 @@
 import FootballGolf from "@/components/FootballGolf"
+import { GameCard } from '@/components/ui/GameCard'
 import type { Metadata } from 'next'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -16,5 +17,5 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <FootballGolf />
+  return <GameCard slug="football-golf"><FootballGolf /></GameCard>
 }

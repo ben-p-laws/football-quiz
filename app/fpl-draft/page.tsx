@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GameCard } from '@/components/ui/GameCard'
 import FplDraftGame from '@/components/fpl-draft/FplDraftGame'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -19,5 +20,5 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <FplDraftGame />
+  return <GameCard slug="fpl-draft"><FplDraftGame /></GameCard>
 }

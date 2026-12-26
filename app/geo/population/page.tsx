@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GameCard } from '@/components/ui/GameCard'
 import PopulationGuesser from '@/components/geo/PopulationGuesser'
 import { OG_IMAGE } from '@/lib/og'
 
@@ -23,5 +24,5 @@ export const metadata: Metadata = {
 }
 
 export default function PopulationPage() {
-  return <PopulationGuesser />
+  return <GameCard slug="geo-population"><PopulationGuesser /></GameCard>
 }
