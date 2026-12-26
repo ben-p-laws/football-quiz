@@ -8,9 +8,9 @@ import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_T
 import { londonDate, streakFrom, missedDays, holesToRecord, DECAY_RATE, type HoleScore } from '@/lib/golf/weekly'
 import { PIN_HOLES, pinFormat, shotYards, pinTotal, countedShots } from '@/lib/golf/pin'
 import { driveSeed, driveRanks } from '@/lib/golf/drive'
-import { PUTT_ROUNDS, PUTT_MISS, puttLeagues, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
+import { PUTT_ROUNDS, PUTT_MISS, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
-import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, dailyLeagues, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
+import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
 
@@ -1855,6 +1855,9 @@ export default function FootballGolf(){
   // Every game start says which data it plays: a list of leagues for Top 5 Leagues, null for the PL
   // data. The question pickers, scoring and bunker questions use the Top 5 engine whenever this index
   // exists. A fresh index per game also means a fresh reach cache.
+  // All three dailies ask Premier League questions only (2026-12-26): the player search only offers
+  // the Premier League's pool, so other leagues' answers couldn't be found
+  const DAILY_LEAGUES = [0]
   function setGameLeagues(leagues: number[]|null){
     top5IxRef.current = leagues && top5DataRef.current ? buildTop5Index(top5DataRef.current, leagues) : null
     setTop5Game(!!top5IxRef.current)
@@ -1927,7 +1930,7 @@ export default function FootballGolf(){
     const specs: {distance:number;category:Category}[] = data.holes?.length ? data.holes : [{distance:data.distance, category:data.category}]
     const five = pinFormat(today)==='five' && specs.length===PIN_HOLES
     let ix: Top5Index | null = null
-    try { await ensureTop5Data(); setGameLeagues(dailyLeagues(today)); ix = top5IxRef.current } catch { setGameLeagues(null) }
+    try { await ensureTop5Data(); setGameLeagues(DAILY_LEAGUES); ix = top5IxRef.current } catch { setGameLeagues(null) }
     const cats = specs.map((h, i) => {
       if (!ix) return h.category
       const dist = h.distance, club = getClub(dist)
@@ -1971,7 +1974,7 @@ export default function FootballGolf(){
     if (stored) { setDriveResult(JSON.parse(stored)); setPhase('drive-done'); return }
     // Today's question, the same for everyone: a driver-length category from today's leagues
     await ensureTop5Data()
-    setGameLeagues(dailyLeagues(today))
+    setGameLeagues(DAILY_LEAGUES)
     const ix = top5IxRef.current
     if (!ix) throw new Error('no data')
     const { comp: _c, club_euro: _e, ...probs } = typeProbs('driver')
@@ -2005,16 +2008,14 @@ export default function FootballGolf(){
     setPuttLeaderboard(data.leaderboard ?? [])
     if (stored) { setPuttResult(JSON.parse(stored)); setPhase('putt-done'); return }
     await ensureTop5Data()
-    // All five leagues are in play, but each putt asks about one: mostly the Premier League
-    setGameLeagues(ALL_TOP5)
+    setGameLeagues(DAILY_LEAGUES)
     const ix = top5IxRef.current
     if (!ix) throw new Error('no data')
     // Ten putts, each with its own seeded target, league and question, the same for everyone
     const used = new Set<string>()
-    const leagues = puttLeagues(today)
     const putts = Array.from({length:PUTT_ROUNDS}, (_, i) => {
       const target = puttTarget(today, i)
-      const pick = withRandom(seededRandom(puttSeed(today, i)), () => pickTop5PuttCategory(ix, target, leagues[i], TOP5_NAMER, used))
+      const pick = withRandom(seededRandom(puttSeed(today, i)), () => pickTop5PuttCategory(ix, target, DAILY_LEAGUES[0], TOP5_NAMER, used))
       used.add(pick.label)
       return { target, zone: puttZone(i), cat: top5Category(pick) }
     })
