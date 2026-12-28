@@ -8,7 +8,7 @@ import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_T
 import { londonDate, streakFrom, missedDays, holesToRecord, DECAY_RATE, type HoleScore } from '@/lib/golf/weekly'
 import { PIN_HOLES, pinFormat, shotYards, pinTotal, countedShots } from '@/lib/golf/pin'
 import { driveSeed, driveRanks } from '@/lib/golf/drive'
-import { PUTT_ROUNDS, PUTT_MISS, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
+import { PUTT_ROUNDS, PUTT_MISS, PUTT_MAX_POINTS, puttPoints, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
@@ -1001,9 +1001,11 @@ type H2HStep = 'off'|'create'|'join'|'waiting-host'|'waiting-guest'|'lobby'|'pla
 type PinResult = {distanceFromPin:number|null;isOob:boolean;shots?:number[]}
 type DriveEntry = {player_name:string;distance:number}
 type DriveResult = {distance:number;picks:{name:string;value:number}[]}
-type PuttEntry = {player_name:string;made:number;total_distance:number}
+type PuttEntry = {player_name:string;made:number;points?:number|null;total_distance:number}
 type PuttShotRec = {name:string;value:number;distance:number;made:boolean}
-type PuttResult = {made:number;totalDistance:number;shots:PuttShotRec[]}
+type PuttResult = {made:number;points?:number;totalDistance:number;shots:PuttShotRec[]}
+// Points since 2026-12-26 (putt n is worth n); results saved before then only have putts made
+const puttScoreText = (r:{made:number;points?:number|null}) => r.points!=null ? `${r.points} pts` : `${r.made}/${PUTT_ROUNDS}`
 type PuttGame = {date:string;putts:{target:number;zone:number;cat:Category}[];shots:PuttShotRec[]}
 type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'pin'|'drive'|'putt'|'handicap'|'weekly'
 
@@ -2027,12 +2029,12 @@ export default function FootballGolf(){
   function finishPutt(shots: PuttShotRec[]) {
     const g = puttGame
     if (!g) return
-    const { made, totalDistance } = puttTotals(shots)
-    const res: PuttResult = { made, totalDistance, shots }
+    const { made, points, totalDistance } = puttTotals(shots)
+    const res: PuttResult = { made, points, totalDistance, shots }
     setPuttResult(res)
     localStorage.setItem(`golf_daily_putt_${g.date}`, JSON.stringify(res))
     fetch('/api/golf-daily-putt',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({date:g.date,playerName:puttPlayerName,deviceId:getDeviceId(),made,totalDistance})
+      body:JSON.stringify({date:g.date,playerName:puttPlayerName,deviceId:getDeviceId(),made,points,totalDistance})
     }).then(r=>r.json()).then(d=>{ if(d.leaderboard) setPuttLeaderboard(d.leaderboard) }).catch(()=>{})
     setPuttGame(null)
     setPhase('putt-done')
@@ -6248,7 +6250,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
   const dayPutt   = mounted ? readJSON<PuttResult>(`golf_daily_putt_${today}`) : null
   const pinHuntStatus = pinHunt ? (pinHunt.isOob||pinHunt.distanceFromPin==null ? 'OOB' : pinHunt.distanceFromPin===0 ? 'Holed' : `${pinHunt.distanceFromPin} yds`) : null
   const dayDriveStatus = dayDrive ? `${dayDrive.distance} yds` : null
-  const dayPuttStatus  = dayPutt ? `${dayPutt.made}/${PUTT_ROUNDS}` : null
+  const dayPuttStatus  = dayPutt ? puttScoreText(dayPutt) : null
   const streak = device?.streak ?? 0
   const [weekly,setWeekly] = useState<WeeklyBoard|null>(null)
   const loadWeekly = useCallback(()=>{
@@ -6829,9 +6831,9 @@ function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt';onPlay:(name:string)
   const rules:[keyof typeof DG_ICONS,string][] = kind==='pin'
     ? (pinFormat(todayKey)==='five' ? [['flag','5 rounds'],['star','Your best 3 count'],['down','Lowest total wins']] : [['flag','One par 3, one tee shot'],['down','Closest to the pin wins']])
     : kind==='drive' ? [['people','One shot, pick 3 players'],['arc','No limit on distance'],['up','Highest total wins']]
-    : [['flag','10 putts, one player each'],['rings','Safe zone shrinks from ±10 to ±1'],['check','Most putts made wins']]
+    : [['flag','10 putts, one player each'],['rings','Safe zone shrinks from ±10 to ±1'],['star','Putt 1 is worth 1 point, putt 10 is worth 10'],['up','Most points wins']]
   const playedValue = !stored ? '' : kind==='pin' ? (stored.isOob||stored.distanceFromPin==null?'In the water':`${stored.distanceFromPin} yds`)
-    : kind==='drive' ? `${stored.distance} yds` : `${stored.made}/${PUTT_ROUNDS}`
+    : kind==='drive' ? `${stored.distance} yds` : puttScoreText(stored)
   function submit(){
     const n=name.trim()
     if(!n) return
@@ -7483,6 +7485,7 @@ function PuttDoneScreen({result,leaderboard,playerName}:{result:PuttResult|null;
   const mine = leaderboard.findIndex(e=>e.player_name===playerName)
   const myRank = mine>=0 ? ranks[mine] : null
   const made = result?.made ?? (mine>=0 ? leaderboard[mine].made : null)
+  const points = result ? result.points : mine>=0 ? leaderboard[mine].points : null
   const total = result?.totalDistance ?? (mine>=0 ? leaderboard[mine].total_distance : null)
   return(
     <div style={DAILY_WRAP} data-testid="putt-done">
@@ -7490,15 +7493,16 @@ function PuttDoneScreen({result,leaderboard,playerName}:{result:PuttResult|null;
         <DailyHeader title="Putting gauntlet" />
         <div style={{background:'#111827',border:'2px solid #3b82f6',borderRadius:14,padding:'18px 20px',marginBottom:20,textAlign:'center'}}>
           {made!=null ? (<>
-            <div style={DAILY_EYEBROW}>Putts made</div>
-            <div style={{fontSize:40,fontWeight:900,color:made===PUTT_ROUNDS?'#22c55e':'#3b82f6',fontVariantNumeric:'tabular-nums'}}>{made}/{PUTT_ROUNDS}</div>
-            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)',marginTop:4}}>{total} total distance · misses count {PUTT_MISS}</div>
+            <div style={DAILY_EYEBROW}>{points!=null?'Points':'Putts made'}</div>
+            <div style={{fontSize:40,fontWeight:900,color:made===PUTT_ROUNDS?'#22c55e':'#3b82f6',fontVariantNumeric:'tabular-nums'}}>{points!=null?<>{points}<span style={{fontSize:18,opacity:.5}}>/{PUTT_MAX_POINTS}</span></>:`${made}/${PUTT_ROUNDS}`}</div>
+            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)',marginTop:4}}>{made}/{PUTT_ROUNDS} made · {total} total distance · misses count {PUTT_MISS}</div>
             {result&&(
               <div data-testid="putt-shots" style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:6,marginTop:12}}>
                 {result.shots.map((sh,i)=>(
                   <div key={i} aria-label={`Putt ${i+1}: ${sh.made?'made':'missed'}, ${sh.distance} off`}
                     style={{padding:'6px 2px',borderRadius:9,border:`1px solid ${sh.made?'rgba(34,197,94,.5)':'rgba(239,68,68,.35)'}`,background:sh.made?'rgba(34,197,94,.12)':'transparent'}}>
                     <div style={{fontSize:10,color:'rgba(255,255,255,.4)',fontWeight:700}}>P{i+1} · ±{puttZone(i)}</div>
+                    <div style={{fontSize:10,color:sh.made?'#4ade80':'rgba(255,255,255,.3)',fontWeight:700}}>{sh.made?`+${puttPoints(i)}`:'0'}</div>
                     <div style={{fontSize:14,fontWeight:800,color:sh.made?'#fff':'rgba(255,255,255,.45)',fontVariantNumeric:'tabular-nums'}}>{sh.made?sh.distance:'✕'}</div>
                   </div>
                 ))}
@@ -7512,7 +7516,7 @@ function PuttDoneScreen({result,leaderboard,playerName}:{result:PuttResult|null;
         <div style={DAILY_SEC}>Leaderboard</div>
         <div style={{display:'flex',flexDirection:'column',gap:6}}>
           {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
-          {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={`${e.made}/${PUTT_ROUNDS}`} sub={`${e.total_distance} off`} />)}
+          {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={puttScoreText(e)} sub={`${e.total_distance} off`} />)}
         </div>
       </div>
     </div>
@@ -7521,54 +7525,51 @@ function PuttDoneScreen({result,leaderboard,playerName}:{result:PuttResult|null;
 
 // The green, from above: the hole, the safe-zone ring around it and the ball. Units are stat points;
 // a short putt stops below the hole, a long one runs past it.
-const PUTT_K = 6.4           // px per point: the ±10 ring is 64px
-const PUTT_HOLE = {x:150, y:104}
-const PUTT_TEE  = {x:150, y:238}
+// Putting strip (2026-12-26): one lane, the ball starts at 0 and rolls up to its value; the hole sits at
+// the target with the safe zone marked as a band, markers every 5
+const PUTT_TOP = 32           // the strip runs 0–32: the furthest edge of any zone is 20 + 10
+const STRIP = {w:96, h:440, pad:22}
 // A putt rolls for this long; the result waits until the ball stops
 const PUTT_ROLL_MS = 2200
 const PUTT_CSS = `
   .fg-putt-ball { transition: transform ${PUTT_ROLL_MS}ms cubic-bezier(.22,.61,.36,1); }
-  .fg-putt-ring { transition: r .5s cubic-bezier(.2,.8,.2,1); }
-  .fg-putt-dots { display:flex; gap:5px; justify-content:center; }
-  .fg-putt-dot { width:22px; height:6px; border-radius:3px; background:rgb(255 255 255 / .1); }
+  .fg-putt-band { transition: y .5s cubic-bezier(.2,.8,.2,1), height .5s cubic-bezier(.2,.8,.2,1); }
+  .fg-putt-dots { display:flex; gap:4px; }
+  .fg-putt-dot { flex:1; height:5px; border-radius:3px; background:rgb(255 255 255 / .1); }
   .fg-putt-dot[data-s="made"] { background:var(--color-success); }
   .fg-putt-dot[data-s="miss"] { background:var(--color-error); }
   .fg-putt-dot[data-s="now"] { background:rgb(255 255 255 / .55); }
-  @media (prefers-reduced-motion: reduce) { .fg-putt-ball, .fg-putt-ring { transition: none; } }
+  .fg-putt-lay { display:grid; grid-template-columns:minmax(0,1fr) 96px; gap:14px; align-items:start; }
+  @media (min-width:700px) { .fg-putt-lay { grid-template-columns:minmax(0,1fr) 120px; } }
+  @media (prefers-reduced-motion: reduce) { .fg-putt-ball, .fg-putt-band { transition: none; } }
 `
 
-function PuttGreen({zone,shot,target,idx}:{zone:number;shot:PuttShotRec|null;target:number;idx:number}){
-  // Off by d: past the hole if over the target, short if under; a slight drift so misses read as misses
-  let x = PUTT_TEE.x, y = PUTT_TEE.y
-  if(shot){
-    const over = shot.value>target
-    const d = Math.min(shot.distance, 19)
-    const drift = shot.distance===0 ? 0 : ((idx*7)%5-2)*2.2
-    x = PUTT_HOLE.x + drift
-    y = PUTT_HOLE.y + (over ? -d : d) * PUTT_K
-  }
-  const holed = shot?.distance===0
+function PuttStrip({zone,shot,target,idx}:{zone:number;shot:PuttShotRec|null;target:number;idx:number}){
+  const {w,h,pad}=STRIP
+  const yOf=(v:number)=>h-pad-Math.max(-1,Math.min(v,PUTT_TOP+1))/PUTT_TOP*(h-2*pad)
+  const lo=Math.max(0,target-zone), hi=Math.min(PUTT_TOP,target+zone)
+  const holed=shot?.distance===0
+  const by=shot?yOf(shot.value):yOf(0)
+  const marks=Array.from({length:PUTT_TOP/5+1},(_,i)=>i*5).filter(v=>v<=PUTT_TOP)
   return(
-    <svg viewBox="0 0 300 260" width="100%" style={{display:'block',maxHeight:'38vh'}} role="img"
-      aria-label={shot?`Putt ${shot.made?'made':'missed'}, ${shot.distance} off`:`Safe zone plus or minus ${zone} around the hole`}>
-      <defs>
-        <radialGradient id="fgPuttGreen" cx="50%" cy="40%" r="65%">
-          <stop offset="0" stopColor="#3f9a5c"/><stop offset="1" stopColor="#25683d"/>
-        </radialGradient>
-        <pattern id="fgPuttMow" width="300" height="36" patternUnits="userSpaceOnUse">
-          <rect width="300" height="18" fill="rgb(255 255 255 / .035)"/>
-        </pattern>
-      </defs>
-      <ellipse cx="150" cy="132" rx="146" ry="126" fill="#1d5332"/>
-      <ellipse cx="150" cy="132" rx="138" ry="119" fill="url(#fgPuttGreen)"/>
-      <ellipse cx="150" cy="132" rx="138" ry="119" fill="url(#fgPuttMow)"/>
-      <circle className="fg-putt-ring" cx={PUTT_HOLE.x} cy={PUTT_HOLE.y} r={zone*PUTT_K} fill="rgb(255 255 255 / .09)" stroke="rgb(255 255 255 / .6)" strokeWidth="1.4" strokeDasharray="4 4"/>
-      <text x={PUTT_HOLE.x + zone*PUTT_K + 5} y={PUTT_HOLE.y + 4} fontSize="11" fontWeight="800" fill="rgb(255 255 255 / .75)">±{zone}</text>
-      <circle cx={PUTT_HOLE.x} cy={PUTT_HOLE.y} r="5.5" fill="#06100a"/>
-      <circle cx={PUTT_HOLE.x} cy={PUTT_HOLE.y-0.8} r="5.5" fill="none" stroke="rgb(0 0 0 / .35)" strokeWidth="1"/>
-      <g key={idx} className="fg-putt-ball" style={{transform:`translate(${x}px, ${y}px)`}}>
-        {!holed&&<ellipse cx="1.2" cy="2.4" rx="4.6" ry="2.6" fill="rgb(0 0 0 / .28)"/>}
-        <circle r={holed?3.4:4.6} fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/>
+    <svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{display:'block',maxHeight:'70vh'}} role="img" data-testid="putt-strip"
+      aria-label={shot?`Putt ${shot.made?'made':'missed'}: rolled ${shot.value}, ${shot.distance} off`:`Hole at ${target}, safe from ${lo} to ${hi}`}>
+      <defs><pattern id="fgPuttMow" width={w} height="30" patternUnits="userSpaceOnUse"><rect width={w} height="15" fill="rgb(255 255 255 / .035)"/></pattern></defs>
+      <rect x="1" y="1" width={w-2} height={h-2} rx="12" fill="#1d5332"/>
+      <rect x="14" y="1" width={w-28} height={h-2} fill="#2f7d4a"/>
+      <rect x="14" y="1" width={w-28} height={h-2} fill="url(#fgPuttMow)"/>
+      <rect className="fg-putt-band" x="14" y={yOf(hi)} width={w-28} height={yOf(lo)-yOf(hi)} fill="rgb(255 255 255 / .13)"/>
+      {[lo,hi].map((v,i)=><line key={i} x1="14" x2={w-14} y1={yOf(v)} y2={yOf(v)} stroke="#fff" strokeOpacity=".7" strokeWidth="1.2" strokeDasharray="3 3"/>)}
+      {marks.map(v=><g key={v}>
+        <line x1={w-14} x2={w-8} y1={yOf(v)} y2={yOf(v)} stroke="#fff" strokeOpacity=".45"/>
+        <text x={w-17} y={yOf(v)+3.5} textAnchor="end" fontSize="9" fontWeight="700" fill="#fff" fillOpacity=".55">{v}</text>
+      </g>)}
+      <text x="18" y={yOf(hi)-4} fontSize="9.5" fontWeight="800" fill="#fff" fillOpacity=".85">±{zone}</text>
+      <circle cx={w/2-4} cy={yOf(target)} r="5.5" fill="#06100a"/>
+      <circle cx={w/2-4} cy={yOf(target)-0.8} r="5.5" fill="none" stroke="rgb(0 0 0 / .35)" strokeWidth="1"/>
+      <g key={idx} className="fg-putt-ball" style={{transform:`translate(${w/2-4}px, ${by}px)`}}>
+        {!holed&&<ellipse cx="1.2" cy="2.4" rx="4.4" ry="2.4" fill="rgb(0 0 0 / .28)"/>}
+        <circle r={holed?3.4:4.4} fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/>
       </g>
     </svg>
   )
@@ -7607,55 +7608,62 @@ function PuttScreen({game,search,valueOf,loading,onFinish}:{
     setLast(null); setInput(''); setPicked(null); setSugg([])
   }
 
+  const pts = shots.reduce((t,sh,i)=>t+(sh.made?puttPoints(i):0),0)
+  const label:React.CSSProperties = {fontSize:10,fontWeight:800,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}
   return(
     <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'14px 18px 24px'}} data-testid="putt-screen">
       <style>{PICK_CSS}{RESULT_CSS}{PUTT_CSS}</style>
-      <div style={{maxWidth:460,margin:'0 auto',display:'flex',flexDirection:'column',gap:12}}>
-        <div>
-          <div className="fg-putt-dots" aria-hidden="true">
-            {game.putts.map((_,i)=><span key={i} className="fg-putt-dot" data-s={i<shots.length?(shots[i].made?'made':'miss'):i===idx?'now':undefined}/>)}
-          </div>
-          <div style={{textAlign:'center',fontSize:11,fontWeight:800,color:'rgba(255,255,255,.45)',textTransform:'uppercase',letterSpacing:'.08em',marginTop:8}} data-testid="putt-progress">
-            Putt {idx+1} of {PUTT_ROUNDS} · {shots.filter(s=>s.made).length} made
-          </div>
-        </div>
-
-        <div style={{background:'var(--color-paper-2)',border:'1px solid var(--color-rule)',borderRadius:16,padding:'14px 16px'}}>
-          <div style={{fontSize:15,fontWeight:800,color:'var(--color-ink)',lineHeight:1.3}} data-testid="putt-question">{putt.cat.label}</div>
-          <div style={{display:'flex',gap:18,marginTop:10}}>
-            <div><div style={{fontSize:10,fontWeight:800,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}}>Target</div>
-              <div style={{fontSize:28,fontWeight:900,color:'var(--color-ink)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}} data-testid="putt-target">{putt.target}</div></div>
-            <div><div style={{fontSize:10,fontWeight:800,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}}>Safe zone</div>
-              <div style={{fontSize:28,fontWeight:900,color:'var(--color-accent-2-text)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}}>±{putt.zone}</div></div>
-          </div>
-        </div>
-
-        <PuttGreen zone={putt.zone} shot={last} target={putt.target} idx={idx} />
-
-        {last&&rolling ? (
-          <div data-testid="putt-rolling" style={{textAlign:'center',padding:'18px 0',fontSize:13,fontWeight:700,color:'var(--color-muted)'}}>
-            {last.name} · {last.value}
-          </div>
-        ) : last ? (
-          <div className="fg-res" data-tone={last.made?'success':'error'} data-testid="putt-result">
-            <div>
-              <div className="fg-res-head">{last.made?(last.distance===0?'In the hole':'Made'):'Missed'}</div>
-              <div className="fg-res-sub">{last.made?`${last.distance} off, inside ±${putt.zone}`:`${last.distance} off, outside ±${putt.zone} · counts ${PUTT_MISS}`}</div>
+      <div style={{maxWidth:560,margin:'0 auto'}} className="fg-putt-lay">
+        <div style={{display:'flex',flexDirection:'column',gap:14,minWidth:0}}>
+          <div>
+            <div style={label}>Daily challenge</div>
+            <div style={{fontSize:22,fontWeight:800,color:'var(--color-ink)',letterSpacing:'-.02em',marginTop:2}}>Putting gauntlet</div>
+            <div className="fg-putt-dots" aria-hidden="true" style={{marginTop:10}}>
+              {game.putts.map((_,i)=><span key={i} className="fg-putt-dot" data-s={i<shots.length?(shots[i].made?'made':'miss'):i===idx?'now':undefined}/>)}
             </div>
-            <div className="fg-res-rows">
-              <div className="fg-res-row"><span>{last.name}</span><span className={last.value===0?'fg-res-zero':undefined}>{last.value}</span></div>
+            <div style={{fontSize:12,fontWeight:700,color:'var(--color-muted)',marginTop:7}} data-testid="putt-progress">
+              Putt {idx+1} of {PUTT_ROUNDS} · {pts} pts
             </div>
-            <button className="fg-res-btn" autoFocus onClick={next} data-testid="putt-next">{done?'Finish Gauntlet':'Next Putt'}</button>
           </div>
-        ) : (
-          <div style={{display:'flex',flexDirection:'column',gap:10}}>
-            <PlayerInputRow idx={0} value={input} confirmed={!!picked} suggestions={sugg} loading={loading} placeholder="Pick a player"
-              onChange={v=>{ setInput(v); setPicked(null); setSugg(v.length<2?[]:search(v)) }}
-              onConfirm={n=>{ setInput(n); setPicked(n); setSugg([]) }}
-              onClear={()=>{ setInput(''); setPicked(null); setSugg([]) }} />
-            <button className="fg-res-btn" onClick={putIt} disabled={!picked} data-testid="putt-go" style={{opacity:picked?1:.45}}>Putt</button>
+
+          <div style={{borderTop:'1px solid var(--color-rule)',paddingTop:12}}>
+            <div style={{...label,color:'var(--color-accent-2-text)'}}>Worth {puttPoints(idx)} {puttPoints(idx)===1?'point':'points'}</div>
+            <div style={{fontSize:17,fontWeight:800,color:'var(--color-ink)',lineHeight:1.3,marginTop:4}} data-testid="putt-question">{putt.cat.label}</div>
+            <div style={{display:'flex',gap:20,marginTop:10}}>
+              <div><div style={label}>Target</div>
+                <div style={{fontSize:26,fontWeight:900,color:'var(--color-ink)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}} data-testid="putt-target">{putt.target}</div></div>
+              <div><div style={label}>Safe zone</div>
+                <div style={{fontSize:26,fontWeight:900,color:'var(--color-ink)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}}>±{putt.zone}</div></div>
+            </div>
           </div>
-        )}
+
+          {last&&rolling ? (
+            <div data-testid="putt-rolling" style={{padding:'14px 0',fontSize:13,fontWeight:700,color:'var(--color-muted)'}}>
+              {last.name} · {last.value}
+            </div>
+          ) : last ? (
+            <div className="fg-res" data-tone={last.made?'success':'error'} data-testid="putt-result">
+              <div>
+                <div className="fg-res-head">{last.made?(last.distance===0?'In the hole':'Made'):'Missed'}{last.made?` · +${puttPoints(idx)}`:''}</div>
+                <div className="fg-res-sub">{last.made?`${last.distance} off, inside ±${putt.zone}`:`${last.distance} off, outside ±${putt.zone} · counts ${PUTT_MISS}`}</div>
+              </div>
+              <div className="fg-res-rows">
+                <div className="fg-res-row"><span>{last.name}</span><span className={last.value===0?'fg-res-zero':undefined}>{last.value}</span></div>
+              </div>
+              <button className="fg-res-btn" autoFocus onClick={next} data-testid="putt-next">{done?'Finish Gauntlet':'Next Putt'}</button>
+            </div>
+          ) : (
+            <div style={{display:'flex',flexDirection:'column',gap:10}}>
+              <div style={label}>Pick a player</div>
+              <PlayerInputRow idx={0} value={input} confirmed={!!picked} suggestions={sugg} loading={loading} placeholder="Player"
+                onChange={v=>{ setInput(v); setPicked(null); setSugg(v.length<2?[]:search(v)) }}
+                onConfirm={n=>{ setInput(n); setPicked(n); setSugg([]) }}
+                onClear={()=>{ setInput(''); setPicked(null); setSugg([]) }} />
+              <button className="fg-res-btn" onClick={putIt} disabled={!picked} data-testid="putt-go" style={{opacity:picked?1:.45}}>Putt</button>
+            </div>
+          )}
+        </div>
+        <div style={{position:'sticky',top:12}}><PuttStrip zone={putt.zone} shot={last} target={putt.target} idx={idx} /></div>
       </div>
     </div>
   )

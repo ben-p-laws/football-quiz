@@ -35,17 +35,25 @@ export function scorePutt(value: number, target: number, i: number): PuttShot {
   return { distance, made: distance <= puttZone(i) }
 }
 
-export function puttTotals(shots: PuttShot[]): { made: number; totalDistance: number } {
+// Points (2026-12-26): each level is worth one more than the last, putt 1 = 1 … putt 10 = 10, 55 in all
+export const puttPoints = (i: number) => i + 1
+export const PUTT_MAX_POINTS = PUTT_ROUNDS * (PUTT_ROUNDS + 1) / 2
+
+// shots in putt order, so a shot's place gives its level
+export function puttTotals(shots: PuttShot[]): { made: number; points: number; totalDistance: number } {
   return {
     made: shots.filter(s => s.made).length,
+    points: shots.reduce((t, s, i) => t + (s.made ? puttPoints(i) : 0), 0),
     totalDistance: shots.reduce((t, s) => t + (s.made ? s.distance : PUTT_MISS), 0),
   }
 }
 
-type Row = { made: number; total_distance: number }
-const better = (a: Row, b: Row) => a.made !== b.made ? b.made - a.made : a.total_distance - b.total_distance
+// points is missing on rows saved before points existed; those rank by putts made
+type Row = { made: number; points?: number | null; total_distance: number }
+const score = (r: Row) => r.points ?? r.made
+const better = (a: Row, b: Row) => score(a) !== score(b) ? score(b) - score(a) : a.total_distance - b.total_distance
 
-// Positions for any order of rows: more made first, then less distance; identical scores share a rank
+// Positions for any order of rows: more points first, then less distance; identical scores share a rank
 export function puttRanks(rows: Row[]): number[] {
   return rows.map(r => 1 + rows.filter(o => better(o, r) < 0).length)
 }
@@ -54,9 +62,12 @@ export function sortPuttRows<T extends Row>(rows: T[]): T[] {
   return [...rows].sort(better)
 }
 
-export function validPuttEntry(made: number, totalDistance: number): boolean {
-  return Number.isInteger(made) && Number.isInteger(totalDistance)
-    && made >= 0 && made <= PUTT_ROUNDS && totalDistance >= 0 && totalDistance <= PUTT_ROUNDS * PUTT_MISS
+// points must be reachable with that many putts made: at least the lowest levels, at most the highest
+export function validPuttEntry(made: number, totalDistance: number, points: number): boolean {
+  if (![made, totalDistance, points].every(Number.isInteger)) return false
+  if (made < 0 || made > PUTT_ROUNDS || totalDistance < 0 || totalDistance > PUTT_ROUNDS * PUTT_MISS) return false
+  const least = made * (made + 1) / 2, most = made * (2 * PUTT_ROUNDS - made + 1) / 2
+  return points >= least && points <= most
 }
 
 // Each putt asks about one league only: 7 of the 10 the Premier League (league 0 in TOP5_LEAGUES),

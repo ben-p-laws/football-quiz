@@ -3,7 +3,7 @@ export {}
 // Putting gauntlet: 10 putts, one pick each, target 10–20, safe zone ±10 down to ±1,
 // a miss fails the hole and counts 10 towards the tiebreak (spec 2026-12-23).
 const P = './putt.ts'
-const { PUTT_ROUNDS, PUTT_MISS, PUTT_PL_COUNT, puttLeagues, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks, validPuttEntry } =
+const { PUTT_ROUNDS, PUTT_MISS, PUTT_MAX_POINTS, PUTT_PL_COUNT, puttLeagues, puttPoints, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks, validPuttEntry } =
   (await import(P)) as typeof import('./putt')
 
 let fail = 0, pass = 0
@@ -25,10 +25,20 @@ ok(JSON.stringify(scorePutt(13,14,9))==='{"distance":1,"made":true}','±1 on the
 ok(scorePutt(12,14,9).made===false,'2 off on the last putt misses')
 const t=puttTotals([{distance:0,made:true},{distance:3,made:true},{distance:40,made:false},{distance:11,made:false}])
 ok(t.made===2 && t.totalDistance===23,'misses count 10, made putts their distance')
-const r=puttRanks([{made:9,total_distance:20},{made:9,total_distance:12},{made:10,total_distance:40},{made:9,total_distance:12}])
-ok(r.join()==='4,2,1,2','more made ranks first, then lower distance, full ties share')
-ok(validPuttEntry(10,0) && validPuttEntry(0,100) && validPuttEntry(7,33),'valid entries')
-ok(!validPuttEntry(11,0) && !validPuttEntry(-1,5) && !validPuttEntry(5,101) && !validPuttEntry(5.5,3) && !validPuttEntry(5,2.5),'out of range or fractions rejected')
+// Points (2026-12-26): putt 1 is worth 1, putt 2 worth 2 … putt 10 worth 10; 55 for all ten
+ok(puttPoints(0)===1 && puttPoints(4)===5 && puttPoints(9)===10,'each level is worth one more point')
+ok(PUTT_MAX_POINTS===55,'55 points for all ten')
+ok(t.points===3,'points are the levels made: putts 1 and 2 make 3')
+const late=puttTotals([{distance:20,made:false},{distance:20,made:false},{distance:0,made:true}])
+ok(late.points===3 && late.made===1,'making putt 3 alone is worth 3')
+const all10=puttTotals(Array.from({length:10},()=>({distance:0,made:true})))
+ok(all10.points===55 && all10.made===10,'all ten made scores 55')
+const r=puttRanks([{made:3,points:20,total_distance:50},{made:5,points:15,total_distance:30},{made:3,points:20,total_distance:40},{made:3,points:20,total_distance:50}])
+ok(r.join()==='2,4,1,2','more points rank first, then lower distance, full ties share')
+ok(puttRanks([{made:4,total_distance:30},{made:2,points:9,total_distance:10}]).join()==='2,1','older rows with no points rank by putts made')
+ok(validPuttEntry(10,0,55) && validPuttEntry(0,100,0) && validPuttEntry(1,90,10) && validPuttEntry(3,50,6),'valid entries')
+ok(!validPuttEntry(11,0,55) && !validPuttEntry(-1,5,0) && !validPuttEntry(5,101,30) && !validPuttEntry(5.5,3,20) && !validPuttEntry(5,2.5,20),'out of range or fractions rejected')
+ok(!validPuttEntry(1,90,11) && !validPuttEntry(3,50,5) && !validPuttEntry(3,50,28) && !validPuttEntry(2,60,56),'points that the putts made can\'t add up to are rejected')
 
 // One league per putt, 7 of 10 in the Premier League (league 0), the rest one other league each
 ok(PUTT_PL_COUNT===7,'7 PL putts')
