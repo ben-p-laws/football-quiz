@@ -26,6 +26,11 @@ const ICONS: Record<string, ReactNode> = {
 const Icon = ({ name, size = 20 }: { name: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
 )
+// Club crest, served from public/minimise-crests (one PNG per club id)
+const Crest = ({ id, size }: { id: string; size: number }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img className={s.crest} src={`/minimise-crests/${id}.png`} width={size} height={size} alt="" decoding="async" />
+)
 const Chevron = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
 )
@@ -233,11 +238,14 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
         score,
         player_slots: Object.entries(slots).map(([cat, a]) => ({ category: cat, id: a?.clubId, rank: a?.rank })),
       }),
-    }).then(() => fetchData())
+    }).then(r => { if (!r.ok) throw new Error(`save ${r.status}`); fetchData() })
+      .catch(() => setSubmitted(false)) // not saved (offline or refused)
   }
 
   function startGame() {
-    setGamePlayers(dealGame())
+    const deal = dealGame()
+    deal.forEach(p => { new Image().src = `/minimise-crests/${p.pid}.png` }) // so each crest is ready when its club comes up
+    setGamePlayers(deal)
     setCurrentIdx(0)
     setAssignments({})
     setLastFilled(null)
@@ -500,7 +508,10 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
 
         {!gameOver && (
           <section className={s.player} aria-live="polite" aria-label="Club to place">
-            <div ref={nameRef} key={`${spin}-${currentIdx}`} className={s.playerName} data-enter title={currentPlayer?.name}>{currentPlayer?.name ?? "…"}</div>
+            <div key={`${spin}-${currentIdx}`} className={s.dealt} data-enter>
+              {currentPlayer && <Crest id={currentPlayer.pid} size={30} />}
+              <div ref={nameRef} className={s.playerName} title={currentPlayer?.name}>{currentPlayer?.name ?? "…"}</div>
+            </div>
           </section>
         )}
 
@@ -538,7 +549,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
                 {icon}
                 <span className={s.laneText}>
                   <span className={s.laneLabel}>{cat.short}</span>
-                  <span className={s.lanePlayer}>{a.playerName}</span>
+                  <span className={s.laneClub}><Crest id={a.clubId} size={18} /><span className={s.lanePlayer}>{a.playerName}</span></span>
                 </span>
                 <span className={s.lanePts}>{rankText(a.rank)}</span>
               </div>
@@ -557,7 +568,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
           )}
 
           <div className={s.secRow}>
-            <h2 className={s.sec}>Leaderboard{username && <span className={s.secNote}> · {submitted ? "saved as" : "playing as"} {username}</span>}</h2>
+            <h2 className={s.sec}>Leaderboard</h2>
             <BoardToggle board={board} onChange={setBoard} />
           </div>
           <div className={s.group + " " + s.lbCompact}>

@@ -23,6 +23,9 @@ for (const c of CLUBS) {
   ok(c.altitude <= 3000, `${c.name}: altitude ${c.altitude}m plausible`)
   ok(c.instagram >= 10000, `${c.name}: instagram ${c.instagram} plausible`)
 }
+// Every club has its crest in public/minimise-crests (the game shows it on the card and in the lane)
+const { existsSync } = await import('node:fs')
+for (const c of CLUBS) ok(existsSync(new URL(`../public/minimise-crests/${c.id}.png`, import.meta.url)), `${c.name}: crest file`)
 ok(typeof CLUB_DATA_AS_OF.instagram === 'string' && CLUB_DATA_AS_OF.instagram.length > 0, 'Instagram snapshot is dated')
 
 console.log(`${pass} passed, ${fail} failed`)

@@ -179,8 +179,12 @@ button.row:active, label.row:active { background: rgba(255, 255, 255, .07); tran
   background: rgb(20 24 36);
   border: 1px solid rgba(255, 255, 255, .08);
 }
-.playerName { max-width: 100%; font-size: clamp(19px, 6.2vw, 23px); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.playerName[data-enter] { animation: nameIn .28s cubic-bezier(.2, .9, .3, 1); }
+.dealt { max-width: 100%; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dealt[data-enter] { animation: nameIn .28s cubic-bezier(.2, .9, .3, 1); }
+.crest { flex-shrink: 0; object-fit: contain; }
+.laneClub { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.lane[data-new] .laneClub .crest { animation: fadeIn .25s .25s both; }
+.playerName { min-width: 0; max-width: 100%; font-size: clamp(19px, 6.2vw, 23px); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes nameIn { from { opacity: 0; transform: translateY(5px); } }
 /* The name flying from the card into the lane you chose */
 .ghost { position: fixed; z-index: 50; margin: 0; pointer-events: none; transform-origin: left center; color: #fff; }
@@ -265,7 +269,7 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 .lanes[data-over] { gap: 3px; }
 .lanes[data-over] .lane { height: 34px; border-radius: 10px; }
 /* A placed club reads on one line, in play and at game over: label | club | rank */
-.lane[data-filled] .laneText { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.lane[data-filled] .laneText { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); align-items: center; gap: 8px; }
 .lane[data-filled] .laneLabel { font-size: 12px; }
 .lanes[data-over] .laneLabel { font-size: 12px; }
 .lanes[data-over] .lanePlayer { font-size: 14px; }
@@ -307,7 +311,7 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 
 @media (prefers-reduced-motion: reduce) {
   .row, .btn, .lane, .laneFill, .lane[data-filled] .laneFill, .chev, .loadRow, .loadRow b, .hudScore { transition: none; }
-  .menu, .playerName[data-enter], .restartIco[data-spin], .lane[data-new] .lanePlayer, .lane[data-new] .lanePts { animation: none; }
+  .menu, .dealt[data-enter], .restartIco[data-spin], .lane[data-new] .lanePlayer, .lane[data-new] .laneClub .crest, .lane[data-new] .lanePts { animation: none; }
   .btn:active, button.lane:active, .restartBtn:active { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -324,7 +328,6 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 .boardSwitch button[data-perfect] b { color: var(--mn-good); }
 .boardSwitch button:focus-visible { outline: 2px solid var(--mn-accent-text); outline-offset: 1px; }
 .overCard { margin-top: 8px; height: 44px; }
-.secNote { color: rgba(255, 255, 255, .35); }
 /* Board stays on screen at game over: short rows, label | club | rank */
 .lanes[data-over] .lane { height: 31px; padding: 0 12px; gap: 9px; }
 .lanes[data-over] .lanePts { font-size: 14px; }
