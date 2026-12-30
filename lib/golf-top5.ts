@@ -377,6 +377,34 @@ export function pickTop5PuttCategory(ix: Top5Index, target: number, league: numb
   return pick(ix, { stat: 'goals', leagues: [league], from: statStart('goals', [league]) }, namer)
 }
 
+// Chip-on (spec 2026-12-30): one career question for the whole run, with at least CHIP_NEAR_MIN
+// players within ±radius of the target so a run of 10 is possible but hard
+const CHIP_STATS: Top5Stat[] = ['goals', 'assists', 'goals_assists', 'yellow_cards', 'appearances']
+const CHIP_KINDS: [Top5Kind, number][] = [['all', 0.1], ['nat', 0.35], ['club', 0.35], ['cont', 0.1], ['letter', 0.1]]
+export const CHIP_NEAR_MIN = 15
+export function nearCount(ix: Top5Index, s: Top5Spec, target: number, radius: number): number {
+  let n = 0
+  for (const p of poolOf(ix, s)) if (Math.abs(valueOf(ix, p, s) - target) <= radius) n++
+  return n
+}
+export function pickTop5ChipCategory(ix: Top5Index, target: number, radius: number, league: number, namer: Namer): Top5Pick {
+  const clubs = LEAGUE_CLUBS[league].filter(c => ix.clubId.has(c))
+  const kindOf = () => { let r = random(); for (const [k, w] of CHIP_KINDS) { r -= w; if (r <= 0) return k } return 'all' as Top5Kind }
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const kind = kindOf(), stat = rand(CHIP_STATS)
+    const f: Partial<Top5Spec> = kind === 'nat' ? { nat: rand(ix.nations.slice(0, 30)) }
+      : kind === 'cont' ? { cont: rand(ix.continents) }
+      : kind === 'club' ? { club: rand(clubs) }
+      : kind === 'letter' ? { letter: rand(LETTERS) } : {}
+    if (Object.values(f).some(v => v == null)) continue
+    const leagues = [league]
+    const s: Top5Spec = { stat, leagues, from: statStart(stat, leagues), ...f }
+    if (nearCount(ix, s, target, radius) < CHIP_NEAR_MIN) continue
+    return pick(ix, s, namer)
+  }
+  return pick(ix, { stat: 'appearances', leagues: [league], from: statStart('appearances', [league]) }, namer)
+}
+
 // Bunker quiz: "How many La Liga goals did X score in 04/05?" for a well-known player of the selected leagues
 export function top5BunkerQuestion(ix: Top5Index): { q: string; answer: number } | null {
   for (const p of shuffle(ix.players).slice(0, 400)) {

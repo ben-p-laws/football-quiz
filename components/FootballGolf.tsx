@@ -8,9 +8,10 @@ import { type FilterSpec, type FilterKind, type ClubType, type CompScope, CLUB_T
 import { londonDate, streakFrom, missedDays, holesToRecord, DECAY_RATE, type HoleScore } from '@/lib/golf/weekly'
 import { PIN_HOLES, pinFormat, shotYards, pinTotal, countedShots } from '@/lib/golf/pin'
 import { driveSeed, driveRanks } from '@/lib/golf/drive'
+import { CHIP_ROUNDS, CHIP_ZONE, CHIP_MISS, chipTarget, chipSeed, scoreChip, chipTotals, chipRanks } from '@/lib/golf/chip'
 import { PUTT_ROUNDS, PUTT_MISS, PUTT_MAX_POINTS, puttPoints, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
-import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
+import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, pickTop5ChipCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
 
@@ -1007,7 +1008,13 @@ type PuttResult = {made:number;points?:number;totalDistance:number;shots:PuttSho
 // Points since 2026-12-26 (putt n is worth n); results saved before then only have putts made
 const puttScoreText = (r:{made:number;points?:number|null}) => r.points!=null ? `${r.points} pts` : `${r.made}/${PUTT_ROUNDS}`
 type PuttGame = {date:string;putts:{target:number;zone:number;cat:Category}[];shots:PuttShotRec[]}
-type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'pin'|'drive'|'putt'|'handicap'|'weekly'
+// Chip-on (spec 2026-12-30): one question, 10 chips onto an island green
+type ChipEntry = {player_name:string;made:number;total_distance:number}
+type ChipShotRec = {name:string;value:number;distance:number;made:boolean}
+type ChipResult = {made:number;totalDistance:number;shots:ChipShotRec[]}
+type ChipGame = {date:string;target:number;cat:Category}
+const chipScoreText = (r:{made:number}) => `${r.made}/${CHIP_ROUNDS}`
+type SetupStep = 'home'|'solo'|'vs-friend'|'tournament'|'pin'|'drive'|'putt'|'chip'|'handicap'|'weekly'
 
 // This device's place in a started 1v1 match, so a reload can resume it
 const H2H_ACTIVE_KEY = 'golf_h2h_active'
@@ -1063,7 +1070,7 @@ function calcNewBallState(result:ShotResult, remaining:number, pastPin:boolean):
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function FootballGolf(){
-  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-done'|'daily-round-done'|'drive-done'|'putt'|'putt-done'|'h2h-done'>('setup')
+  const [phase,setPhase]                 = useState<'setup'|'playing'|'done'|'daily-done'|'daily-round-done'|'drive-done'|'putt'|'putt-done'|'chip'|'chip-done'|'h2h-done'>('setup')
   const [tournamentMode,setTournamentMode]       = useState(false)
   const [tournamentId,setTournamentId]           = useState<string|null>(null)
   const [tournamentStartScore,setTournamentStartScore] = useState(-11)
@@ -1167,6 +1174,10 @@ export default function FootballGolf(){
   const [puttLeaderboard, setPuttLeaderboard]     = useState<PuttEntry[]>([])
   const [puttResult, setPuttResult]               = useState<PuttResult|null>(null)
   const [puttPlayerName, setPuttPlayerName]       = useState('')
+  const [chipGame, setChipGame]                   = useState<ChipGame|null>(null)
+  const [chipLeaderboard, setChipLeaderboard]     = useState<ChipEntry[]>([])
+  const [chipResult, setChipResult]               = useState<ChipResult|null>(null)
+  const [chipPlayerName, setChipPlayerName]       = useState('')
 
   // ── Multiplayer mode ───────────────────────────────────────────────────────
   const [multiMode, setMultiMode] = useState<MultiMode>('h2h-1v1')
@@ -2024,6 +2035,39 @@ export default function FootballGolf(){
     setPuttResult(null)
     setPuttGame({ date: today, putts, shots: [] })
     setPhase('putt')
+  }
+
+  async function startDailyChip(playerName: string) {
+    const today = new Date().toISOString().slice(0,10)
+    const stored = localStorage.getItem(`golf_daily_chip_${today}`)
+    const data = await fetch(`/api/golf-daily-chip?date=${today}`).then(r=>r.json()).catch(()=>({}))
+    setChipPlayerName(playerName)
+    setChipLeaderboard(data.leaderboard ?? [])
+    if (stored) { setChipResult(JSON.parse(stored)); setPhase('chip-done'); return }
+    await ensureTop5Data()
+    setGameLeagues(DAILY_LEAGUES)
+    const ix = top5IxRef.current
+    if (!ix) throw new Error('no data')
+    // One question and target for the whole run, the same for everyone
+    const target = chipTarget(today)
+    const pick = withRandom(seededRandom(chipSeed(today)), () => pickTop5ChipCategory(ix, target, CHIP_ZONE, DAILY_LEAGUES[0], TOP5_NAMER))
+    setChipResult(null)
+    setChipGame({ date: today, target, cat: top5Category(pick) })
+    setPhase('chip')
+  }
+
+  function finishChip(shots: ChipShotRec[]) {
+    const g = chipGame
+    if (!g) return
+    const { made, totalDistance } = chipTotals(shots)
+    const res: ChipResult = { made, totalDistance, shots }
+    setChipResult(res)
+    localStorage.setItem(`golf_daily_chip_${g.date}`, JSON.stringify(res))
+    fetch('/api/golf-daily-chip',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({date:g.date,playerName:chipPlayerName,deviceId:getDeviceId(),made,totalDistance})
+    }).then(r=>r.json()).then(d=>{ if(d.leaderboard) setChipLeaderboard(d.leaderboard) }).catch(()=>{})
+    setChipGame(null)
+    setPhase('chip-done')
   }
 
   function finishPutt(shots: PuttShotRec[]) {
@@ -3741,7 +3785,7 @@ export default function FootballGolf(){
   const lobbyUrl = useRef<string|null>(null)
   const goLobbyRef = useRef<()=>void>(()=>{})
   goLobbyRef.current = ()=>{
-    const live = phase==='playing' || phase==='putt' || h2hStep==='playing' || h2hStep==='lobby' || h2hStep==='waiting-host' || h2hStep==='waiting-guest'
+    const live = phase==='playing' || phase==='putt' || phase==='chip' || h2hStep==='playing' || h2hStep==='lobby' || h2hStep==='waiting-host' || h2hStep==='waiting-guest'
     if(live && !window.confirm('Leave this game and go back to the golf lobby?')){
       window.history.pushState(null,'',window.location.href); histPushed.current=true; return
     }
@@ -3750,6 +3794,7 @@ export default function FootballGolf(){
     if(phase==='daily-round-done'){setDailyRoundResult(null);setDailyRoundLeaderboard([])}
     if(phase==='drive-done'){setDriveResult(null);setDriveLeaderboard([])}
     if(phase==='putt-done'||phase==='putt'){setPuttResult(null);setPuttLeaderboard([]);setPuttGame(null)}
+    if(phase==='chip-done'||phase==='chip'){setChipResult(null);setChipLeaderboard([]);setChipGame(null)}
     if(driveMode) setDriveMode(false)
     if(h2hResuming) cancelH2HResume()
     else if(h2hStep!=='off'||phase==='h2h-done') leaveH2HMatch()
@@ -4114,13 +4159,17 @@ export default function FootballGolf(){
     </>)
   }
 
-  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDrive={startDailyDrive} onPutt={startDailyPutt} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
+  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDrive={startDailyDrive} onPutt={startDailyPutt} onChip={startDailyChip} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
   if(phase==='done')  return <><NavBar back={navBack} /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar back={navBack} /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
   if(phase==='drive-done')  return <><NavBar back={navBack} /><DriveDoneScreen result={driveResult} leaderboard={driveLeaderboard} playerName={drivePlayerName} /></>
   if(phase==='putt'&&puttGame)  return <><NavBar back={navBack} /><PuttScreen game={puttGame} loading={namesLoading} onFinish={finishPutt}
     search={q=>{ const n=normSearch(q); return allPlayerNames.filter((_,i)=>normalisedNames.current[i]?.includes(n)).slice(0,8) }}
     valueOf={(name,cat)=>cat.top5&&top5IxRef.current?top5Value(top5IxRef.current,name,cat.top5):0} /></>
+  if(phase==='chip'&&chipGame)  return <><NavBar back={navBack} /><ChipScreen game={chipGame} loading={namesLoading} onFinish={finishChip}
+    search={q=>{ const n=normSearch(q); return allPlayerNames.filter((_,i)=>normalisedNames.current[i]?.includes(n)).slice(0,12) }}
+    valueOf={(name,cat)=>cat.top5&&top5IxRef.current?top5Value(top5IxRef.current,name,cat.top5):0} /></>
+  if(phase==='chip-done')  return <><NavBar back={navBack} /><ChipDoneScreen result={chipResult} leaderboard={chipLeaderboard} playerName={chipPlayerName} /></>
   if(phase==='putt-done')  return <><NavBar back={navBack} /><PuttDoneScreen result={puttResult} leaderboard={puttLeaderboard} playerName={puttPlayerName} /></>
   if(phase==='daily-round-done')  return <><NavBar back={navBack} /><DailyRoundDoneScreen result={dailyRoundResult} leaderboard={dailyRoundLeaderboard} playerName={dailyRoundPlayerName} onBack={()=>{setDailyRoundResult(null);setDailyRoundLeaderboard([]);setPhase('setup')}} /></>
   if(!currentHole) return null
@@ -5455,6 +5504,8 @@ const LOBBY_ICON_PATHS = {
   podium:   <><path d="M3 20.5v-6h5.5v6z"/><path d="M8.5 20.5V8.5h7v12z" fill="currentColor" fillOpacity=".16"/><path d="M15.5 20.5v-4H21v4z"/></>,
   // A gauge with its needle
   dial:     <><path d="M3.6 17.2a8.4 8.4 0 0 1 16.8 0"/><path d="M3.6 17.2a8.4 8.4 0 0 1 4.6-7.5" strokeWidth="3" strokeOpacity=".35"/><path d="M12 8.8v1.3M6.1 11.3l.9.9M17.9 11.3l-.9.9"/><path d="m12 17.2 3.7-4.6"/><circle cx="12" cy="17.2" r="1.7" fill="currentColor" stroke="none"/></>,
+  // An island green in water, the ball on it
+  island:   <><path d="M2.5 19c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0" strokeOpacity=".45"/><ellipse cx="12" cy="11.5" rx="7.5" ry="4.8" fill="currentColor" fillOpacity=".16"/><path d="M12 11.5V4.2"/><path d="M12 4.6 16.5 6.4 12 8.2z" fill="currentColor" fillOpacity=".55"/><circle cx="8.4" cy="12.6" r="1.2" fill="currentColor" stroke="none"/></>,
   chevron:  <path d="m9.5 6 6 6-6 6"/>,
 }
 function LobbyIcon({name,size=18}:{name:keyof typeof LOBBY_ICON_PATHS;size?:number}){
@@ -6211,13 +6262,13 @@ function LobbyBoardCard({title,onClick}:{title:string;onClick:(e:React.MouseEven
   )
 }
 
-function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDrive,onPutt,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
+function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMode,selectedCourse,setSelectedCourse,numHoles,setNumHoles,tee,setTee,startHole,setStartHole,onStart,onH2H,onJoin,onDaily,onDrive,onPutt,onChip,sharedResult,onDismissShare,multiMode,setMultiMode,metaReady,dataError=false,onRetryData,onTournament,playerName,setPlayerName,dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
   courseMode:'random'|'real'; setCourseMode:(m:'random'|'real')=>void
   selectedCourse:string; setSelectedCourse:(c:string)=>void
   numHoles:number; setNumHoles:(n:any)=>void
   tee:Tee; setTee:(t:Tee)=>void
   startHole:number; setStartHole:(n:number)=>void
-  onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:(name:string)=>void|Promise<void>; onDrive:(name:string)=>void|Promise<void>; onPutt:(name:string)=>void|Promise<void>
+  onStart:()=>void; onH2H:()=>void; onJoin:()=>void; onDaily:(name:string)=>void|Promise<void>; onDrive:(name:string)=>void|Promise<void>; onPutt:(name:string)=>void|Promise<void>; onChip:(name:string)=>void|Promise<void>
   metaReady: boolean
   dataError?: boolean
   onRetryData?: ()=>void
@@ -6251,6 +6302,8 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
   const pinHuntStatus = pinHunt ? (pinHunt.isOob||pinHunt.distanceFromPin==null ? 'OOB' : pinHunt.distanceFromPin===0 ? 'Holed' : `${pinHunt.distanceFromPin} yds`) : null
   const dayDriveStatus = dayDrive ? `${dayDrive.distance} yds` : null
   const dayPuttStatus  = dayPutt ? puttScoreText(dayPutt) : null
+  const dayChip   = mounted ? readJSON<ChipResult>(`golf_daily_chip_${today}`) : null
+  const dayChipStatus  = dayChip ? chipScoreText(dayChip) : null
   const streak = device?.streak ?? 0
   const [weekly,setWeekly] = useState<WeeklyBoard|null>(null)
   const loadWeekly = useCallback(()=>{
@@ -6519,6 +6572,7 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
     setupStep==='pin'        ? {title:'Closest to the pin',sub:dayLabel,content:<DailyGate kind="pin" onPlay={onDaily} />} :
     setupStep==='drive'      ? {title:'Longest drive',sub:dayLabel,content:<DailyGate kind="drive" onPlay={onDrive} />} :
     setupStep==='putt'       ? {title:'Putting gauntlet',sub:dayLabel,content:<DailyGate kind="putt" onPlay={onPutt} />} :
+    setupStep==='chip'       ? {title:'Chip-on challenge',sub:dayLabel,content:<DailyGate kind="chip" onPlay={onChip} />} :
     null
 
   // ── Home screen ──────────────────────────────────────────────────────────────
@@ -6740,6 +6794,12 @@ function SetupScreen({step:setupStep,setStep:setSetupStep,courseMode,setCourseMo
             {dayPuttStatus&&<span className="fg-row-v" data-done>✓ {dayPuttStatus}</span>}
             <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
           </button>
+          <button className="fg-row" onClick={e=>openSetup('chip',e)} aria-label={`Chip-on challenge${dayChipStatus?`, played today: ${dayChipStatus}`:''}`}>
+            <span className="fg-ico"><LobbyIcon name="island" size={20}/></span>
+            <div className="fg-row-t" style={{flex:1,minWidth:0}}>Chip-on challenge</div>
+            {dayChipStatus&&<span className="fg-row-v" data-done>✓ {dayChipStatus}</span>}
+            <span className="fg-chev"><LobbyIcon name="chevron" size={14}/></span>
+          </button>
         </div>
 
         {/* Leaderboard */}
@@ -6819,21 +6879,22 @@ function DatasetPicker({dataMode,setDataMode,top5Leagues,setTop5Leagues}:{
 // ── Daily challenge screens ────────────────────────────────────────────────────
 
 // Daily challenges: today's card, your name and Tee off, inside the lobby sheet (2026-12-22)
-function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt';onPlay:(name:string)=>void|Promise<void>}){
+function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt'|'chip';onPlay:(name:string)=>void|Promise<void>}){
   const [name,setName] = useState(getSavedUsername)
   const [loading,setLoading] = useState(false)
   const [nameError,setNameError] = useState(false)
   const todayKey = new Date().toISOString().slice(0,10)
-  const storeKey = kind==='pin'?`golf_daily_${todayKey}`:kind==='drive'?`golf_daily_drive_${todayKey}`:`golf_daily_putt_${todayKey}`
+  const storeKey = kind==='pin'?`golf_daily_${todayKey}`:kind==='drive'?`golf_daily_drive_${todayKey}`:kind==='chip'?`golf_daily_chip_${todayKey}`:`golf_daily_putt_${todayKey}`
   const stored = typeof window!=='undefined' ? (()=>{ try{ return JSON.parse(localStorage.getItem(storeKey)??'null') }catch{ return null } })() : null
   const alreadyPlayed = !!stored
   // The rules as plain lines, one weight, left aligned (2026-12-23)
   const rules:[keyof typeof DG_ICONS,string][] = kind==='pin'
     ? (pinFormat(todayKey)==='five' ? [['flag','5 rounds'],['star','Your best 3 count'],['down','Lowest total wins']] : [['flag','One par 3, one tee shot'],['down','Closest to the pin wins']])
     : kind==='drive' ? [['people','One shot, pick 3 players'],['arc','No limit on distance'],['up','Highest total wins']]
+    : kind==='chip' ? [['flag','One question, 10 chips, a new player each'],['rings',`Land within ±${CHIP_ZONE} of the target to hit the green`],['check','Most chips on the green wins']]
     : [['flag','10 putts, one player each'],['rings','Safe zone shrinks from ±10 to ±1'],['star','Putt 1 is worth 1 point, putt 10 is worth 10'],['up','Most points wins']]
   const playedValue = !stored ? '' : kind==='pin' ? (stored.isOob||stored.distanceFromPin==null?'In the water':`${stored.distanceFromPin} yds`)
-    : kind==='drive' ? `${stored.distance} yds` : puttScoreText(stored)
+    : kind==='drive' ? `${stored.distance} yds` : kind==='chip' ? chipScoreText(stored) : puttScoreText(stored)
   function submit(){
     const n=name.trim()
     if(!n) return
@@ -6866,7 +6927,7 @@ function DailyGate({kind,onPlay}:{kind:'pin'|'drive'|'putt';onPlay:(name:string)
     <div className="fg-sheet-foot">
       {alreadyPlayed
         ? <button className="gs-cta2" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:'View Leaderboard →'}</button>
-        : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:kind==='putt'?'Start →':'Tee Off →'}</button>}
+        : <button className="gs-cta" data-testid="daily-setup-go" onClick={submit} disabled={!name.trim()||loading}>{loading?<GsLoading />:kind==='putt'||kind==='chip'?'Start →':'Tee Off →'}</button>}
     </div>
   </>)
 }
@@ -7541,6 +7602,9 @@ const PUTT_CSS = `
   .fg-putt-dot[data-s="now"] { background:rgb(255 255 255 / .55); }
   .fg-putt-lay { display:grid; grid-template-columns:minmax(0,1fr) 96px; gap:14px; align-items:start; }
   @media (min-width:700px) { .fg-putt-lay { grid-template-columns:minmax(0,1fr) 120px; } }
+  .fg-putt-lay.fg-chip-lay { grid-template-columns:minmax(0,1fr) 45%; }
+  .fg-chip-svg { display:block; width:100%; height:262px; border-radius:14px; }
+  @media (min-width:700px) { .fg-putt-lay.fg-chip-lay { grid-template-columns:minmax(0,1fr) 210px; } .fg-chip-svg { height:auto; } }
   @media (prefers-reduced-motion: reduce) { .fg-putt-ball, .fg-putt-band { transition: none; } }
 `
 
@@ -7664,6 +7728,221 @@ function PuttScreen({game,search,valueOf,loading,onFinish}:{
           )}
         </div>
         <div style={{position:'sticky',top:12}}><PuttStrip zone={putt.zone} shot={last} target={putt.target} idx={idx} /></div>
+      </div>
+    </div>
+  )
+}
+
+// Chip-on (spec 2026-12-30): an island green whose edge is the ±10 zone, water all round, the ball
+// chipped from a floating tee box. Made chips stay on the green; misses leave a ripple in the water.
+const ISLE = {cx:110, cy:108, r:64}
+const CHIP_K = ISLE.r / CHIP_ZONE      // px per point
+const CHIP_FLY_MS = 1300
+const CHIP_TEE = {x:110, y:262}
+const CHIP_CSS = `
+  .fg-chip-ball { transition: transform ${CHIP_FLY_MS}ms cubic-bezier(.3,.6,.35,1); }
+  .fg-chip-lob { animation: fg-chip-lob ${CHIP_FLY_MS}ms cubic-bezier(.3,.6,.35,1) both; transform-box: fill-box; transform-origin: center; }
+  @keyframes fg-chip-lob { 0% { transform: scale(1) } 45% { transform: scale(2.1) } 100% { transform: scale(1) } }
+  .fg-chip-splash { animation: fg-chip-splash 900ms ease-out both; transform-box: fill-box; transform-origin: center; }
+  @keyframes fg-chip-splash { 0% { transform: scale(.3); opacity: 1 } 100% { transform: scale(2.4); opacity: 0 } }
+  .fg-chip-wave { animation: fg-chip-wave 6s ease-in-out infinite alternate; }
+  @keyframes fg-chip-wave { from { transform: translateX(-6px) } to { transform: translateX(6px) } }
+  .fg-chip-used { display:flex; flex-wrap:wrap; gap:6px; }
+  .fg-chip-used span { font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgb(255 255 255 / .05); color:var(--color-muted); }
+  .fg-chip-used span[data-made] { color:#86efac; background:rgb(34 197 94 / .1); }
+  @media (prefers-reduced-motion: reduce) { .fg-chip-ball, .fg-chip-lob, .fg-chip-splash, .fg-chip-wave { transition:none; animation:none; } }
+`
+// Where chip i lands: long of the hole if over the target, short if under, fanned a little so dots don't stack
+function chipSpot(sh:{value:number;distance:number}, target:number, i:number){
+  const d = Math.min(sh.distance, CHIP_ZONE*1.6) * CHIP_K
+  const th = (((i*47)%70)-35) * Math.PI/180
+  const dir = sh.value>target ? -1 : 1
+  return { x: ISLE.cx + Math.sin(th)*d, y: ISLE.cy + dir*Math.cos(th)*d }
+}
+
+function ChipIsland({shots,last,flying,target}:{shots:ChipShotRec[];last:ChipShotRec|null;flying:boolean;target:number}){
+  const prev = last ? shots.slice(0,-1) : shots
+  const cur = last ? chipSpot(last, target, shots.length-1) : CHIP_TEE
+  const holed = last?.distance===0
+  return(
+    <svg viewBox="0 0 220 300" className="fg-chip-svg" preserveAspectRatio="xMidYMid slice" role="img" data-testid="chip-island"
+      aria-label={last?`Chip ${last.made?'on the green':'in the water'}: ${last.value}, ${last.distance} off`:`Island green: the hole at ${target}, the green from ${target-CHIP_ZONE} to ${target+CHIP_ZONE}`}>
+      <defs>
+        <linearGradient id="fgChipWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0b3a5c"/><stop offset="1" stopColor="#0f4d74"/></linearGradient>
+        <radialGradient id="fgChipGreen" cx="50%" cy="42%" r="60%"><stop offset="0" stopColor="#47a866"/><stop offset="1" stopColor="#2b7444"/></radialGradient>
+      </defs>
+      <rect x="1" y="1" width="218" height="298" rx="14" fill="url(#fgChipWater)"/>
+      <g className="fg-chip-wave" stroke="#fff" strokeOpacity=".09" strokeWidth="1.2" fill="none" strokeLinecap="round">
+        {[30,60,190,215,240,285].map((y,i)=><path key={y} d={`M${12+(i%2)*20} ${y}q10 -4 20 0t20 0M${130-(i%3)*14} ${y+9}q10 -4 20 0t20 0`}/>)}
+      </g>
+      {prev.filter(sh=>!sh.made).map((sh,i)=>{ const p=chipSpot(sh,target,shots.indexOf(sh)); return <circle key={'m'+i} cx={p.x} cy={p.y} r="4.5" fill="none" stroke="#fff" strokeOpacity=".3"/> })}
+      <ellipse cx={ISLE.cx} cy={ISLE.cy+5} rx={ISLE.r+9} ry={ISLE.r+7} fill="#06263c" opacity=".5"/>
+      <circle cx={ISLE.cx} cy={ISLE.cy} r={ISLE.r+6} fill="#d8c48a"/>
+      <circle cx={ISLE.cx} cy={ISLE.cy} r={ISLE.r} fill="url(#fgChipGreen)"/>
+      <circle cx={ISLE.cx} cy={ISLE.cy} r={ISLE.r*.5} fill="none" stroke="#fff" strokeOpacity=".12" strokeDasharray="3 3"/>
+      <text x={ISLE.cx} y={ISLE.cy-ISLE.r-12} textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff" fillOpacity=".8">±{CHIP_ZONE}</text>
+      <circle cx={ISLE.cx} cy={ISLE.cy} r="5" fill="#06100a"/>
+      <path d={`M${ISLE.cx} ${ISLE.cy}V${ISLE.cy-30}`} stroke="#f8fafc" strokeWidth="1.4"/>
+      <path d={`M${ISLE.cx} ${ISLE.cy-30}l13 4.5-13 4.5z`} fill="#22c55e"/>
+      <text x={ISLE.cx+16} y={ISLE.cy-17} fontSize="10" fontWeight="800" fill="#fff">{target}</text>
+      {prev.filter(sh=>sh.made).map((sh,i)=>{ const p=chipSpot(sh,target,shots.indexOf(sh)); return <circle key={'d'+i} cx={p.x} cy={p.y} r="2.8" fill="#fff" fillOpacity=".7"/> })}
+      {/* The floating tee box */}
+      <ellipse cx={CHIP_TEE.x} cy={CHIP_TEE.y+14} rx="36" ry="5" fill="none" stroke="#fff" strokeOpacity=".2"/>
+      <rect x={CHIP_TEE.x-30} y={CHIP_TEE.y} width="60" height="14" rx="3" fill="#5b3b22"/>
+      <rect x={CHIP_TEE.x-30} y={CHIP_TEE.y-8} width="60" height="10" rx="3" fill="#3f9a5c"/>
+      {last&&!last.made&&!flying&&<g key={'s'+shots.length}>
+        <circle className="fg-chip-splash" cx={cur.x} cy={cur.y} r="6" fill="none" stroke="#fff" strokeWidth="1.6"/>
+        <circle cx={cur.x} cy={cur.y} r="5" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="1.3"/>
+      </g>}
+      {!(last&&!last.made&&!flying)&&(
+        <g key={shots.length} className="fg-chip-ball" style={{transform:`translate(${cur.x}px, ${cur.y-(last?0:4)}px)`}}>
+          <g className={last?'fg-chip-lob':undefined}><circle r={holed&&!flying?3.2:4.2} fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/></g>
+        </g>
+      )}
+    </svg>
+  )
+}
+
+function ChipScreen({game,search,valueOf,loading,onFinish}:{
+  game:ChipGame; search:(q:string)=>string[]; valueOf:(name:string,cat:Category)=>number; loading:boolean
+  onFinish:(shots:ChipShotRec[])=>void
+}){
+  const [shots,setShots] = useState<ChipShotRec[]>([])
+  const [input,setInput] = useState('')
+  const [picked,setPicked] = useState<string|null>(null)
+  const [sugg,setSugg] = useState<string[]>([])
+  const [last,setLast] = useState<ChipShotRec|null>(null)
+  const [flying,setFlying] = useState(false)
+  useEffect(()=>{
+    if(!flying) return
+    const t=setTimeout(()=>setFlying(false), CHIP_FLY_MS+120)
+    return ()=>clearTimeout(t)
+  },[flying])
+  const idx = last ? shots.length-1 : shots.length
+  const done = shots.length===CHIP_ROUNDS
+  const made = shots.filter(sh=>sh.made).length
+  // A player can only be chipped once
+  const used = new Set(shots.map(sh=>sh.name))
+  const find = (q:string) => q.length<2 ? [] : search(q).filter(n=>!used.has(n)).slice(0,8)
+
+  function chipIt(){
+    if(!picked||last||used.has(picked)) return
+    const value = valueOf(picked, game.cat)
+    const r = scoreChip(value, game.target)
+    const rec = { name:picked, value, distance:r.distance, made:r.made }
+    setShots(sh=>[...sh,rec])
+    setLast(rec)
+    setFlying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  }
+  function next(){
+    if(done){ onFinish(shots); return }
+    setLast(null); setInput(''); setPicked(null); setSugg([])
+  }
+  const label:React.CSSProperties = {fontSize:10,fontWeight:800,color:'var(--color-muted)',textTransform:'uppercase',letterSpacing:'.08em'}
+  return(
+    <div style={{minHeight:'calc(100dvh - 56px)',background:'#0a0f1e',fontFamily:'inherit',padding:'14px 18px 24px'}} data-testid="chip-screen">
+      <style>{PICK_CSS}{RESULT_CSS}{PUTT_CSS}{CHIP_CSS}</style>
+      <div style={{maxWidth:600,margin:'0 auto'}}>
+      <div style={{paddingBottom:12,marginBottom:12,borderBottom:'1px solid var(--color-rule)'}}>
+        <div>
+          <div style={label}>Daily challenge</div>
+          <div style={{fontSize:22,fontWeight:800,color:'var(--color-ink)',letterSpacing:'-.02em',marginTop:2}}>Chip-on challenge</div>
+          <div className="fg-putt-dots" aria-hidden="true" style={{marginTop:10}}>
+            {Array.from({length:CHIP_ROUNDS},(_,i)=><span key={i} className="fg-putt-dot" data-s={i<shots.length?(shots[i].made?'made':'miss'):i===idx?'now':undefined}/>)}
+          </div>
+          <div style={{fontSize:12,fontWeight:700,color:'var(--color-muted)',marginTop:7}} data-testid="chip-progress">
+            Chip {idx+1} of {CHIP_ROUNDS} · {made} on the green
+          </div>
+        </div>
+      </div>
+      <div className="fg-putt-lay fg-chip-lay">
+        <div style={{display:'flex',flexDirection:'column',gap:14,minWidth:0}}>
+          <div>
+            <div style={label}>Every chip, one question</div>
+            <div style={{fontSize:17,fontWeight:800,color:'var(--color-ink)',lineHeight:1.3,marginTop:4}} data-testid="chip-question">{game.cat.label}</div>
+            <div style={{display:'flex',gap:20,marginTop:10}}>
+              <div><div style={label}>Target</div>
+                <div style={{fontSize:26,fontWeight:900,color:'var(--color-ink)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}} data-testid="chip-target">{game.target}</div></div>
+              <div><div style={label}>Green</div>
+                <div style={{fontSize:26,fontWeight:900,color:'var(--color-ink)',lineHeight:1.05,fontVariantNumeric:'tabular-nums'}}>±{CHIP_ZONE}</div></div>
+            </div>
+          </div>
+
+          {last&&flying ? (
+            <div data-testid="chip-flying" style={{padding:'14px 0',fontSize:13,fontWeight:700,color:'var(--color-muted)'}}>
+              {last.name} · {last.value}
+            </div>
+          ) : last ? (
+            <div className="fg-res" data-tone={last.made?'success':'error'} data-testid="chip-result">
+              <div>
+                <div className="fg-res-head">{last.made?(last.distance===0?'In the hole':'On the green'):'In the water'}</div>
+                <div className="fg-res-sub">{last.made?`${last.distance} off, inside ±${CHIP_ZONE}`:`${last.distance} off, outside ±${CHIP_ZONE} · counts ${CHIP_MISS}`}</div>
+              </div>
+              <div className="fg-res-rows">
+                <div className="fg-res-row"><span>{last.name}</span><span className={last.value===0?'fg-res-zero':undefined}>{last.value}</span></div>
+              </div>
+              <button className="fg-res-btn" autoFocus onClick={next} data-testid="chip-next">{done?'Finish':'Next Chip'}</button>
+            </div>
+          ) : (
+            <div style={{display:'flex',flexDirection:'column',gap:10}}>
+              <div style={label}>Pick a player</div>
+              <PlayerInputRow idx={0} value={input} confirmed={!!picked} suggestions={sugg} loading={loading} placeholder="Player"
+                onChange={v=>{ setInput(v); setPicked(null); setSugg(find(v)) }}
+                onConfirm={n=>{ setInput(n); setPicked(n); setSugg([]) }}
+                onClear={()=>{ setInput(''); setPicked(null); setSugg([]) }} />
+              <button className="fg-res-btn" onClick={chipIt} disabled={!picked} data-testid="chip-go" style={{opacity:picked?1:.45}}>Chip</button>
+            </div>
+          )}
+
+          {shots.length>0&&(
+            <div className="fg-chip-used" data-testid="chip-used" aria-label="Players chipped so far">
+              {shots.map(sh=><span key={sh.name} data-made={sh.made||undefined}>{sh.name.split(' ').slice(-1)[0]} {sh.value}</span>)}
+            </div>
+          )}
+        </div>
+        <div style={{position:'sticky',top:12}}><ChipIsland shots={shots} last={last} flying={flying} target={game.target} /></div>
+      </div>
+      </div>
+    </div>
+  )
+}
+
+function ChipDoneScreen({result,leaderboard,playerName}:{result:ChipResult|null;leaderboard:ChipEntry[];playerName:string}){
+  const ranks = chipRanks(leaderboard)
+  const mine = leaderboard.findIndex(e=>e.player_name===playerName)
+  const myRank = mine>=0 ? ranks[mine] : null
+  const made = result?.made ?? (mine>=0 ? leaderboard[mine].made : null)
+  const total = result?.totalDistance ?? (mine>=0 ? leaderboard[mine].total_distance : null)
+  return(
+    <div style={DAILY_WRAP} data-testid="chip-done">
+      <div style={{maxWidth:430,margin:'0 auto',display:'flex',flexDirection:'column'}}>
+        <DailyHeader title="Chip-on challenge" />
+        <div style={{background:'#111827',border:'2px solid #3b82f6',borderRadius:14,padding:'18px 20px',marginBottom:20,textAlign:'center'}}>
+          {made!=null ? (<>
+            <div style={DAILY_EYEBROW}>On the green</div>
+            <div style={{fontSize:40,fontWeight:900,color:made===CHIP_ROUNDS?'#22c55e':'#3b82f6',fontVariantNumeric:'tabular-nums'}}>{made}/{CHIP_ROUNDS}</div>
+            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)',marginTop:4}}>{total} total distance · misses count {CHIP_MISS}</div>
+            {result&&(
+              <div data-testid="chip-shots" style={{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:6,marginTop:12,textAlign:'left'}}>
+                {result.shots.map((sh,i)=>(
+                  <div key={i} aria-label={`Chip ${i+1}: ${sh.name}, ${sh.value}, ${sh.made?'on the green':'in the water'}`}
+                    style={{display:'flex',gap:6,alignItems:'center',padding:'6px 9px',borderRadius:9,border:`1px solid ${sh.made?'rgba(34,197,94,.5)':'rgba(239,68,68,.35)'}`,background:sh.made?'rgba(34,197,94,.12)':'transparent'}}>
+                    <span style={{flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontSize:12,fontWeight:700,color:sh.made?'#fff':'rgba(255,255,255,.5)'}}>{sh.name}</span>
+                    <span style={{fontSize:12,fontWeight:800,color:sh.made?'#fff':'rgba(255,255,255,.45)',fontVariantNumeric:'tabular-nums'}}>{sh.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {myRank&&<div style={{marginTop:10,fontSize:13,fontWeight:800,color:'#22c55e'}}>#{myRank} on today&apos;s leaderboard</div>}
+          </>) : (
+            <div style={{fontSize:13,color:'rgba(255,255,255,0.5)'}}>You&apos;ve already played today. Come back tomorrow!</div>
+          )}
+        </div>
+        <div style={DAILY_SEC}>Leaderboard</div>
+        <div style={{display:'flex',flexDirection:'column',gap:6}}>
+          {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
+          {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={chipScoreText(e)} sub={`${e.total_distance} off`} />)}
+        </div>
       </div>
     </div>
   )

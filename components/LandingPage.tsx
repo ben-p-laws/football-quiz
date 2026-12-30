@@ -84,8 +84,8 @@ function streakDone(key: string) {
 }
 
 // Football Golf dailies saved on this device today (FootballGolf keys them by the UTC date)
-const GOLF_DAILIES = ['golf_daily_', 'golf_daily_drive_', 'golf_daily_putt_']
-const DAILY_NAMES: [string, string][] = [['Closest to the pin', 'Closest to pin'], ['Longest drive', 'Longest drive'], ['Putting gauntlet', 'Putting']]
+const GOLF_DAILIES = ['golf_daily_', 'golf_daily_drive_', 'golf_daily_putt_', 'golf_daily_chip_']
+const DAILY_NAMES: [string, string][] = [['Closest to the pin', 'Closest to pin'], ['Longest drive', 'Longest drive'], ['Putting gauntlet', 'Putting'], ['Chip-on challenge', 'Chip-on']]
 function golfDailiesPlayed() {
   const d = new Date().toISOString().slice(0, 10)
   return GOLF_DAILIES.filter(k => readJSON(k + d) != null)
