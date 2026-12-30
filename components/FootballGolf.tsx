@@ -7740,9 +7740,18 @@ const CHIP_K = ISLE.r / CHIP_ZONE      // px per point
 const CHIP_FLY_MS = 1300
 const CHIP_TEE = {x:110, y:262}
 const CHIP_CSS = `
-  .fg-chip-ball { transition: transform ${CHIP_FLY_MS}ms cubic-bezier(.3,.6,.35,1); }
-  .fg-chip-lob { animation: fg-chip-lob ${CHIP_FLY_MS}ms cubic-bezier(.3,.6,.35,1) both; transform-box: fill-box; transform-origin: center; }
-  @keyframes fg-chip-lob { 0% { transform: scale(1) } 45% { transform: scale(2.1) } 100% { transform: scale(1) } }
+  /* Flight: the ground track runs tee to landing spot at a steady pace while the ball rises and drops above
+     its shadow, so it reads as a lob seen from above */
+  .fg-chip-fly { animation: fg-chip-fly ${CHIP_FLY_MS}ms linear both; }
+  @keyframes fg-chip-fly { from { transform: translate(var(--fx), var(--fy)) } to { transform: translate(var(--tx), var(--ty)) } }
+  .fg-chip-arc { animation: fg-chip-arc ${CHIP_FLY_MS}ms both; }
+  @keyframes fg-chip-arc {
+    0% { transform: translateY(-4px) scale(1); animation-timing-function: cubic-bezier(.33,.67,.6,1) }
+    50% { transform: translateY(-42px) scale(1.9); animation-timing-function: cubic-bezier(.4,0,.67,.33) }
+    100% { transform: translateY(0) scale(1) }
+  }
+  .fg-chip-shadow { animation: fg-chip-shadow ${CHIP_FLY_MS}ms ease-in-out both; transform-box: fill-box; transform-origin: center; }
+  @keyframes fg-chip-shadow { 0%,100% { transform: scale(1); opacity: .35 } 50% { transform: scale(.55); opacity: .15 } }
   .fg-chip-splash { animation: fg-chip-splash 900ms ease-out both; transform-box: fill-box; transform-origin: center; }
   @keyframes fg-chip-splash { 0% { transform: scale(.3); opacity: 1 } 100% { transform: scale(2.4); opacity: 0 } }
   .fg-chip-wave { animation: fg-chip-wave 6s ease-in-out infinite alternate; }
@@ -7750,7 +7759,7 @@ const CHIP_CSS = `
   .fg-chip-used { display:flex; flex-wrap:wrap; gap:6px; }
   .fg-chip-used span { font-size:12px; font-weight:700; padding:4px 8px; border-radius:999px; background:rgb(255 255 255 / .05); color:var(--color-muted); }
   .fg-chip-used span[data-made] { color:#86efac; background:rgb(34 197 94 / .1); }
-  @media (prefers-reduced-motion: reduce) { .fg-chip-ball, .fg-chip-lob, .fg-chip-splash, .fg-chip-wave { transition:none; animation:none; } }
+  @media (prefers-reduced-motion: reduce) { .fg-chip-fly, .fg-chip-arc, .fg-chip-shadow, .fg-chip-splash, .fg-chip-wave { animation:none; } }
 `
 // Where chip i lands: long of the hole if over the target, short if under, fanned a little so dots don't stack
 function chipSpot(sh:{value:number;distance:number}, target:number, i:number){
@@ -7795,8 +7804,13 @@ function ChipIsland({shots,last,flying,target}:{shots:ChipShotRec[];last:ChipSho
         <circle cx={cur.x} cy={cur.y} r="5" fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="1.3"/>
       </g>}
       {!(last&&!last.made&&!flying)&&(
-        <g key={shots.length} className="fg-chip-ball" style={{transform:`translate(${cur.x}px, ${cur.y-(last?0:4)}px)`}}>
-          <g className={last?'fg-chip-lob':undefined}><circle r={holed&&!flying?3.2:4.2} fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/></g>
+        // A fresh key per flight so the keyframes replay; the tee ball has its own key so it never animates back
+        <g key={last?'fly'+shots.length:'tee'+shots.length} className={last?'fg-chip-fly':undefined}
+          style={{transform:`translate(${cur.x}px, ${cur.y}px)`, ...(last?{'--fx':`${CHIP_TEE.x}px`,'--fy':`${CHIP_TEE.y}px`,'--tx':`${cur.x}px`,'--ty':`${cur.y}px`}:{})} as React.CSSProperties}>
+          {last&&<ellipse className="fg-chip-shadow" rx="4" ry="2.2" cy="1.5" fill="#000" opacity=".35"/>}
+          <g className={last?'fg-chip-arc':undefined} style={last?undefined:{transform:'translateY(-4px)'}}>
+            <circle r={holed&&!flying?3.2:4.2} fill="#f8fafc" stroke="rgb(0 0 0 / .25)" strokeWidth=".8"/>
+          </g>
         </g>
       )}
     </svg>
