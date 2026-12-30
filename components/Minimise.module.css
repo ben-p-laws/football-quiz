@@ -272,7 +272,7 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 .lane[data-filled] .laneText { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); align-items: center; gap: 8px; }
 .lane[data-filled] .laneLabel { font-size: 12px; }
 .lanes[data-over] .laneLabel { font-size: 12px; }
-.lanes[data-over] .lanePlayer { font-size: 14px; }
+.lanes[data-over] .lanePlayer { font-size: 13px; font-weight: 500; letter-spacing: 0; color: rgba(255, 255, 255, .88); }
 .lanes[data-over] .lanePts { font-size: 15px; }
 .lanes[data-over] .laneFill::after { height: 2px; }
 .lanes[data-over] .laneIco svg { width: 16px; height: 16px; }
