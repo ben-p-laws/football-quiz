@@ -28,7 +28,7 @@ export const CLUBS: Club[] = [
   { id: "tottenham-hotspur", name: "Tottenham Hotspur", country: "England", trophies: 10, founded: 1882, capacity: 62850, attendance_pct: 0.65, fee_paid: 117, fee_received: 100, instagram: 16800000, altitude: 13 },
   { id: "athletic-bilbao", name: "Athletic Bilbao", country: "Spain", trophies: 32, founded: 1898, capacity: 53289, attendance_pct: 13.71, fee_paid: 32, fee_received: 80, instagram: 1800000, altitude: 20 },
   { id: "atletico-madrid", name: "Atlético Madrid", country: "Spain", trophies: 21, founded: 1903, capacity: 70813, attendance_pct: 1.75, fee_paid: 126, fee_received: 120, instagram: 17700000, altitude: 665 },
-  { id: "barcelona", name: "Barcelona", country: "Spain", trophies: 61, founded: 1899, capacity: 62652, attendance_pct: 2.63, fee_paid: 135, fee_received: 222, instagram: 149000000, altitude: 44 },
+  { id: "barcelona", name: "Barcelona", country: "Spain", trophies: 61, founded: 1899, capacity: 105000, attendance_pct: 2.63, fee_paid: 135, fee_received: 222, instagram: 149000000, altitude: 44 },
   { id: "celta-vigo", name: "Celta Vigo", country: "Spain", trophies: 0, founded: 1923, capacity: 24870, attendance_pct: 6.74, fee_paid: 13, fee_received: 40, instagram: 750000, altitude: 13 },
   { id: "elche", name: "Elche", country: "Spain", trophies: 0, founded: 1923, capacity: 33732, attendance_pct: 10.55, fee_paid: 5.5, fee_received: 16, instagram: 526000, altitude: 78 },
   { id: "espanyol", name: "Espanyol", country: "Spain", trophies: 4, founded: 1900, capacity: 40000, attendance_pct: 1.67, fee_paid: 20, fee_received: 28, instagram: 556000, altitude: 18 },
