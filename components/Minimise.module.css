@@ -1,7 +1,7 @@
 /* Minimise — same design language as the Football Golf lobby and the landing page:
    grouped lists, line icons, calm surfaces, logo-red pill buttons, concentric corners. */
 
-.page {
+.page, .embed {
   --mn-accent: var(--color-brand-red);
   --mn-accent-ink: #fff;
   --mn-accent-text: #ff6b70;     /* brand red is 4.1:1 on the background; this tint passes for text */
@@ -11,11 +11,12 @@
   --mn-ok: #a3e635;
   --mn-meh: #f5b544;
   --mn-bad: #ff6b70;
-  min-height: 100dvh;
-  background: #0a0f1e;
   color: #fff;
   font-family: inherit;
 }
+.page { min-height: 100dvh; background: #0a0f1e; }
+/* Inside the home page card the first section sits at the top */
+.embed .hero { margin-top: 0; }
 .wrap {
   width: 100%;
   max-width: 440px;
@@ -81,15 +82,17 @@ button.row:active, label.row:active { background: rgba(255, 255, 255, .07); tran
     rgb(20 24 36);
   border: 1px solid rgba(255, 255, 255, .08);
 }
-.heroBoard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.heroBoard { display: grid; gap: 5px; }   /* one tile a row, so full club names fit */
 .heroTile {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 10px; border-radius: 6px;   /* 20 card − 14 padding = 6: concentric */
   background: rgba(255, 255, 255, .05);
   border: 1px solid rgba(255, 255, 255, .07);
-  font-size: 12px; color: rgba(255, 255, 255, .75);
+  font-size: 14px; font-weight: 600; color: #fff;
   min-width: 0;
 }
+.heroCat { flex-shrink: 0; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .45); }
+.heroTile .rank { min-width: 30px; text-align: right; }
 .heroTile span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .heroTile b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .heroTile .rank { flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--mn-good); font-variant-numeric: tabular-nums; }
@@ -206,7 +209,7 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 .lane[data-q='2'] { --q: 163, 230, 53; }
 .lane[data-q='3'] { --q: 245, 181, 68; }
 .lane[data-q='4'] { --q: 251, 146, 60; }
-.lane[data-q='out'] { --q: 255, 107, 112; }
+.lane[data-q='5'], .lane[data-q='out'] { --q: 255, 107, 112; }
 /* Faint wash behind the text + a solid meter along the bottom edge: both are the points this pick cost */
 .laneFill {
   position: absolute; z-index: 0; left: 0; top: 0; bottom: 0;
@@ -259,7 +262,9 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 .saveBtn { min-height: 40px; padding: 0 18px; }   /* 16 card − 6 inset = 10 ≈ pill: concentric */
 .lanes[data-over] { gap: 3px; }
 .lanes[data-over] .lane { height: 34px; border-radius: 10px; }
-.lanes[data-over] .laneText { grid-template-columns: minmax(0, 102px) minmax(0, 1fr); align-items: baseline; gap: 8px; }
+/* A placed club reads on one line, in play and at game over: label | club | rank */
+.lane[data-filled] .laneText { grid-template-columns: minmax(0, 96px) minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.lane[data-filled] .laneLabel { font-size: 12px; }
 .lanes[data-over] .laneLabel { font-size: 12px; }
 .lanes[data-over] .lanePlayer { font-size: 14px; }
 .lanes[data-over] .lanePts { font-size: 15px; }
@@ -283,19 +288,6 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 .lbCompact .gap { padding: 0 14px 0 46px; line-height: 14px; }
 
 /* ── Loading ─────────────────────────────────────────────── */
-.loading { display: grid; place-items: center; min-height: 70dvh; }
-.loadBoard { width: 240px; display: grid; gap: 6px; }
-.loadRow {
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  padding: 8px 12px; border-radius: 10px;
-  background: var(--mn-surface); border: 1px solid var(--mn-line);
-  font-size: 12px; color: rgba(255, 255, 255, .45);
-  transition: border-color .25s;
-}
-.loadRow b { font-weight: 600; color: rgba(255, 255, 255, .15); transition: color .25s; }
-.loadRow[data-on] { border-color: rgba(255, 255, 255, .16); }
-.loadRow[data-on] b { color: #fff; }
-.loadText { margin-top: 14px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, .4); }
 
 /* Narrowest phones */
 @media (max-width: 359.98px) {
@@ -319,3 +311,23 @@ button.lane:focus-visible { outline: 2px solid var(--mn-accent-text); outline-of
 @media (prefers-reduced-transparency: reduce) {
   .menu { background: rgb(28 33 48); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+.rowNoteDim { color: rgba(255, 255, 255, .45); font-size: 12.5px; }
+/* Game over: score, then the two numbers it's judged against */
+/* Game over: one switch flips the board between your placement and the best one */
+.boardSwitch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 10px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .05); }
+.boardSwitch button { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: rgba(255, 255, 255, .55); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .2s, color .2s; }
+.boardSwitch button b { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; color: inherit; }
+.boardSwitch button[aria-pressed='true'] { background: rgba(255, 255, 255, .13); color: #fff; }
+.boardSwitch button[data-perfect] b { color: var(--mn-good); }
+.boardSwitch button:focus-visible { outline: 2px solid var(--mn-accent-text); outline-offset: 1px; }
+.overCard { margin-top: 8px; height: 44px; }
+.secNote { color: rgba(255, 255, 255, .35); }
+/* Board stays on screen at game over: short rows, label | club | rank */
+.lanes[data-over] .lane { height: 31px; padding: 0 12px; gap: 9px; }
+.lanes[data-over] .lanePts { font-size: 14px; }
+.wrap:has(.lanes[data-over]) .secRow { margin-top: 14px; }
+.wrap:has(.lanes[data-over]) .sec { margin-top: 0; }
+/* Shortcut numbers only where there's a keyboard */
+@media (hover: none) { .laneKey { display: none; } }
+.newBest { color: var(--mn-good); font-weight: 700; }

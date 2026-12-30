@@ -16,10 +16,15 @@ const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.Compone
     sub: 'Build the perfect footballer, one legend per skill. Ratings stay hidden until the end.',
     Lobby: dynamic(() => import('./Perfect10'), { ssr: false }),
   },
+  '/minimise': {
+    title: 'Minimise',
+    sub: 'Put 8 clubs where they rank highest. Lowest total wins.',
+    Lobby: dynamic(() => import('./MinimiseGame'), { ssr: false }),
+  },
 }
 
 // done: daily games only; the row shows Done ✓ once today's game is finished on this device
-// sheet: the row grows into a card on this page holding the game's lobby (testing on Perfect 10 first)
+// sheet: the row grows into a card on this page holding the game's lobby
 type Game = { name: string; desc: string; route: string; icon: ReactNode; done?: () => boolean; sheet?: true }
 
 // 24×24 line icons, drawn with currentColor
@@ -47,7 +52,7 @@ const SHOWN = 4
 
 const FOOTBALL: Game[] = [
   { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
-  { name: 'Minimise',        desc: 'Each player to their best stat',           route: '/minimise',         icon: I.minimise },
+  { name: 'Minimise',        desc: 'Each club to its best stat',               route: '/minimise',         icon: I.minimise, sheet: true },
   { name: 'FPL Draft',       desc: 'Draft the best FPL XI, a player a round',  route: '/fpl-draft',        icon: I.shirt },
   { name: 'Around the World in 80 Goals', desc: 'Cross the map with football knowledge', route: '/around-the-world', icon: I.globe },
   { name: 'Grid',            desc: 'A player for every row and column',       route: '/grid',             icon: I.grid,    done: gridDone },
