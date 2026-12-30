@@ -1,6 +1,6 @@
 'use client'
-// Perfect 10 — the Minimise design language: a dealt player card, ten lanes to place them in,
-// ratings hidden until the end, then your player's shape as a radar. Restart is one tap.
+// Perfect 10 — the Minimise design language: a dealt player card and a web of ten skills you tap to place
+// them in, ratings hidden until the end, when the web fills round with each score. Restart is one tap.
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PLAYERS, CATEGORIES, type P10Player } from '@/lib/perfect10-players'
 import { supabase } from '@/lib/supabase'
@@ -42,6 +42,86 @@ function Radar({ values, size = 220, step = N }: { values: number[]; size?: numb
   )
 }
 
+// ── Web: the board you play on and the result you see. Each spoke ends in a tip you tap to place the
+// dealt player; at the end the shape grows round the web, spoke by spoke, with each score at its tip.
+const PARTICLES = new Set(['van', 'de', 'del', 'der', 'di', 'da', 'dos', 'von', 'le', 'la', 'ten'])
+// Family name first (Korean order), so the last word isn't the one people know them by
+const SHORT: Record<string, string> = { 'Son Heung-min': 'Son', 'Park Ji-sung': 'Park' }
+function surname(name: string) {
+  if (SHORT[name]) return SHORT[name]
+  const w = name.replace(/\s*\(.*\)\s*/g, ' ').trim().split(/\s+/)
+  let i = w.length - 1
+  while (i > 0 && PARTICLES.has(w[i - 1].toLowerCase())) i--
+  return w.slice(i).join(' ')
+}
+// Eases each spoke's length toward its target, so the shape grows rather than jumps
+function useEased(targets: number[], ms = 420) {
+  const [cur, setCur] = useState(targets)
+  const ref = useRef(targets)
+  const key = targets.join(',')
+  useEffect(() => {
+    const goal = key.split(',').map(Number)
+    const from = ref.current.slice()
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const t0 = performance.now(); let raf = 0
+    const tick = (now: number) => {
+      const t = reduce ? 1 : Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3)
+      const next = goal.map((v, i) => from[i] + (v - from[i]) * e)
+      ref.current = next; setCur(next)
+      if (t < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [key, ms])
+  return cur
+}
+const WEB_R = 27, TIP_R = 41
+const spot = (i: number, r: number) => { const a = (-90 + i * 36) * Math.PI / 180; return [50 + r * Math.cos(a), 50 + r * Math.sin(a)] }
+function Web({ slots, step, revealing, deck, onPick }: {
+  slots: (P10Player | null)[]; step: number; revealing: boolean; deck: P10Player | null; onPick: (i: number) => void
+}) {
+  const vals = slots.map((p, i) => p ? p[CATEGORIES[i].key] : 0)
+  const shown = (i: number) => revealing && step > i
+  const eased = useEased(vals.map((v, i) => shown(i) ? v : 0))
+  const ring = (f: number) => CATEGORIES.map((_, i) => spot(i, WEB_R * f).join(',')).join(' ')
+  const shape = eased.map((v, i) => spot(i, WEB_R * v / 100).join(',')).join(' ')
+  return (
+    <div className={s.web} role="list" aria-label="Your player's skills">
+      <svg className={s.webSvg} viewBox="0 0 100 100" aria-hidden="true">
+        {[1, .75, .5].map(f => <polygon key={f} className={s.webRing} points={ring(f)} />)}
+        {CATEGORIES.map((_, i) => { const [x, y] = spot(i, WEB_R); return <line key={i} className={s.webSpoke} data-on={slots[i] ? '' : undefined} x1="50" y1="50" x2={x} y2={y} /> })}
+        <polygon className={s.webShape} points={shape} data-show={eased.some(v => v > 0) || undefined} />
+        {/* While playing the points sit on the outer ring; once a score is shown its point rides the shape to that score */}
+        {CATEGORIES.map((_, i) => {
+          const [x, y] = spot(i, shown(i) ? WEB_R * eased[i] / 100 : WEB_R)
+          return <circle key={i} className={s.webNode} data-on={slots[i] ? '' : undefined} data-q={shown(i) ? band(vals[i]) : undefined} cx={x} cy={y} r={shown(i) ? 1.6 : 1.3} />
+        })}
+      </svg>
+      {CATEGORIES.map((c, i) => {
+        const p = slots[i]
+        const [x, y] = spot(i, TIP_R)
+        const pos = { left: `${x}%`, top: `${y}%` } as CSSProperties
+        const key = i === 9 ? '0' : String(i + 1)
+        if (!p) return (
+          <button key={c.key} type="button" role="listitem" className={s.tip} style={pos} onClick={() => onPick(i)} disabled={!deck}
+            data-ready={deck ? '' : undefined} aria-label={`Place ${deck?.name ?? 'player'} in ${c.label} (key ${key})`}>
+            <span className={s.tipSkill}>{c.short}</span>
+          </button>
+        )
+        const v = vals[i]
+        return (
+          <div key={c.key} role="listitem" className={s.tip} style={pos} data-filled data-q={shown(i) ? band(v) : undefined}
+            aria-label={`${c.label}: ${p.name}${shown(i) ? `, ${v}` : ''}`}>
+            <span className={s.tipSkill}>{c.short}</span>
+            <span className={s.tipName}>{surname(p.name)}</span>
+            {shown(i) && <span className={s.tipPts}>{v}</span>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 // embedded: the lobby shown inside the landing page's card; Play goes to /perfect10?play=1, which starts straight away
 export default function Perfect10({ embedded }: { embedded?: { onPlay: () => void } }) {
   const [phase, setPhase] = useState<Phase>('lobby')
@@ -62,7 +142,6 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState('')
-  const [review, setReview] = useState(false)
   const [spin, setSpin] = useState(0)
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -101,7 +180,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
 
   const start = useCallback(() => {
     clearTimers()
-    setSlots(Array(N).fill(null)); setStep(0); setSaved(false); setNewBest(false); setReview(false); setMenu(false)
+    setSlots(Array(N).fill(null)); setStep(0); setSaved(false); setNewBest(false); setMenu(false)
     setPhase('play'); setSpin(x => x + 1)
     deal(new Set())
   }, [deal])
@@ -242,7 +321,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
             <span className={k.hudPb} data-pb={(over && newBest) || undefined}>{over && newBest ? 'new best!' : best ? `best ${best}` : '/ 1000'}</span>
           </div>
         </div>
-        <button type="button" className={k.restartBtn} data-hot={over || undefined} onClick={start} aria-label="Restart (R)">
+        <button type="button" className={k.restartBtn + (over ? ' ' + s.again : '')} onClick={start} aria-label={over ? 'Play again (R)' : 'Restart (R)'}>
           <span className={k.restartIco} key={spin} data-spin><Icon name="restart" size={17} /></span>{over ? 'Play again' : 'Restart'}
         </button>
         <div className={k.menuWrap}>
@@ -254,52 +333,25 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
         </div>
       </div>
 
-      {/* Player on deck, or the save card at the end */}
-      {!over ? (
+      {/* Player on deck while playing; at the end the web stays and the save card sits above the board */}
+      {!over && (
         <div className={s.deck} aria-live="polite">
           {deck ? <span className={s.deckName} key={deck.id}>{deck.name}</span>
             : shuffle ? <span className={s.deckShuffle}>{shuffle}</span>
             : <span className={s.deckShuffle}>{phase === 'reveal' ? 'Full time' : ''}</span>}
         </div>
-      ) : name && saved ? (
-        <div className={s.deck}><span className={s.deckNote}>Saved to the leaderboard as <b>{name}</b></span></div>
+      )}
+
+      <Web slots={slots} step={step} revealing={phase !== 'play'} deck={phase === 'play' ? deck : null} onPick={place} />
+
+      {over && (name && saved ? (
+        <div className={s.deck + ' ' + s.savedNote}><span className={s.deckNote}>Saved to the leaderboard as <b>{name}</b></span></div>
       ) : (
         <form className={s.deck + ' ' + s.saveCard} onSubmit={e => { e.preventDefault(); const n = draft.trim(); if (n) save(n) }}>
           <input className={s.saveInput} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Name to save your score" maxLength={20} aria-label="Your name" />
           <button className={k.btn + ' ' + s.saveBtn} disabled={!draft.trim() || saving}>{saving ? '…' : 'Save'}</button>
         </form>
-      )}
-
-      {over && <div className={s.overRadar}><Radar values={values} size={210} /></div>}
-
-      {over && <div className={k.group} style={{ marginTop: 10 }}>
-        <Row icon="list" label="Review your player" chevron open={review} onClick={() => setReview(v => !v)} ariaExpanded={review} />
-      </div>}
-
-      {(!over || review) && (
-        <div className={s.lanes} data-over={over || undefined} role="list">
-          {CATEGORIES.map((c, i) => {
-            const p = slots[i]
-            const shown = (phase === 'reveal' && step > i) || over
-            const v = p ? p[c.key] : 0
-            const key = i === 9 ? '0' : String(i + 1)
-            if (!p) return (
-              <button key={c.key} type="button" role="listitem" className={s.lane} onClick={() => place(i)} disabled={!deck} aria-label={`Place ${deck?.name ?? 'player'} in ${c.label} (key ${key})`}>
-                <span className={s.laneKey}>{key}</span>
-                <span className={s.laneLabel}>{c.label}</span>
-              </button>
-            )
-            return (
-              <div key={c.key} role="listitem" className={s.lane} data-filled data-q={shown ? band(v) : undefined} style={{ '--w': shown ? v / 100 : 0 } as CSSProperties}>
-                <span className={s.laneFill} />
-                <span className={s.laneLabel}>{c.short}</span>
-                <span className={s.lanePlayer}>{p.name}</span>
-                {shown && <span className={s.lanePts}>{v}</span>}
-              </div>
-            )
-          })}
-        </div>
-      )}
+      ))}
 
       {over && <>
         <div className={k.secRow}><h2 className={k.sec}>Leaderboard</h2>{toggle}</div>
