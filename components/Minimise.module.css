@@ -75,7 +75,7 @@ button.row:active, label.row:active { background: rgba(255, 255, 255, .07); tran
 .hero {
   position: relative;
   margin-top: 22px;
-  padding: 14px;
+  padding: 10px;
   border-radius: 20px;
   background:
     radial-gradient(120% 90% at 100% 0%, rgba(227, 35, 44, .16), transparent 60%),
@@ -85,7 +85,7 @@ button.row:active, label.row:active { background: rgba(255, 255, 255, .07); tran
 .heroBoard { display: grid; gap: 5px; }   /* one tile a row, so full club names fit */
 .heroTile {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px; border-radius: 6px;   /* 20 card − 14 padding = 6: concentric */
+  padding: 9px 12px; border-radius: 10px;   /* 20 card − 10 padding = 10: concentric */
   background: rgba(255, 255, 255, .05);
   border: 1px solid rgba(255, 255, 255, .07);
   font-size: 14px; font-weight: 600; color: #fff;
@@ -96,7 +96,9 @@ button.row:active, label.row:active { background: rgba(255, 255, 255, .07); tran
 .heroTile span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .heroTile b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .heroTile .rank { flex-shrink: 0; font-size: 15px; font-weight: 800; letter-spacing: -.02em; color: var(--mn-good); font-variant-numeric: tabular-nums; }
-.heroFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.heroFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding-left: 4px; }
+/* Play sits on the card's bottom edge, so it shares the tiles' corner */
+.heroFoot .btn { border-radius: 10px; min-width: 104px; }
 .heroText { font-size: 13px; line-height: 1.35; color: rgba(255, 255, 255, .55); }
 
 /* ── Buttons ─────────────────────────────────────────────── */
