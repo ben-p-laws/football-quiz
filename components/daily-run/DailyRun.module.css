@@ -102,35 +102,22 @@
 .step[data-done] { color: rgba(255, 255, 255, .45); }
 .step[data-done] i { border-color: #22c55e; background: #22c55e; }
 .step[data-done] i::after { content: ''; width: 6px; height: 3.5px; border: solid #052e16; border-width: 0 0 1.8px 1.8px; transform: translateY(-1px) rotate(-45deg); }
-.popRow { display: flex; align-items: center; gap: 8px; }
-.popStart {
-  flex: 1;
+.popRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.popStart, .popLater {
   min-height: 44px;
   border: 0;
-  border-radius: 100px;
-  background: #22c55e;
-  color: #052e16;
+  border-radius: 10px;
   font: inherit;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -.01em;
   cursor: pointer;
 }
-.popStart:active { transform: scale(.97); }
+.popStart { background: #22c55e; color: #052e16; }
+.popLater { background: rgba(255, 255, 255, .08); color: #fff; }
+.popStart:active, .popLater:active { transform: scale(.97); }
 .popStart:focus-visible, .popLater:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
-.popLater {
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 100px;
-  background: transparent;
-  color: rgba(255, 255, 255, .6);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-@media (hover: hover) { .popLater:hover { color: #fff; } }
+@media (hover: hover) { .popLater:hover { background: rgba(255, 255, 255, .12); } }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ── Home page button ──────────────────────────────────────── */
