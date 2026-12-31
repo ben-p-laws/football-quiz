@@ -27,6 +27,8 @@ export function RunPopout() {
     return () => { live = false }
   }, [])
   const notNow = () => { localStorage.setItem(POPOUT_KEY, londonToday()); setDone(null) }
+  // Start also hides it for the rest of the London day, so a run in progress isn't interrupted again
+  const start = (next: RunStepId) => { localStorage.setItem(POPOUT_KEY, londonToday()); goToStep(next) }
   useEffect(() => {
     if (!done) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { localStorage.setItem(POPOUT_KEY, londonToday()); setDone(null) } }
@@ -50,7 +52,7 @@ export function RunPopout() {
           ))}
         </ol>
         <div className={s.popRow}>
-          <button type="button" className={s.popStart} onClick={() => next && goToStep(next)} autoFocus>Start</button>
+          <button type="button" className={s.popStart} onClick={() => next && start(next)} autoFocus>Start</button>
           <button type="button" className={s.popLater} onClick={notNow}>Not now</button>
         </div>
       </div>
