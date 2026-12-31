@@ -7,6 +7,7 @@ import { CLUBS, CLUB_DATA_AS_OF } from "@/lib/minimise-clubs"
 import { rankClubs, dealClubs, rankBand, bestPlacement, lobbyPicks } from "@/lib/minimise-rank"
 import { deviceId } from "@/lib/daily-run/device"
 import { fillEmptyName } from "@/lib/daily-run/name"
+import { dailyTop } from "@/lib/daily-run/top"
 import { RunBar } from "./daily-run/RunBar"
 import { RunPopout } from "./daily-run/RunPopout"
 
@@ -79,6 +80,7 @@ type DailyView = {
   card: { id: string; name: string } | null; score: number | null; board?: DailyRow[]; name?: string | null
 }
 const DAILY_API = "/api/daily/club"
+const NEW_DAY = "A new day’s clubs are out. Loading them…"
 const postJSON = (body: object) => fetch(DAILY_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
 
 // Rebuild the board from the server's picks, in the order they were placed (best open category as at each pick)
@@ -155,16 +157,7 @@ function TopFive({ rows, me, score, pos }: { rows: LbEntry[]; me: string; score:
 
 // Today's board: the top 5 plus your row; before your name is saved, this game slots in where it ranks
 function DailyTop({ rows, score }: { rows: DailyRow[]; score: number }) {
-  const mi = rows.findIndex(r => r.me)
-  const top: BoardEntry[] = rows.slice(0, 5).map((r, i) => ({ key: String(i), pos: i + 1, name: r.player_name, score: r.score, mine: r.me, game: false }))
-  if (mi >= 5) top.push({ key: "me", pos: mi + 1, name: rows[mi].player_name, score: rows[mi].score, mine: true, game: false })
-  else if (mi < 0) {
-    const pos = rows.filter(r => r.score < score).length + 1
-    const game = { key: "__game", pos, name: "This game", score, mine: true, game: true }
-    if (pos <= 5) { top.splice(pos - 1, 0, game); top.length = Math.min(top.length, 5); top.forEach((r, i) => { if (!r.game) r.pos = i + 1 }) }
-    else top.push(game)
-  }
-  return <FiveRows top={top} />
+  return <FiveRows top={dailyTop(rows, score, true)} />   // lower is better
 }
 
 type BoardEntry = { key: string; pos: number; name: string; score: number; mine: boolean; game: boolean }
@@ -197,8 +190,13 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
   const [dv, setDv] = useState<DailyView | null>(null)
   const [dailyBusy, setDailyBusy] = useState(false)
   const [dailyError, setDailyError] = useState("")
+  const [dailyFailed, setDailyFailed] = useState(false)   // a GET failed: offer Try again
   const [dailyNameInput, setDailyNameInput] = useState("")
   const dvRef = useRef<DailyView | null>(null)   // the latest view, for handlers awaiting the server
+  const busyRef = useRef(false)                  // set synchronously, so a double tap can't send two picks
+  const nameBusyRef = useRef(false)
+  // Bumped whenever a game opens or the lobby shows: a daily request that returns after that leaves the screen alone
+  const sessionRef = useRef(0)
   // Lobby preview, picked after mount so the server render and the browser agree
   const [preview, setPreview] = useState<ReturnType<typeof lobbyPicks>>([])
 
@@ -339,7 +337,8 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
     window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : ""))
   }
 
-  async function startDaily() {
+  function startDaily() {
+    sessionRef.current++
     setDaily(true)
     setStarted(true)
     setGameOver(false)
@@ -348,14 +347,36 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
     setConfirm(null)
     setShowHowInGame(false)
     setShowBest(false)
-    setDailyError("")
     const q = new URLSearchParams(window.location.search)
     if (q.get("play") !== "daily") { q.set("play", "daily"); window.history.replaceState(null, "", `${window.location.pathname}?${q}`) }
     window.scrollTo({ top: 0 })
+    reloadDaily()
+  }
+
+  const live = (sid: number) => sessionRef.current === sid
+  // Load today's view: the next club, or the finished board
+  async function reloadDaily() {
+    const sid = sessionRef.current
+    setDailyFailed(false)
+    setDailyError("")
     try {
       const v = await loadDaily()
-      if (v.finished) await nameFinished(v)
-    } catch { setDailyError("Couldn’t load today’s game. Check your connection.") }
+      if (live(sid) && v.finished) await nameFinished(v)
+    } catch { if (live(sid)) setDailyFailed(true) }
+  }
+  // After a new-day 409: load today's view, or offer Try again if that load fails
+  async function moveToNewDay(sid: number) {
+    setDailyError(NEW_DAY)
+    try {
+      await loadDaily()
+      if (!live(sid)) return
+      setLastFilled(null)
+      setDailyError("")
+    } catch {
+      if (!live(sid)) return
+      setDailyError("")
+      setDailyFailed(true)
+    }
   }
 
   // A finished entry with no name: borrow the name from another game, else ask for one
@@ -369,52 +390,73 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
   }
 
   async function saveDailyName(name: string) {
-    const n = name.trim()
-    if (!n || !dvRef.current) return
+    const n = name.trim(), v = dvRef.current, sid = sessionRef.current
+    if (!n || !v || nameBusyRef.current) return
+    nameBusyRef.current = true
     setDailyError("")
     try {
-      const r = await postJSON({ device: deviceId(), date: dvRef.current.date, name: n })
-      if (!r.ok) { setDailyError(r.status === 400 ? "Try a different name." : "Couldn’t save your name. Try again."); return }
-      localStorage.setItem(LS_USERNAME, n)
-      setUsername(n)
-      await loadDaily()
-    } catch { setDailyError("Couldn’t reach the server. Try again.") }
+      const r = await postJSON({ device: deviceId(), date: v.date, name: n })
+      const j = await r.json().catch(() => ({}))
+      if (r.ok) {
+        localStorage.setItem(LS_USERNAME, n)
+        setUsername(n)
+        if (dvRef.current?.date === v.date) setView({ ...v, name: n })
+        await loadDaily().catch(() => {})   // the board with your name on it; the save already counted
+      } else if (!live(sid)) {
+        // the player has left the daily: nothing to show
+      } else if (r.status === 409 && j.error === "new-day") {
+        // Yesterday's entry can't be named now: move on to today's game
+        await moveToNewDay(sid)
+      } else setDailyError(r.status === 400 ? "Try a different name." : "Couldn’t save your name. Try again.")
+    } catch { if (live(sid)) setDailyError("Couldn’t reach the server. Try again.") }
+    nameBusyRef.current = false
   }
 
   async function placeDaily(catId: CatId) {
     const v = dvRef.current
-    if (!v || v.finished || !v.card || dailyBusy) return
+    if (busyRef.current || dailyFailed || !v || v.finished || !v.card) return
+    busyRef.current = true
     setDailyBusy(true)
     setDailyError("")
     flyName(catId)
-    await sendPick(v, catId).catch(() => setDailyError("Couldn’t reach the server. Try again."))
+    const sid = sessionRef.current
+    try { await sendPick(v, catId, sid) } catch { if (live(sid)) setDailyError("Couldn’t reach the server. Try again.") }
+    busyRef.current = false
     setDailyBusy(false)
   }
   // One placement: the next club comes only from the server's reply
-  async function sendPick(v: DailyView, catId: CatId) {
+  async function sendPick(v: DailyView, catId: CatId, sid: number) {
     const r = await postJSON({ device: deviceId(), date: v.date, index: v.index, pick: { category: catId } })
     const j = await r.json().catch(() => ({}))
     if (r.ok || (r.status === 409 && j.error === "stale")) {
       // A stale pick (already placed) resyncs from the view the 409 returns
       const next = j as DailyView
-      setView(next)
+      setView(next)   // still true after leaving: the lobby button reads it
+      if (!live(sid)) return
       if (r.ok) { setLastFilled(catId); setAnnounce(`${v.card?.name}: ${CATS.find(c => c.id === catId)!.label}`) }
       if (next.finished) {
         window.scrollTo({ top: 0, behavior: "smooth" })
-        const full = await loadDaily()
-        await nameFinished(full)
+        // The finished view carries today's board and your name
+        try {
+          const full = await loadDaily()
+          if (live(sid)) await nameFinished(full)
+        } catch { if (live(sid)) setDailyFailed(true) }
       }
+    } else if (!live(sid)) {
+      // the player has left the daily: nothing to show
     } else if (r.status === 409 && j.error === "new-day") {
-      setDailyError("A new day’s clubs are out. Loading them…")
-      await loadDaily()
+      await moveToNewDay(sid)
     } else {
       setDailyError(r.status >= 500 ? "Couldn’t save that pick. Try again." : "That pick didn’t count. Try again.")
     }
   }
 
   function startGame() {
+    sessionRef.current++
     if (daily) leaveDailyUrl()
     setDaily(false)
+    setDailyError("")
+    setDailyFailed(false)
     const deal = dealGame()
     deal.forEach(p => { new Image().src = `/minimise-crests/${p.pid}.png` }) // so each crest is ready when its club comes up
     setGamePlayers(deal)
@@ -444,7 +486,8 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
   }, [autoPlay])
 
   function backToLobby() {
-    if (daily) { leaveDailyUrl(); setDaily(false); loadDaily().catch(() => {}) }
+    sessionRef.current++
+    if (daily) { leaveDailyUrl(); setDaily(false); setDailyError(""); setDailyFailed(false); loadDaily().catch(() => {}) }
     setStarted(false)
     setGameOver(false)
     setMenuOpen(false)
@@ -712,7 +755,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
             const ref = (el: HTMLElement | null) => { laneRefs.current[cat.id] = el }
             const icon = <span className={s.laneIco}><Icon name={cat.id} size={18} /></span>
             if (!a) return (
-              <button key={cat.id} ref={ref} role="listitem" className={s.lane} disabled={over || (daily && (dailyBusy || !currentPlayer))}
+              <button key={cat.id} ref={ref} role="listitem" className={s.lane} disabled={over || (daily && (dailyBusy || dailyFailed || !currentPlayer))}
                 onClick={() => assign(cat.id)} aria-label={`Place in ${cat.label}`} aria-keyshortcuts={String(i + 1)}>
                 <span className={s.laneFill} />
                 <span className={s.laneKey} aria-hidden="true">{i + 1}</span>
@@ -740,6 +783,12 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
           })}
         </div>
 
+        {daily && !over && dailyFailed && (
+          <div className={s.secRow} role="alert" style={{ margin: "10px 14px 0", gap: 10 }}>
+            <span className={s.rowNoteDim} style={{ color: "var(--mn-bad)" }}>Couldn’t load today’s game.</span>
+            <button type="button" className={s.btn} style={{ minHeight: 36, padding: "0 16px", fontSize: 14 }} onClick={() => { reloadDaily() }}>Try again</button>
+          </div>
+        )}
         {daily && !over && dailyError && <p className={s.rowNoteDim} role="alert" style={{ margin: "10px 14px 0", color: "var(--mn-bad)" }}>{dailyError}</p>}
 
         {daily && dv && over && <>
@@ -755,6 +804,10 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
           <div className={s.secRow}>
             {dailyError
               ? <h2 className={s.sec} role="alert" style={{ color: "var(--mn-bad)" }}>{dailyError}</h2>
+              : dailyFailed ? <>
+                <h2 className={s.sec} role="alert" style={{ color: "var(--mn-bad)" }}>Couldn’t load today’s board.</h2>
+                <button type="button" className={s.btn} style={{ minHeight: 30, padding: "0 14px", fontSize: 13 }} onClick={() => { reloadDaily() }}>Try again</button>
+              </>
               : <h2 className={s.sec}>Today’s board</h2>}
           </div>
           <div className={s.group + " " + s.lbCompact}>
