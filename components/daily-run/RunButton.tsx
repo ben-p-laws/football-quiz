@@ -17,9 +17,9 @@ export function RunButton() {
   const all = !!done && next === null
   return (
     <button type="button" className={s.home} data-done={all || undefined} disabled={!done || all}
-      onClick={() => next && goToStep(next)} aria-label={done ? (all ? 'Daily Run: done' : `Daily Run: ${done.size} of ${RUN_STEPS.length} played`) : 'Daily Run'}>
+      onClick={() => next && goToStep(next)} aria-label={done ? (all ? 'Daily challenges: done' : `Daily challenges: ${done.size} of ${RUN_STEPS.length} played`) : 'Daily challenges'}>
       <span className={s.homeDot} aria-hidden="true" />
-      Daily Run{done && <span className={s.homeCount}> · {all ? 'Done ✓' : `${done.size} of ${RUN_STEPS.length}`}</span>}
+      Daily challenges{done && <span className={s.homeCount}> · {all ? 'Done ✓' : `${done.size} of ${RUN_STEPS.length}`}</span>}
     </button>
   )
 }

@@ -103,7 +103,6 @@ function golfDailiesPlayed() {
   return GOLF_DAILIES.filter(k => readJSON(k + d) != null)
 }
 
-const TOTAL = FOOTBALL.length + GEOGRAPHY.length + 1
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -205,7 +204,6 @@ export default function LandingPage() {
         <header className={s.top}>
           <div className={s.wordmark}><Wordmark size={26} /></div>
           <span className={s.topRight}>
-            <span className={s.topMeta}>{TOTAL} free games</span>
             <RunButton />
           </span>
         </header>
