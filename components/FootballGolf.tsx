@@ -4783,7 +4783,8 @@ export default function FootballGolf(){
           </div>
 
           {/* Right panel — overall score + hole view */}
-          <div style={{flex:7,minWidth:0,display:'flex',flexDirection:'column',padding:'12px 8px 8px',gap:8}}>
+          {/* Island daily (Closest to the pin): end the lake level with Take Shot */}
+          <div style={{flex:7,minWidth:0,display:'flex',flexDirection:'column',padding:dailyMode&&currentHole?.isIsland?'12px 8px 44px':'12px 8px 8px',gap:8}}>
             {/* Header: overall score + rules button — same height as scorecard */}
             <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',flexShrink:0,height:72,paddingTop:6}}>
               <div style={{display:'flex',flexDirection:'column',alignItems:'center',visibility:driveMode||dailyMode?'hidden':undefined}}>
@@ -4915,10 +4916,32 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
   hole:Hole; displayBallPos:number; preAnimBallPos:number; arcOffset:number; isAnimating:boolean; strokes:number; maxRangePos?:number; imageUrl?:string; imageRotation?:number; imageZoom?:number; imageShiftX?:number; imageShiftY?:number; realYScale?:number; useCover?:boolean; useMeet?:boolean; noBg?:boolean; hidePin?:boolean
   realTeePos?:{x:number;y:number}; realGreenPos?:{x:number;y:number}; realWaypoints?:{x:number;y:number}[]; realPostFork?:{atYards:number; fork:{x:number;y:number}; waypoints?:{x:number;y:number}[]}; oppBallPos?:number; myBallColor?:string; myBallRing?:string; oppBallColor?:string
 }){
+  const outerRef = useRef<HTMLDivElement>(null)
+  // Drawn island hole: grow the viewBox upward to the box's shape, so the lake fills the column top to bottom
+  const islandFill = !imageUrl && noBg && !!hole.isIsland
+  const [islandH, setIslandH] = useState(165)
+  useEffect(() => {
+    if (!outerRef.current || !islandFill) return
+    const el = outerRef.current
+    const update = () => { const w = el.clientWidth, h = el.clientHeight; if (w && h) setIslandH(Math.max(165, Math.round(70 * h / w))) }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [islandFill])
+  const viewTop = islandFill ? 155 - islandH : -10
+  // ...and stretch the tee-to-green line up the taller box, so the green sits near the top of the lake
+  const islandGreenY = viewTop + 3 + Math.round((20 / hole.distance) * 131) + 12
   // Real course: build path directly from calibrated tee → waypoints → green
   // Generated course: use PEBBLE_BEACH path as-is
   const effectivePath = useMemo<HolePath>(()=>{
-    if(!realTeePos||!realGreenPos) return hole.path
+    if(!realTeePos||!realGreenPos) {
+      const pts = hole.path.pts
+      if (!islandFill || hole.path.postFork || pts.length < 2) return hole.path
+      const teeY = pts[0].y, greenY = pts[pts.length-1].y
+      const k = teeY > greenY ? Math.max(1, (teeY - islandGreenY) / (teeY - greenY)) : 1
+      return {pts: pts.map(p => ({...p, y: teeY - (teeY - p.y) * k}))}
+    }
     if (realPostFork) {
       const prePts = [realTeePos, ...(realWaypoints ?? []), realPostFork.fork]
       const postPts = [realPostFork.fork, ...(realPostFork.waypoints ?? []), realGreenPos]
@@ -4926,7 +4949,7 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
     }
     const pts = [realTeePos, ...(realWaypoints ?? []), realGreenPos]
     return {pts}
-  },[hole.path,realTeePos,realGreenPos,realWaypoints,realPostFork])
+  },[hole.path,realTeePos,realGreenPos,realWaypoints,realPostFork,islandFill,islandGreenY])
 
   // displayBallPos is yards-from-tee; past-pin if > hole.distance
   const ballTeePosForLabels = Math.min(displayBallPos, hole.distance)
@@ -4951,7 +4974,6 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
   const ballR   = imageUrl ? 3.5 : 3.2
 
   // Measure parent and compute inner photo size so rounded corners follow the actual image edges
-  const outerRef = useRef<HTMLDivElement>(null)
   const [innerSize, setInnerSize] = useState<{w:number;h:number}|null>(null)
   useEffect(() => {
     if (!outerRef.current || !imageUrl || !realYScale) { setInnerSize(null); return }
@@ -4996,7 +5018,7 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
       {/* Minimal scrim — just enough to keep labels readable without darkening bunkers */}
       {imageUrl && <div style={{position:'absolute',inset:0,background:'rgba(0,0,0,0.05)',pointerEvents:'none'}}/>}
 
-      <svg width="100%" height="100%" viewBox={imageUrl ? `0 0 100 ${realYScale??260}` : noBg ? "15 -10 70 165" : "0 -10 100 165"} preserveAspectRatio={imageUrl ? (useCover ? "xMidYMid slice" : "xMidYMid meet") : (useMeet ? "xMidYMid meet" : "xMidYMid slice")} style={{display:'block',flex:1,position:'relative'}}>
+      <svg width="100%" height="100%" viewBox={imageUrl ? `0 0 100 ${realYScale??260}` : noBg ? `15 ${viewTop} 70 ${islandFill ? islandH : 165}` : "0 -10 100 165"} preserveAspectRatio={imageUrl ? (useCover ? "xMidYMid slice" : "xMidYMid meet") : (useMeet ? "xMidYMid meet" : "xMidYMid slice")} style={{display:'block',flex:1,position:'relative'}}>
         <defs>
           <linearGradient id="fairway" x1="0" y1="35" x2="0" y2="255" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#1a4a1a"/>
@@ -5036,7 +5058,7 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
         {!imageUrl && hole.isIsland && (()=>{
           const x1=18, x2=82
           const islandR = Math.round((20 / hole.distance) * 131)
-          const yT=holePos.y-(islandR+8), yB=teePos.y-8
+          const yT=islandFill ? viewTop+3 : holePos.y-(islandR+8), yB=teePos.y-8
           const r=12   // large corner radius
           const amp=2  // gentle wave amplitude on straight sections
           const eL=x2-r-(x1+r)  // usable horizontal edge length
@@ -5059,19 +5081,10 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
             `A ${r} ${r} 0 0 1 ${x1+r},${yT} Z`,
           ].join(' ')
 
-          const cx=50, cy=yT+(yB-yT)*0.72
-          const front=hole.distance-20, back=hole.distance+20
-
           return (
             <g>
               <path d={pathD} fill="#1a3f8f" opacity={0.88}/>
               <path d={pathD} fill="none" stroke="#3b82f6" strokeWidth={0.7} opacity={0.45}/>
-              <text x={cx} y={cy-3.5} fontSize={5} fill="white" textAnchor="middle" fontWeight="900"
-                fontFamily="system-ui,sans-serif" opacity={0.95}>ISLAND GREEN</text>
-              <text x={cx} y={cy+5} fontSize={4.2} fill="rgba(255,255,255,0.8)" textAnchor="middle"
-                fontWeight="700" fontFamily="system-ui,sans-serif">Land between</text>
-              <text x={cx} y={cy+11} fontSize={4.2} fill="rgba(255,255,255,0.8)" textAnchor="middle"
-                fontWeight="700" fontFamily="system-ui,sans-serif">{front}–{back} yds</text>
             </g>
           )
         })()}
@@ -5109,19 +5122,6 @@ function CourseView({hole,displayBallPos,preAnimBallPos,arcOffset,isAnimating,st
               <line x1={mx-16} y1={my} x2={mx+16} y2={my} stroke="#f97316" strokeWidth={2} strokeDasharray="3,2" strokeLinecap="round"/>
               <rect x={px} y={py} width={pw} height={ph} rx={ph/2} fill="rgba(120,50,0,0.92)" stroke="#f97316" strokeWidth={0.9}/>
               <text x={px+pw/2} y={py+ph*0.73} fontSize={labelFs*0.88} fill="#fed7aa" textAnchor="middle" fontWeight="bold">max</text>
-            </g>
-          )
-        })()}
-
-        {/* Island green drop zone */}
-        {!imageUrl && hole.isIsland && hole.dropZoneYards && (()=>{
-          const dzPos = yardToSVG(hole.distance - hole.dropZoneYards, hole.distance, effectivePath)
-          return (
-            <g>
-              <circle cx={dzPos.x} cy={dzPos.y} r={8} fill="#c8a96e" opacity={0.85}/>
-              <circle cx={dzPos.x} cy={dzPos.y} r={5.5} fill="#16a34a" opacity={0.9}/>
-              <text x={dzPos.x} y={dzPos.y+11.5} fontSize={3} fill="rgba(255,255,255,0.8)"
-                textAnchor="middle" fontWeight="700" fontFamily="system-ui,sans-serif">DROP ZONE</text>
             </g>
           )
         })()}
