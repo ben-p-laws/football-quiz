@@ -45,14 +45,14 @@ export function RunPopout() {
     <div className={s.pop} role="dialog" aria-modal="true" aria-labelledby="run-pop-title">
       <div className={s.popCard} tabIndex={-1} ref={el => el?.focus({ preventScroll: true })}>
         <h2 id="run-pop-title" className={s.popTitle}>Today’s Daily Run</h2>
-        <p className={s.popSub}>8 challenges</p>
+        <p className={s.popSub}>{done.size ? `${done.size} of 8 played` : '8 challenges'}</p>
         <ol className={s.steps} aria-label="Today’s challenges">
-          {RUN_STEPS.map((st, i) => {
+          {RUN_STEPS.map(st => {
             const played = done.has(st.id)
             return (
-              <li key={st.id} className={s.step} data-done={played || undefined} data-next={st.id === next || undefined}>
-                <span className={s.stepNum} aria-hidden="true">{played ? '✓' : i + 1}</span>
-                <span className={s.stepName}>{st.label}</span>
+              <li key={st.id} className={s.step} data-done={played || undefined}>
+                <i aria-hidden="true" />
+                {st.label}
                 {played && <span className={s.srOnly}>, played</span>}
               </li>
             )
