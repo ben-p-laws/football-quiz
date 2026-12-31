@@ -11,6 +11,7 @@ import { driveSeed, driveRanks } from '@/lib/golf/drive'
 import { CHIP_ROUNDS, CHIP_ZONE, CHIP_MISS, chipTarget, chipSeed, scoreChip, chipTotals, chipRanks } from '@/lib/golf/chip'
 import { PUTT_ROUNDS, PUTT_MISS, PUTT_MAX_POINTS, puttPoints, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
+import { fillEmptyName } from '@/lib/daily-run/name'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, pickTop5ChipCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
@@ -1482,6 +1483,25 @@ export default function FootballGolf(){
     }).catch(err=>{ console.error('H2H resume failed',err); cancelH2HResume() })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[h2hResumePayload,metaReady])
+
+  // ?daily=pin|drive|putt|chip opens that daily once, after the metadata loads. A known name
+  // (or one shared by the Daily Run) starts it straight away, otherwise the name gate opens.
+  // The start functions show the already-played result themselves. Other params (run) stay.
+  const dailyLinkDone=useRef(false)
+  useEffect(()=>{
+    if(!metaReady||dailyLinkDone.current) return
+    dailyLinkDone.current=true
+    const params=new URLSearchParams(window.location.search)
+    const kind=params.get('daily')
+    if(kind!=='pin'&&kind!=='drive'&&kind!=='putt'&&kind!=='chip') return
+    if(params.get('room')) return
+    if(params.get('run')==='1') fillEmptyName(USERNAME_KEY,k=>localStorage.getItem(k),(k,v)=>localStorage.setItem(k,v))
+    const name=getSavedUsername().trim()
+    if(!name){ setSetupStep(kind); return }
+    const start=kind==='pin'?startDailyChallenge:kind==='drive'?startDailyDrive:kind==='putt'?startDailyPutt:startDailyChip
+    Promise.resolve(start(name)).catch(()=>setSetupStep(kind))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[metaReady])
 
   // Never leave a player on "Rejoining your match…": give up after 30s (golf data can be slow after a deploy)
   useEffect(()=>{
