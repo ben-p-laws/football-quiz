@@ -2,58 +2,59 @@
    Site look: paper #0a0f1e, Inter, the home page's green call to action, 14px cards. */
 
 /* ── Run bar ───────────────────────────────────────────────── */
-/* In the flow straight under the board; sticky so a long golf board never hides it */
+/* Pinned to the bottom of the screen on every run game's finish screen, so the next game is always one tap away */
+.barSpace { height: calc(68px + env(safe-area-inset-bottom)); }
 .bar {
-  position: sticky;
+  position: fixed;
+  left: 0;
+  right: 0;
   bottom: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 2px;
-  padding: 2px 0 calc(4px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, rgb(10 15 30 / 0), #0a0f1e 6px);
+  z-index: 60;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: #0a0f1e;
+  border-top: 1px solid rgba(255, 255, 255, .08);
   font-family: var(--font-body, inherit);
 }
-/* "The Daily 8" over "6 of 8", beside the button, so the bar is one 44px row */
-.barStep {
-  flex-shrink: 0;
-  max-width: 88px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: rgba(255, 255, 255, .55);
-  font-variant-numeric: tabular-nums;
-}
-.barStep > b { font-weight: 700; color: rgba(255, 255, 255, .85); }
-.barBtn {
-  flex: 1;
-  min-width: 0;
+.barIn {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.barStep {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, .5);
+  font-variant-numeric: tabular-nums;
+}
+.barBtn {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 10px;
   background: #22c55e;
   color: #052e16;
   font: inherit;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   letter-spacing: -.01em;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 8px 20px -10px rgb(34 197 94 / .6);
   -webkit-tap-highlight-color: transparent;
   transition: transform .2s cubic-bezier(.2, .9, .3, 1), filter .2s;
 }
 .barLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .barBtn:active { transform: scale(.97); transition-duration: .08s; }
 @media (hover: hover) { .barBtn:hover { filter: brightness(1.08); } }
-.barBtn:focus-visible { outline: 2px solid #4ade80; outline-offset: 3px; }
+.barBtn:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
 .barBtn:disabled { opacity: .5; cursor: default; }
 
 /* ── Popout ────────────────────────────────────────────────── */
