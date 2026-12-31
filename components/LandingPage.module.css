@@ -36,12 +36,14 @@
   display: block;
   margin: 0;
 }
-.topRight {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+.band {
+  display: block;
+  max-width: 960px;
+  margin-inline: auto;
+  padding: 0 var(--space-md);
 }
+.groupTitle.bandFirst { margin-top: 4px; }
+.groupTitle.bandTitle { margin-top: 24px; }
 
 /* ── Featured game ─────────────────────────────────────────── */
 .feat {
@@ -471,4 +473,5 @@
 
 /* A row that opens a card on this page: a button styled like the link rows */
 .rowBtn { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.rowBtn:disabled { cursor: default; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

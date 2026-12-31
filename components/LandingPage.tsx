@@ -8,7 +8,9 @@ import { GameCard } from './ui/GameCard'
 import { GrowSheet, type SheetRect } from './ui/GrowSheet'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { RunButton } from './daily-run/RunButton'
+import { useRunProgress, RunRing } from './daily-run/RunButton'
+import { goToStep } from './daily-run/RunBar'
+import { RUN_STEPS } from '@/lib/daily-run/steps'
 import { RunPopout } from './daily-run/RunPopout'
 
 // Lobbies load only when their card opens, so the home page stays light
@@ -120,6 +122,26 @@ function Chevron() {
   )
 }
 
+// The speed run: progress ring, what's next, and a tap goes straight to the next game
+function DailyRow() {
+  const { done, next, all } = useRunProgress()
+  const label = next ? RUN_STEPS.find(st => st.id === next)!.label : ''
+  const desc = all ? 'All 8 played today' : done && done.size ? `Next: ${label}` : 'All 8 dailies, one after another'
+  return (
+    <button type="button" className={s.row + ' ' + s.rowBtn} disabled={!next}
+      onClick={() => next && goToStep(next)}
+      aria-label={all ? 'Speed run: all 8 played today' : `Speed run: ${done?.size ?? 0} of 8 played${next ? `, next ${label}` : ''}`}>
+      <span className={s.ico}><RunRing played={done?.size ?? 0} all={all} /></span>
+      <span className={s.rowBody}>
+        <span className={s.rowName}>Speed run</span>
+        <span className={s.rowDesc}>{desc}</span>
+      </span>
+      {all ? <span className={s.rowValue} data-done>Done ✓</span> : done && <span className={s.rowValue}>{done.size}/8</span>}
+      {!all && <span className={s.chev}><Chevron /></span>}
+    </button>
+  )
+}
+
 type OpenSheet = (route: string, from: SheetRect) => void
 function Group({ title, games, done, onOpen }: { title: string; games: Game[]; done: Set<string>; onOpen: OpenSheet }) {
   const [open, setOpen] = useState(false)
@@ -203,10 +225,15 @@ export default function LandingPage() {
         {/* ── Wordmark ──────────────────────────────────────────── */}
         <header className={s.top}>
           <div className={s.wordmark}><Wordmark size={26} /></div>
-          <span className={s.topRight}>
-            <RunButton />
-          </span>
         </header>
+
+        {/* ── Daily challenges: the speed run through all 8 dailies ── */}
+        <section className={s.band} aria-label="Daily challenges">
+          <h2 className={s.groupTitle + ' ' + s.bandFirst}>Daily challenges</h2>
+          <div className={s.list}><DailyRow /></div>
+        </section>
+
+        <div className={s.band}><h2 className={s.groupTitle + ' ' + s.bandTitle}>Featured game</h2></div>
 
         {/* ── Featured game: one link; hole + ball flight + a real question (same as the social image) ── */}
         <GameCard bare slug="football-golf">

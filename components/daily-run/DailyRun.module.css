@@ -120,30 +120,5 @@
 @media (hover: hover) { .popLater:hover { background: rgba(255, 255, 255, .12); } }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ── Home page button ──────────────────────────────────────── */
-.home {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 12px 0 10px;
-  border: 1px solid rgba(255, 255, 255, .07);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .04);
-  color: #fff;
-  font: inherit;
-  font-family: var(--font-body, inherit);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -.01em;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: transform .2s cubic-bezier(.2, .9, .3, 1), background .2s;
-}
-.home:active:not(:disabled) { transform: scale(.96); transition-duration: .08s; background: rgba(255, 255, 255, .07); }
-@media (hover: hover) { .home:hover:not(:disabled) { background: rgba(255, 255, 255, .07); } }
-.home:focus-visible { outline: 2px solid #22c55e; outline-offset: 2px; }
-.home:disabled { cursor: default; }
-.homeRing { flex: none; display: block; }
-.homeCount { font-weight: 600; color: rgba(255, 255, 255, .5); font-variant-numeric: tabular-nums; }
+/* ── Home page progress ring ─────────────────────────────── */
+.ring { flex: none; display: block; }
