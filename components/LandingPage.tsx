@@ -17,7 +17,7 @@ const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.Compone
     Lobby: dynamic(() => import('./Perfect10'), { ssr: false }),
   },
   '/minimise': {
-    title: 'Minimise',
+    title: 'Ultimate Club',
     sub: 'Put 8 clubs where they rank highest. Lowest total wins.',
     Lobby: dynamic(() => import('./MinimiseGame'), { ssr: false }),
   },
@@ -57,7 +57,7 @@ const SHOWN = 4
 
 const FOOTBALL: Game[] = [
   { name: 'Goal Map',        desc: 'Guess the club from its world map',        route: '/goal-map',         icon: I.goalmap, sheet: true },
-  { name: 'Minimise',        desc: 'Each club to its best stat',               route: '/minimise',         icon: I.minimise, sheet: true },
+  { name: 'Ultimate Club',   desc: 'Each club to its best stat',               route: '/minimise',         icon: I.minimise, sheet: true },
   { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
   { name: 'FPL Draft',       desc: 'Draft the best FPL XI, a player a round',  route: '/fpl-draft',        icon: I.shirt },
   { name: 'Around the World in 80 Goals', desc: 'Cross the map with football knowledge', route: '/around-the-world', icon: I.globe },

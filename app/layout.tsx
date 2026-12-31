@@ -18,7 +18,7 @@ const instrument = Instrument_Sans({
 
 export const metadata: Metadata = {
   title: "TopBins — Premier League knowledge games",
-  description: "Replayable football knowledge games for PL fans. Football Golf, Around the World, Minimise, Bingo, Grid and more.",
+  description: "Replayable football knowledge games for PL fans. Football Golf, Around the World, Ultimate Club, Bingo, Grid and more.",
   metadataBase: new URL('https://www.topbinsfooty.com'),
   icons: {
     icon: [
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   themeColor: '#E3232C',
   openGraph: {
     title: "TopBins — Premier League knowledge games",
-    description: "Replayable football knowledge games for PL fans. Football Golf, Around the World, Minimise, Bingo, Grid and more.",
+    description: "Replayable football knowledge games for PL fans. Football Golf, Around the World, Ultimate Club, Bingo, Grid and more.",
     url: 'https://www.topbinsfooty.com',
     siteName: 'TopBins',
     locale: 'en_GB',

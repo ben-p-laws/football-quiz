@@ -5,6 +5,8 @@ import NavBar from "./NavBar"
 import s from "./Minimise.module.css"
 import { CLUBS, CLUB_DATA_AS_OF } from "@/lib/minimise-clubs"
 import { rankClubs, dealClubs, rankBand, bestPlacement, lobbyPicks } from "@/lib/minimise-rank"
+import { deviceId } from "@/lib/daily-run/device"
+import { fillEmptyName } from "@/lib/daily-run/name"
 
 // 24×24 line icons (currentColor), same family as the landing page and golf lobby
 const ICONS: Record<string, ReactNode> = {
@@ -65,7 +67,33 @@ const LS_BEST = "topbins_minimise_clubs_best"
 const rankText = (rank: number) => `#${rank}`
 const band = rankBand
 
-const dealGame = (): PoolEntry[] => dealClubs(CLUBS.map(c => c.id), N).map(id => ({ pid: id, name: CLUBS.find(c => c.id === id)!.name }))
+const clubName = (id: string) => CLUBS.find(c => c.id === id)?.name ?? id
+const dealGame = (): PoolEntry[] => dealClubs(CLUBS.map(c => c.id), N).map(id => ({ pid: id, name: clubName(id) }))
+
+// Today's game: one deal for everyone, served and scored by /api/daily/club one club at a time
+type DailyRow = { player_name: string; score: number; me: boolean }
+type DailyView = {
+  date: string; picks: { id: string; category: string }[]; total: number; index: number; finished: boolean
+  card: { id: string; name: string } | null; score: number | null; board?: DailyRow[]; name?: string | null
+}
+const DAILY_API = "/api/daily/club"
+const postJSON = (body: object) => fetch(DAILY_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+
+// Rebuild the board from the server's picks, in the order they were placed (best open category as at each pick)
+function boardFromPicks(picks: DailyView["picks"]): Partial<Record<CatId, Assignment>> {
+  const out: Partial<Record<CatId, Assignment>> = {}
+  for (const p of picks) {
+    const catId = p.category as CatId, rank = RANKS[p.id]?.[catId] ?? 0
+    let bestRank = rank, bestCatId = catId
+    for (const c of CATS) {
+      if (out[c.id] || c.id === catId) continue
+      const r = RANKS[p.id]?.[c.id] ?? 0
+      if (r < bestRank) { bestRank = r; bestCatId = c.id }
+    }
+    out[catId] = { playerName: clubName(p.id), clubId: p.id, catId, rank, bestCatId, bestRank }
+  }
+  return out
+}
 
 function HowToPlay() {
   return (
@@ -120,6 +148,25 @@ function TopFive({ rows, me, score, pos }: { rows: LbEntry[]; me: string; score:
     if (pos <= 5) { top.splice(pos - 1, 0, game); top.length = Math.min(top.length, 5); top.forEach((r, i) => { if (!r.game) r.pos = i + 1 }) }
     else top.push(game)
   }
+  return <FiveRows top={top} />
+}
+
+// Today's board: the top 5 plus your row; before your name is saved, this game slots in where it ranks
+function DailyTop({ rows, score }: { rows: DailyRow[]; score: number }) {
+  const mi = rows.findIndex(r => r.me)
+  const top: BoardEntry[] = rows.slice(0, 5).map((r, i) => ({ key: String(i), pos: i + 1, name: r.player_name, score: r.score, mine: r.me, game: false }))
+  if (mi >= 5) top.push({ key: "me", pos: mi + 1, name: rows[mi].player_name, score: rows[mi].score, mine: true, game: false })
+  else if (mi < 0) {
+    const pos = rows.filter(r => r.score < score).length + 1
+    const game = { key: "__game", pos, name: "This game", score, mine: true, game: true }
+    if (pos <= 5) { top.splice(pos - 1, 0, game); top.length = Math.min(top.length, 5); top.forEach((r, i) => { if (!r.game) r.pos = i + 1 }) }
+    else top.push(game)
+  }
+  return <FiveRows top={top} />
+}
+
+type BoardEntry = { key: string; pos: number; name: string; score: number; mine: boolean; game: boolean }
+function FiveRows({ top }: { top: BoardEntry[] }) {
   return (
     <>
       {top.map((r, i) => <Fragment key={r.key}>
@@ -134,14 +181,22 @@ function TopFive({ rows, me, score, pos }: { rows: LbEntry[]; me: string; score:
   )
 }
 
-// embedded: the lobby inside the home page card (Play goes to /minimise?play=1, which starts a game at once)
-export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => void } }) {
+// embedded: the lobby inside the home page card (Play goes to /minimise?play=1, which starts a game at once;
+// Today's game goes to /minimise?play=daily, which opens the daily)
+export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?: string) => void } }) {
   const [leaderboard, setLeaderboard] = useState<LbEntry[]>([])
   const [weekly, setWeekly] = useState<LbEntry[]>([])
   const [board, setBoard] = useState<"week" | "all">("week")
   // Game over: flip the board between your placement and the best one for the same 8 clubs
   const [showBest, setShowBest] = useState(false)
-  const [autoPlay, setAutoPlay] = useState(false)
+  const [autoPlay, setAutoPlay] = useState<null | "free" | "daily">(null)
+  // Today's game: the server's view is the only source of truth for the deal, the picks and the score
+  const [daily, setDaily] = useState(false)
+  const [dv, setDv] = useState<DailyView | null>(null)
+  const [dailyBusy, setDailyBusy] = useState(false)
+  const [dailyError, setDailyError] = useState("")
+  const [dailyNameInput, setDailyNameInput] = useState("")
+  const dvRef = useRef<DailyView | null>(null)   // the latest view, for handlers awaiting the server
   // Lobby preview, picked after mount so the server render and the browser agree
   const [preview, setPreview] = useState<ReturnType<typeof lobbyPicks>>([])
 
@@ -187,20 +242,34 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
     return null
   }, [])
 
+  const setView = useCallback((v: DailyView) => { dvRef.current = v; setDv(v) }, [])
+  // Today's view for this device: card to play, or the finished board
+  const loadDaily = useCallback(async (): Promise<DailyView> => {
+    const r = await fetch(`${DAILY_API}?device=${deviceId()}`)
+    if (!r.ok) throw new Error(`daily ${r.status}`)
+    const v = await r.json() as DailyView
+    setView(v)
+    return v
+  }, [setView])
+
   useEffect(() => {
     // Boards load behind the page; ?play=1 (Play in the home page card) skips the lobby
     fetchData()
+    loadDaily().catch(() => { /* the lobby button still opens the daily, which retries */ })
     // Sunderland always shows in Year founded (#7, 1879)
     setPreview(lobbyPicks(RANKS, Math.random, { founded: "sunderland" }))
-    if (!embedded && new URLSearchParams(window.location.search).get("play") === "1") {
+    const play = embedded ? null : new URLSearchParams(window.location.search).get("play")
+    if (play === "1") {
       window.history.replaceState(null, "", window.location.pathname)
-      setAutoPlay(true)
+      setAutoPlay("free")
     }
+    // ?play=daily stays in the address, so a reload mid-game comes straight back to the same club
+    if (play === "daily") setAutoPlay("daily")
     // Read on mount only: the server render can't see this device's saved name
     const saved = localStorage.getItem(LS_USERNAME)
     if (saved) setUsername(saved)
     setPb(Number(localStorage.getItem(LS_BEST)) || 0)
-  }, [fetchData, embedded])
+  }, [fetchData, loadDaily, embedded])
 
   // Keys: 1–8 place the player, R restarts. One listener; it calls the latest handler.
   useEffect(() => {
@@ -242,39 +311,6 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
       .catch(() => setSubmitted(false)) // not saved (offline or refused)
   }
 
-  function startGame() {
-    const deal = dealGame()
-    deal.forEach(p => { new Image().src = `/minimise-crests/${p.pid}.png` }) // so each crest is ready when its club comes up
-    setGamePlayers(deal)
-    setCurrentIdx(0)
-    setAssignments({})
-    setLastFilled(null)
-    setGameOver(false)
-    setTotalScore(0)
-    setNewBest(false)
-    setSubmitted(false)
-    setMenuOpen(false)
-    setConfirm(null)
-    setShowHowInGame(false)
-    setShowBest(false)
-    setStarted(true)
-    window.scrollTo({ top: 0 })
-  }
-  // Kept in state so React's dev remount can't strand the deal (same as Perfect 10)
-  useEffect(() => {
-    if (!autoPlay) return
-    setAutoPlay(false)
-    startGame()
-  }, [autoPlay])
-
-  function backToLobby() {
-    setStarted(false)
-    setGameOver(false)
-    setMenuOpen(false)
-    setConfirm(null)
-    window.scrollTo({ top: 0 })
-  }
-
   // The player's name flies from the card into the chosen lane (skipped for reduced motion)
   function flyName(catId: CatId) {
     const from = nameRef.current, lane = laneRefs.current[catId]
@@ -293,7 +329,129 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
     ).onfinish = () => ghost.remove()
   }
 
+  // ── Today's game ─────────────────────────────────────────
+  function leaveDailyUrl() {
+    const q = new URLSearchParams(window.location.search)
+    if (!q.has("play")) return
+    q.delete("play")
+    window.history.replaceState(null, "", window.location.pathname + (q.size ? `?${q}` : ""))
+  }
+
+  async function startDaily() {
+    setDaily(true)
+    setStarted(true)
+    setGameOver(false)
+    setLastFilled(null)
+    setMenuOpen(false)
+    setConfirm(null)
+    setShowHowInGame(false)
+    setShowBest(false)
+    setDailyError("")
+    const q = new URLSearchParams(window.location.search)
+    if (q.get("play") !== "daily") { q.set("play", "daily"); window.history.replaceState(null, "", `${window.location.pathname}?${q}`) }
+    window.scrollTo({ top: 0 })
+    try {
+      const v = await loadDaily()
+      if (v.finished) await nameFinished(v)
+    } catch { setDailyError("Couldn’t load today’s game. Check your connection.") }
+  }
+
+  // A finished entry with no name: borrow the name from another game, else ask for one
+  async function nameFinished(v: DailyView) {
+    if (v.name) return
+    fillEmptyName(LS_USERNAME, k => localStorage.getItem(k), (k, val) => localStorage.setItem(k, val))
+    const known = localStorage.getItem(LS_USERNAME)?.trim()
+    if (!known) return
+    setUsername(known)
+    await saveDailyName(known)
+  }
+
+  async function saveDailyName(name: string) {
+    const n = name.trim()
+    if (!n || !dvRef.current) return
+    setDailyError("")
+    try {
+      const r = await postJSON({ device: deviceId(), date: dvRef.current.date, name: n })
+      if (!r.ok) { setDailyError(r.status === 400 ? "Try a different name." : "Couldn’t save your name. Try again."); return }
+      localStorage.setItem(LS_USERNAME, n)
+      setUsername(n)
+      await loadDaily()
+    } catch { setDailyError("Couldn’t reach the server. Try again.") }
+  }
+
+  async function placeDaily(catId: CatId) {
+    const v = dvRef.current
+    if (!v || v.finished || !v.card || dailyBusy) return
+    setDailyBusy(true)
+    setDailyError("")
+    flyName(catId)
+    await sendPick(v, catId).catch(() => setDailyError("Couldn’t reach the server. Try again."))
+    setDailyBusy(false)
+  }
+  // One placement: the next club comes only from the server's reply
+  async function sendPick(v: DailyView, catId: CatId) {
+    const r = await postJSON({ device: deviceId(), date: v.date, index: v.index, pick: { category: catId } })
+    const j = await r.json().catch(() => ({}))
+    if (r.ok || (r.status === 409 && j.error === "stale")) {
+      // A stale pick (already placed) resyncs from the view the 409 returns
+      const next = j as DailyView
+      setView(next)
+      if (r.ok) { setLastFilled(catId); setAnnounce(`${v.card?.name}: ${CATS.find(c => c.id === catId)!.label}`) }
+      if (next.finished) {
+        window.scrollTo({ top: 0, behavior: "smooth" })
+        const full = await loadDaily()
+        await nameFinished(full)
+      }
+    } else if (r.status === 409 && j.error === "new-day") {
+      setDailyError("A new day’s clubs are out. Loading them…")
+      await loadDaily()
+    } else {
+      setDailyError(r.status >= 500 ? "Couldn’t save that pick. Try again." : "That pick didn’t count. Try again.")
+    }
+  }
+
+  function startGame() {
+    if (daily) leaveDailyUrl()
+    setDaily(false)
+    const deal = dealGame()
+    deal.forEach(p => { new Image().src = `/minimise-crests/${p.pid}.png` }) // so each crest is ready when its club comes up
+    setGamePlayers(deal)
+    setCurrentIdx(0)
+    setAssignments({})
+    setLastFilled(null)
+    setGameOver(false)
+    setTotalScore(0)
+    setNewBest(false)
+    setSubmitted(false)
+    setMenuOpen(false)
+    setConfirm(null)
+    setShowHowInGame(false)
+    setShowBest(false)
+    setStarted(true)
+    window.scrollTo({ top: 0 })
+  }
+  // The latest start functions, so the effect below runs once per request rather than every render
+  const starters = useRef({ startDaily, startGame })
+  useEffect(() => { starters.current = { startDaily, startGame } })
+  // Kept in state so React's dev remount can't strand the deal (same as Perfect 10)
+  useEffect(() => {
+    if (!autoPlay) return
+    setAutoPlay(null)
+    if (autoPlay === "daily") starters.current.startDaily()
+    else starters.current.startGame()
+  }, [autoPlay])
+
+  function backToLobby() {
+    if (daily) { leaveDailyUrl(); setDaily(false); loadDaily().catch(() => {}) }
+    setStarted(false)
+    setGameOver(false)
+    setMenuOpen(false)
+    setConfirm(null)
+    window.scrollTo({ top: 0 })
+  }
+
   function assign(catId: CatId) {
+    if (daily) { placeDaily(catId); return }
     const player = gamePlayers[currentIdx]
     const rank = RANKS[player.pid][catId]
     // Best category still open for this player (including the one chosen), shown on the tile
@@ -320,8 +478,15 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
-  const currentPlayer = gamePlayers[currentIdx]
-  const scoreSoFar = Object.values(assignments).reduce((sum, a) => sum + (a?.rank ?? 0), 0)
+  // One set of names for the screen below, from the server's view in the daily or local state in free play
+  // (a daily whose view hasn't loaded shows an empty board, never the free-play deal)
+  const over = daily ? !!dv?.finished : gameOver
+  const idx = daily ? (dv?.index ?? 0) : currentIdx
+  const slots = daily ? boardFromPicks(dv?.picks ?? []) : assignments
+  const dealt: PoolEntry[] = daily ? (dv?.picks ?? []).map(p => ({ pid: p.id, name: clubName(p.id) })) : gamePlayers
+  const currentPlayer: PoolEntry | undefined = daily ? (dv?.card ? { pid: dv.card.id, name: dv.card.name } : undefined) : gamePlayers[currentIdx]
+  const scoreSoFar = Object.values(slots).reduce((sum, a) => sum + (a?.rank ?? 0), 0)
+  const finalScore = daily ? (dv?.score ?? scoreSoFar) : totalScore
   const lobbyRows = board === "week" ? weekly : leaderboard
   const myPos = username ? lobbyRows.findIndex(r => r.username === username) + 1 : 0
 
@@ -333,7 +498,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
         {!embedded && <NavBar />}
         <main className={embedded ? undefined : s.wrap}>
           {!embedded && <>
-            <h1 className={s.title}>Minimise</h1>
+            <h1 className={s.title}>Ultimate Club</h1>
             <p className={s.sub}>Put 8 clubs where they rank highest. Lowest total wins.</p>
           </>}
 
@@ -352,7 +517,13 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
               <span className={s.heroText}>
                 <>8 clubs, 8 categories.<br />One go each.</>
               </span>
-              <button className={s.btn} onClick={() => embedded ? embedded.onPlay() : startGame()}>Play</button>
+              <span style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                <button className={s.btn} style={{ minWidth: 0, padding: "0 18px" }} onClick={() => embedded ? embedded.onPlay() : startGame()}>Play</button>
+                <button className={s.btn} style={{ minWidth: 0, padding: "0 16px", whiteSpace: "nowrap", background: "rgba(255,255,255,.1)", color: "#fff" }}
+                  onClick={() => embedded ? embedded.onPlay("daily") : startDaily()}>
+                  {dv?.finished ? `Done ✓ · ${dv.score}` : "Today’s game"}
+                </button>
+              </span>
             </div>
           </section>
 
@@ -405,7 +576,8 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
   }
 
   // ── Game + results ───────────────────────────────────────────────────────
-  const midGame = !gameOver && currentIdx > 0
+  // A daily is saved pick by pick, so leaving it never loses anything
+  const midGame = !daily && !gameOver && currentIdx > 0
   // Leaving for the lobby asks first mid-game; restarting never does — quick re-rolls are the game
   const runOrAsk = () => {
     if (midGame && confirm !== "lobby") { setConfirm("lobby"); return }
@@ -419,26 +591,26 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
   }
   // The lowest score this deal allowed, so a bad hand reads as a bad hand, not a bad game
   // (cheap: 8 clubs × 256 lane sets × 8, so no memo needed)
-  const best = gameOver ? bestPlacement(gamePlayers.map(p => RANKS[p.pid])) : null
+  const best = over && dealt.length === N ? bestPlacement(dealt.map(p => RANKS[p.pid])) : null
   const par = best?.total ?? 0
   const bestBoard: Partial<Record<CatId, Assignment>> = {}
   best?.cats.forEach((cat, i) => {
-    const club = gamePlayers[i], rank = RANKS[club.pid][cat]
+    const club = dealt[i], rank = RANKS[club.pid][cat]
     bestBoard[cat as CatId] = { playerName: club.name, clubId: club.pid, catId: cat as CatId, rank, bestCatId: cat as CatId, bestRank: rank }
   })
-  const boardShown = showBest ? bestBoard : assignments
+  const boardShown = showBest && best ? bestBoard : slots
   const shown = board === "week" ? weekly : leaderboard
   const shownRank = rankOn(shown)
   // Every pick costs at least 1, so once score + picks left reaches your best, this run can't beat it
-  const dead = !gameOver && currentIdx > 0 && pb > 0 && scoreSoFar + (N - currentIdx) >= pb
+  const dead = !daily && !gameOver && currentIdx > 0 && pb > 0 && scoreSoFar + (N - currentIdx) >= pb
 
   // Latest-handler ref read only by the keydown listener, never during render
   // eslint-disable-next-line react-hooks/refs
   keyHandler.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement)?.closest?.("input, select, textarea")) return
-    if (e.key === "r" || e.key === "R") { e.preventDefault(); restart(); return }
+    if (!daily && (e.key === "r" || e.key === "R")) { e.preventDefault(); restart(); return }
     const n = Number(e.key)
-    if (!gameOver && n >= 1 && n <= N && !assignments[CATS[n - 1].id]) { e.preventDefault(); assign(CATS[n - 1].id) }
+    if (!over && currentPlayer && n >= 1 && n <= N && !slots[CATS[n - 1].id]) { e.preventDefault(); assign(CATS[n - 1].id) }
   }
 
   return (
@@ -450,25 +622,33 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
         <div className={s.hud}>
           <div className={s.hudMain}>
             <div className={s.hudStep}>
-              {gameOver ? (newBest ? <span className={s.newBest}>New personal best</span> : "Your score") : `${currentIdx + 1} of ${N}`}
+              {daily ? (over ? "Today’s game · your score" : `Today’s game · ${Math.min(idx + 1, N)} of ${N}`)
+                : gameOver ? (newBest ? <span className={s.newBest}>New personal best</span> : "Your score") : `${currentIdx + 1} of ${N}`}
             </div>
-            {gameOver ? (
+            {over ? (
               <div className={s.hudLine} aria-live="polite">
-                <span className={s.hudScore}>{totalScore}</span>
+                <span className={s.hudScore}>{finalScore}</span>
               </div>
             ) : (
               <div className={s.hudLine}>
                 <span className={s.hudScore} data-dead={dead || undefined}>{scoreSoFar}</span>
                 <span className={s.hudPb} data-dead={dead || undefined}>
-                  {dead ? `can't beat ${pb}` : pb ? `best ${pb}` : "lower is better"}
+                  {dead ? `can't beat ${pb}` : pb && !daily ? `best ${pb}` : "lower is better"}
                 </span>
               </div>
             )}
           </div>
-          <button className={s.restartBtn} data-hot={dead || gameOver || undefined} onClick={restart} aria-label="Restart with 8 new clubs" aria-keyshortcuts="R">
-            <span key={spin} className={s.restartIco} data-spin={spin > 0 || undefined}><Icon name="restart" size={17} /></span>
-            {gameOver ? "Play again" : "Restart"}
-          </button>
+          {!daily && (
+            <button className={s.restartBtn} data-hot={dead || gameOver || undefined} onClick={restart} aria-label="Restart with 8 new clubs" aria-keyshortcuts="R">
+              <span key={spin} className={s.restartIco} data-spin={spin > 0 || undefined}><Icon name="restart" size={17} /></span>
+              {gameOver ? "Play again" : "Restart"}
+            </button>
+          )}
+          {daily && over && (
+            <button className={s.restartBtn} data-hot onClick={restart} aria-label="Free play with 8 random clubs">
+              <span className={s.restartIco}><Icon name="restart" size={17} /></span>Free play
+            </button>
+          )}
           <div className={s.menuWrap} ref={menuRef}>
             <button className={s.menuBtn} aria-label="Game menu" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(v => !v); setConfirm(null) }}>
               <Icon name="dots" />
@@ -506,30 +686,30 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
           </div>
         )}
 
-        {!gameOver && (
+        {!over && (
           <section className={s.player} aria-live="polite" aria-label="Club to place">
-            <div key={`${spin}-${currentIdx}`} className={s.dealt} data-enter>
+            <div key={`${daily ? "d" : spin}-${idx}`} className={s.dealt} data-enter>
               {currentPlayer && <Crest id={currentPlayer.pid} size={30} />}
               <div ref={nameRef} className={s.playerName} title={currentPlayer?.name}>{currentPlayer?.name ?? "…"}</div>
             </div>
           </section>
         )}
 
-        {gameOver && (
+        {over && best && (
           <div className={s.boardSwitch} role="group" aria-label="Board shown">
             <button aria-pressed={!showBest} onClick={() => setShowBest(false)}>Your board</button>
-            <button aria-pressed={showBest} data-perfect={totalScore === par || undefined} onClick={() => setShowBest(true)}>
-              {totalScore === par ? "You found the best" : showBest ? "Best possible" : "Show best possible"}<b>{par}</b>
+            <button aria-pressed={showBest} data-perfect={finalScore === par || undefined} onClick={() => setShowBest(true)}>
+              {finalScore === par ? "You found the best" : showBest ? "Best possible" : "Show best possible"}<b>{par}</b>
             </button>
           </div>
         )}
-        <div id="mn-board" className={s.lanes} role="list" aria-label={gameOver ? "Your board" : "Categories"} data-over={gameOver || undefined}>
+        <div id="mn-board" className={s.lanes} role="list" aria-label={over ? "Your board" : "Categories"} data-over={over || undefined}>
           {CATS.map((cat, i) => {
             const a = boardShown[cat.id]
             const ref = (el: HTMLElement | null) => { laneRefs.current[cat.id] = el }
             const icon = <span className={s.laneIco}><Icon name={cat.id} size={18} /></span>
             if (!a) return (
-              <button key={cat.id} ref={ref} role="listitem" className={s.lane} disabled={gameOver}
+              <button key={cat.id} ref={ref} role="listitem" className={s.lane} disabled={over || (daily && (dailyBusy || !currentPlayer))}
                 onClick={() => assign(cat.id)} aria-label={`Place in ${cat.label}`} aria-keyshortcuts={String(i + 1)}>
                 <span className={s.laneFill} />
                 <span className={s.laneKey} aria-hidden="true">{i + 1}</span>
@@ -557,7 +737,29 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: () => 
           })}
         </div>
 
-        {gameOver && <>
+        {daily && !over && dailyError && <p className={s.rowNoteDim} role="alert" style={{ margin: "10px 14px 0", color: "var(--mn-bad)" }}>{dailyError}</p>}
+
+        {daily && dv && over && <>
+          {!dv.name && (
+            <form className={s.player + " " + s.saveCard + " " + s.overCard} data-over
+              onSubmit={e => { e.preventDefault(); saveDailyName(dailyNameInput) }}>
+              <input className={s.saveInput} placeholder="Name for today’s board"
+                value={dailyNameInput} onChange={e => setDailyNameInput(e.target.value)} maxLength={20} aria-label="Your name, for today’s board" />
+              <button className={s.btn + " " + s.saveBtn} type="submit" disabled={!dailyNameInput.trim()}>Save</button>
+            </form>
+          )}
+          {/* On the finish screen an error takes the heading's place, so the board still fits without scrolling */}
+          <div className={s.secRow}>
+            {dailyError
+              ? <h2 className={s.sec} role="alert" style={{ color: "var(--mn-bad)" }}>{dailyError}</h2>
+              : <h2 className={s.sec}>Today’s board</h2>}
+          </div>
+          <div className={s.group + " " + s.lbCompact}>
+            <DailyTop rows={dv.board ?? []} score={finalScore} />
+          </div>
+        </>}
+
+        {!daily && gameOver && <>
           {!(username || submitted) && (
             <form className={s.player + " " + s.saveCard + " " + s.overCard} data-over
               onSubmit={e => { e.preventDefault(); const u = saveName(nameInput); if (u) submitScore(u, totalScore, assignments) }}>
