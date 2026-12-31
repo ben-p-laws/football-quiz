@@ -4,10 +4,10 @@ import type { Metadata } from 'next'
 import { OG_IMAGE } from '@/lib/og'
 
 export const metadata: Metadata = {
-  title: "Perfect 10 — Top Bins",
+  title: "Perfect Player — Top Bins",
   openGraph: {
     images: [OG_IMAGE],
-    title: "Perfect 10 — Top Bins",
+    title: "Perfect Player — Top Bins",
     description: "Can you draft the perfect player?",
   },
   twitter: {

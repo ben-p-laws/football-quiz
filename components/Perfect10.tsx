@@ -1,10 +1,13 @@
 'use client'
-// Perfect 10 — the Minimise design language: a dealt player card and a web of ten skills you tap to place
+// Perfect Player (was Perfect 10; the route, table and code names keep perfect10) — the Ultimate Club design language: a dealt player card and a web of ten skills you tap to place
 // them in, ratings hidden until the end, when the web fills round with each score. Restart is one tap.
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PLAYERS, CATEGORIES, type P10Player } from '@/lib/perfect10-players'
-import { Page, Title, Group, Row, HowTo, Hero, Seg, Icon, k } from './ui/kit'
+import { Page, Title, Group, Row, HowTo, Seg, Icon, k } from './ui/kit'
 import s from './Perfect10.module.css'
+import { deviceId } from '@/lib/daily-run/device'
+import { fillEmptyName } from '@/lib/daily-run/name'
+import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
 
 type LbRow = { display_name: string; score: number; created_at?: string }
 type Phase = 'lobby' | 'play' | 'reveal' | 'over'
@@ -15,6 +18,47 @@ const NAME_KEY = 'perfect10_name'
 // Rating bands: same palette as Minimise, reversed (high is good here)
 const band = (v: number) => v >= 95 ? '1' : v >= 88 ? '2' : v >= 80 ? '3' : v >= 70 ? '4' : 'out'
 const verdict = (t: number) => t >= 950 ? 'World class' : t >= 900 ? 'Great' : t >= 850 ? 'Good' : t >= 800 ? 'Decent' : t >= 750 ? 'Squad player' : 'Stinker'
+
+// Today's game: one deck for everyone, served and scored by /api/daily/p10 one player at a time
+type DailyView = {
+  date: string; picks: { id: string; category: string }[]; total: number; index: number; finished: boolean
+  card: { id: string; name: string } | null; score: number | null; board?: DailyRow[]; name?: string | null
+}
+const DAILY_API = '/api/daily/p10'
+const postDaily = (body: object) => fetch(DAILY_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const BY_ID = new Map(PLAYERS.map(p => [p.id, p]))
+// The web's slots, rebuilt from the server's picks (each skill used once)
+function slotsFromPicks(picks: DailyView['picks']): (P10Player | null)[] {
+  const out: (P10Player | null)[] = Array(N).fill(null)
+  for (const p of picks) { const i = CATEGORIES.findIndex(c => c.key === p.category); if (i >= 0) out[i] = BY_ID.get(p.id) ?? null }
+  return out
+}
+const NEW_DAY = 'A new day’s players are out. Loading them…'
+// Leaving the daily drops ?play=daily (and keeps any other params, such as the run's)
+function leaveDailyUrl() {
+  const q = new URLSearchParams(window.location.search)
+  if (!q.has('play')) return
+  q.delete('play')
+  window.history.replaceState(null, '', window.location.pathname + (q.size ? `?${q}` : ''))
+}
+// Today's board: the top 5 plus your row; before your name is saved, this game slots in where it ranks
+function DailyBoard({ rows, score }: { rows: DailyRow[]; score: number }) {
+  const top = dailyTop(rows, score, false)
+  return (
+    <div className={k.group + ' ' + k.lbCompact}>
+      {top.map((r, i) => (
+        <Fragment key={r.key}>
+          {i > 0 && r.pos > top[i - 1].pos + 1 && <div className={k.gap}>…</div>}
+          <div className={k.row + (r.mine ? ' ' + k.me : '')}>
+            <span className={k.pos} data-top={r.pos <= 3 || undefined}>{r.pos}</span>
+            <span className={k.rowT}>{r.name}</span>
+            <span className={k.rowV} data-me={r.mine || undefined}>{r.score}</span>
+          </div>
+        </Fragment>
+      ))}
+    </div>
+  )
+}
 
 function bestPerName(rows: LbRow[]) {
   const seen = new Set<string>(); const out: LbRow[] = []
@@ -120,8 +164,9 @@ function Web({ slots, step, revealing, deck, onPick }: {
   )
 }
 
-// embedded: the lobby shown inside the landing page's card; Play goes to /perfect10?play=1, which starts straight away
-export default function Perfect10({ embedded }: { embedded?: { onPlay: () => void } }) {
+// embedded: the lobby shown inside the landing page's card; Play goes to /perfect10?play=1, which starts straight away,
+// and Today's game to /perfect10?play=daily, which opens the daily
+export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: string) => void } }) {
   const [phase, setPhase] = useState<Phase>('lobby')
   const [name, setName] = useState('')
   const [best, setBest] = useState(0)
@@ -144,6 +189,17 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
   const [menu, setMenu] = useState(false)
   const [copied, setCopied] = useState(false)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  // Today's game: the server's view is the only source of truth for the deck, the picks and the score
+  const [daily, setDaily] = useState(false)
+  const [dv, setDv] = useState<DailyView | null>(null)
+  const [dailyBusy, setDailyBusy] = useState(false)
+  const [dailyError, setDailyError] = useState('')
+  const [dailyFailed, setDailyFailed] = useState(false)   // a GET failed: offer Try again
+  const [dailyDraft, setDailyDraft] = useState('')
+  const [dailySaving, setDailySaving] = useState(false)
+  const dvRef = useRef<DailyView | null>(null)   // the latest view, for handlers awaiting the server
+  const busyRef = useRef(false)                  // set synchronously, so a double tap can't send two picks
+  const nameBusyRef = useRef(false)
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
 
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = [] }
@@ -159,7 +215,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
     setAll(bestPerName(r.all).slice(0, 20))
     if (!r.weekly) { setHasWeek(false); setBoard('all') } else setWeekly(bestPerName(r.weekly).slice(0, 20))
   }, [])
-  useEffect(() => { if (phase === 'lobby' || phase === 'over') loadBoards() }, [phase, loadBoards])
+  useEffect(() => { if (phase === 'lobby' || (phase === 'over' && !daily)) loadBoards() }, [phase, daily, loadBoards])
 
   const deal = useCallback((used: Set<string>) => {
     const pool = PLAYERS.filter(p => !used.has(p.id))
@@ -178,25 +234,154 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
 
   const start = useCallback(() => {
     clearTimers()
+    leaveDailyUrl(); setDaily(false); setDailyError(''); setDailyFailed(false)
     setSlots(Array(N).fill(null)); setStep(0); setSaved(false); setNewBest(false); setMenu(false)
     setPhase('play'); setSpin(x => x + 1)
     deal(new Set())
   }, [deal])
 
-  // ?play=1 (Play in the home page card) starts straight away. Read after commit: on a client navigation the URL
-  // isn't updated yet while the page first renders. Kept in state so React's dev remount can't strand the deal.
-  const [autoPlay, setAutoPlay] = useState(false)
+  const setView = useCallback((v: DailyView) => { dvRef.current = v; setDv(v) }, [])
+  // Today's view for this device: the card to play, or the finished board
+  const loadDaily = useCallback(async (): Promise<DailyView> => {
+    const r = await fetch(`${DAILY_API}?device=${deviceId()}`)
+    if (!r.ok) throw new Error(`daily ${r.status}`)
+    const v = await r.json() as DailyView
+    setView(v)
+    return v
+  }, [setView])
+  // For the lobby button (Today's game, or Done ✓ · score); opening the daily loads it again
+  useEffect(() => { loadDaily().catch(() => {}) }, [loadDaily])
+
+  // ?play=1 (Play in the home page card) starts straight away; ?play=daily opens today's game. Read after commit:
+  // on a client navigation the URL isn't updated yet while the page first renders. Kept in state so React's dev
+  // remount can't strand the deal.
+  const [autoPlay, setAutoPlay] = useState<null | 'free' | 'daily'>(null)
   useEffect(() => {
+    const play = embedded ? null : new URLSearchParams(window.location.search).get('play')
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!embedded && new URLSearchParams(window.location.search).get('play') === '1') setAutoPlay(true)
+    if (play === '1') setAutoPlay('free')
+    else if (play === 'daily') setAutoPlay('daily')
   }, [embedded])
+
+  // The latest start functions, so the effect below runs once per request rather than every render
+  const starters = useRef({ start, startDaily })
+  useEffect(() => { starters.current = { start, startDaily } })
   useEffect(() => {
     if (!autoPlay) return
+    setAutoPlay(null)
+    if (autoPlay === 'daily') { starters.current.startDaily(); return }
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
-    start()
-  }, [autoPlay, start])
+    starters.current.start()
+  }, [autoPlay])
 
-  const total = slots.reduce((t, p, i) => t + (p ? p[CATEGORIES[i].key] : 0), 0)
+  // ── Today's game ─────────────────────────────────────────────────────────────
+  // ?play=daily stays in the address, so a reload mid-game comes straight back to the same player
+  function startDaily() {
+    clearTimers()
+    setDaily(true); setMenu(false); setNewBest(false)
+    // Show the view already loaded for the lobby (if any) while the fresh one comes in
+    if (dvRef.current) showView(dvRef.current)
+    else { setStep(0); setPhase('play') }
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('play') !== 'daily') { q.set('play', 'daily'); window.history.replaceState(null, '', `${window.location.pathname}?${q}`) }
+    window.scrollTo({ top: 0 })
+    return reloadDaily()
+  }
+
+  // Load the view and show it: the next player, or the finished web and board (no reveal for a game already done)
+  async function reloadDaily() {
+    setDailyFailed(false); setDailyError('')
+    try {
+      const v = await loadDaily()
+      showView(v)
+      if (v.finished) await nameFinished(v)
+    } catch { setDailyFailed(true) }
+  }
+  function showView(v: DailyView) {
+    clearTimers()
+    if (v.finished) { setStep(N); setPhase('over') } else { setStep(0); setPhase('play') }
+  }
+
+  // A finished entry with no name: borrow the name from another game, else the form asks for one
+  async function nameFinished(v: DailyView) {
+    if (v.name) return
+    fillEmptyName(NAME_KEY, key => localStorage.getItem(key), (key, val) => localStorage.setItem(key, val))
+    const known = localStorage.getItem(NAME_KEY)?.trim()
+    if (!known) return
+    setName(known)
+    await saveDailyName(known)
+  }
+
+  async function saveDailyName(raw: string) {
+    const n = raw.trim(), v = dvRef.current
+    if (!n || !v || nameBusyRef.current) return
+    nameBusyRef.current = true; setDailySaving(true); setDailyError('')
+    try {
+      const r = await postDaily({ device: deviceId(), date: v.date, name: n })
+      const j = await r.json().catch(() => ({}))
+      if (r.ok) {
+        localStorage.setItem(NAME_KEY, n); setName(n)
+        setView({ ...v, name: n })
+        await loadDaily().catch(() => {})   // the board with your name on it; the save already counted
+      } else if (r.status === 409 && j.error === 'new-day') {
+        // Yesterday's entry can't be named now: move on to today's game
+        setDailyError(NEW_DAY)
+        showView(await loadDaily())
+        setDailyError('')
+      } else setDailyError(r.status === 400 ? 'Try a different name.' : 'Couldn’t save your name. Try again.')
+    } catch { setDailyError('Couldn’t reach the server. Try again.') }
+    nameBusyRef.current = false; setDailySaving(false)
+  }
+
+  async function placeDaily(i: number) {
+    const v = dvRef.current
+    if (busyRef.current || dailyFailed || phase !== 'play' || !v || v.finished || !v.card || slotsFromPicks(v.picks)[i]) return
+    busyRef.current = true; setDailyBusy(true); setDailyError('')
+    try { await sendPick(v, i) } catch { setDailyError('Couldn’t reach the server. Try again.') }
+    busyRef.current = false; setDailyBusy(false)
+  }
+  // One placement: the next player comes only from the server's reply
+  async function sendPick(v: DailyView, i: number) {
+    const r = await postDaily({ device: deviceId(), date: v.date, index: v.index, pick: { category: CATEGORIES[i].key } })
+    const j = await r.json().catch(() => ({}))
+    if (r.ok || (r.status === 409 && j.error === 'stale')) {
+      // A stale pick (already placed) resyncs from the view the 409 returns
+      const next = j as DailyView
+      setView(next)
+      if (!next.finished) return
+      if (r.ok) revealDaily()
+      else showView(next)
+      // The finished view carries today's board and your name; fetched while the web fills
+      try { await nameFinished(await loadDaily()) } catch { setDailyFailed(true) }
+    } else if (r.status === 409 && j.error === 'new-day') {
+      setDailyError(NEW_DAY)
+      showView(await loadDaily())
+      setDailyError('')
+    } else {
+      setDailyError(r.status >= 500 ? 'Couldn’t save that pick. Try again.' : 'That pick didn’t count. Try again.')
+    }
+  }
+  // The same reveal as free play, spoke by spoke, from the server's picks
+  function revealDaily() {
+    clearTimers()
+    setPhase('reveal'); setStep(0)
+    for (let i = 1; i <= N; i++) timers.current.push(setTimeout(() => setStep(i), 180 * i))
+    timers.current.push(setTimeout(() => setPhase('over'), 180 * N + 250))
+  }
+
+  function backToLobby() {
+    clearTimers(); setPhase('lobby'); setMenu(false)
+    if (daily) { leaveDailyUrl(); setDaily(false); setDailyError(''); setDailyFailed(false); loadDaily().catch(() => {}) }
+  }
+
+  // One set of slots and deck for the screen below: the server's view in the daily, local state in free play
+  // (a daily whose view hasn't loaded shows an empty web, never the free-play deal)
+  const shownSlots = daily ? slotsFromPicks(dv?.picks ?? []) : slots
+  const shownDeck = daily ? (dv?.card ? (BY_ID.get(dv.card.id) ?? null) : null) : deck
+
+  const total = shownSlots.reduce((t, p, i) => t + (p ? p[CATEGORIES[i].key] : 0), 0)
+  // The score shown at the end: the server's in the daily
+  const finalScore = daily ? (dv?.score ?? total) : total
 
   function finish(final: (P10Player | null)[]) {
     setPhase('reveal'); setStep(0)
@@ -212,6 +397,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
   }
 
   function place(i: number) {
+    if (daily) { placeDaily(i); return }
     if (phase !== 'play' || !deck || slots[i]) return
     const next = [...slots]; next[i] = deck
     setSlots(next); setDeck(null)
@@ -235,15 +421,15 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
   }
 
   function share() {
-    const lines = CATEGORIES.map((c, i) => { const v = slots[i]?.[c.key] ?? 0; return `${v >= 95 ? '🟩' : v >= 85 ? '🟨' : v >= 75 ? '🟧' : '🟥'} ${c.short} ${v}` })
-    const text = `Perfect 10: ${total}/1000\n\n${lines.join('\n')}\n\ntopbinsfooty.com/perfect10`
+    const lines = CATEGORIES.map((c, i) => { const v = shownSlots[i]?.[c.key] ?? 0; return `${v >= 95 ? '🟩' : v >= 85 ? '🟨' : v >= 75 ? '🟧' : '🟥'} ${c.short} ${v}` })
+    const text = `Perfect Player${daily ? ' · today' : ''}: ${finalScore}/1000\n\n${lines.join('\n')}\n\ntopbinsfooty.com/perfect10`
     if (navigator.share) navigator.share({ text }).catch(() => {})
     else navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800) })
   }
 
   keyHandler.current = (e) => {
     if (e.target instanceof HTMLInputElement) return
-    if (e.key === 'r' || e.key === 'R') { if (phase !== 'lobby') start(); return }
+    if (e.key === 'r' || e.key === 'R') { if (phase !== 'lobby' && !daily) start(); return }
     const n = e.key === '0' ? 9 : Number(e.key) - 1
     if (n >= 0 && n < N) place(n)
   }
@@ -288,10 +474,19 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
     const Shell = embedded ? Embedded : Page
     return (
       <Shell>
-        {!embedded && <Title title="Perfect 10" sub="Build the perfect footballer, one legend per skill. Ratings stay hidden until the end." />}
-        <Hero play={embedded ? embedded.onPlay : start} text={<>10 legends, 10 skills.<br />Max score 1000.</>}>
+        {!embedded && <Title title="Perfect Player" sub="Build the perfect footballer, one legend per skill. Ratings stay hidden until the end." />}
+        <section className={k.hero} aria-label="New game">
           <div className={s.heroRadar}><Radar values={demo} size={180} /></div>
-        </Hero>
+          <div className={k.heroFoot}>
+            <div className={k.heroText}>10 legends, 10 skills.<br />Max score 1000.</div>
+            <span className={s.heroBtns}>
+              <button type="button" className={k.btn + ' ' + s.heroBtn} onClick={() => embedded ? embedded.onPlay() : start()}>Play</button>
+              <button type="button" className={k.btn + ' ' + s.heroBtn + ' ' + s.dailyBtn} onClick={() => embedded ? embedded.onPlay('daily') : startDaily()}>
+                {dv?.finished ? `Done ✓ · ${dv.score}` : 'Today’s game'}
+              </button>
+            </span>
+          </div>
+        </section>
         <Group label="Options">
           <HowTo open={how} onToggle={() => setHow(v => !v)}>
             <p>You&apos;re dealt a legend. Place them in one of 10 skills: finishing, pace, heading and so on. Each skill takes one player.</p>
@@ -310,42 +505,80 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
 
   // ── Game + game over ───────────────────────────────────────────────────────
   const over = phase === 'over'
-  const filled = slots.filter(Boolean).length
-  const values = slots.map((p, i) => p ? p[CATEGORIES[i].key] : 0)
+  const filled = shownSlots.filter(Boolean).length
+  const values = shownSlots.map((p, i) => p ? p[CATEGORIES[i].key] : 0)
+  const stepLabel = phase === 'reveal' ? 'Revealing…'
+    : daily ? (over ? `Today · ${verdict(finalScore)}` : `Today’s game · ${Math.min(filled + 1, N)} of ${N}`)
+    : over ? verdict(total) : `Player ${Math.min(filled + 1, N)} of ${N}`
   return (
     <Page>
       <div className={k.hud}>
         <div className={k.hudMain}>
-          <div className={k.hudStep}>{over ? verdict(total) : phase === 'reveal' ? 'Revealing…' : `Player ${Math.min(filled + 1, N)} of ${N}`}</div>
+          <div className={k.hudStep}>{stepLabel}</div>
           <div className={k.hudLine}>
-            <span className={k.hudScore}>{over || phase === 'reveal' ? values.slice(0, step).reduce((a, b) => a + b, 0) : '???'}</span>
-            <span className={k.hudPb} data-pb={(over && newBest) || undefined}>{over && newBest ? 'new best!' : best ? `best ${best}` : '/ 1000'}</span>
+            <span className={k.hudScore}>{over && daily ? finalScore : over || phase === 'reveal' ? values.slice(0, step).reduce((a, b) => a + b, 0) : '???'}</span>
+            <span className={k.hudPb} data-pb={(!daily && over && newBest) || undefined}>{daily ? '/ 1000' : over && newBest ? 'new best!' : best ? `best ${best}` : '/ 1000'}</span>
           </div>
         </div>
-        <button type="button" className={k.restartBtn + (over ? ' ' + s.again : '')} onClick={start} aria-label={over ? 'Play again (R)' : 'Restart (R)'}>
-          <span className={k.restartIco} key={spin} data-spin><Icon name="restart" size={17} /></span>{over ? 'Play again' : 'Restart'}
-        </button>
+        {!daily && (
+          <button type="button" className={k.restartBtn + (over ? ' ' + s.again : '')} onClick={start} aria-label={over ? 'Play again (R)' : 'Restart (R)'}>
+            <span className={k.restartIco} key={spin} data-spin><Icon name="restart" size={17} /></span>{over ? 'Play again' : 'Restart'}
+          </button>
+        )}
+        {daily && over && (
+          <button type="button" className={k.restartBtn + ' ' + s.again} onClick={start} aria-label="Free play with 10 random legends">
+            <span className={k.restartIco}><Icon name="restart" size={17} /></span>Free play
+          </button>
+        )}
         <div className={k.menuWrap}>
           <button type="button" className={k.menuBtn} aria-label="More" aria-expanded={menu} onClick={() => setMenu(v => !v)}><Icon name="dots" /></button>
           {menu && <div className={k.menu}>
-            <Row icon="share" label={copied ? 'Copied' : 'Share result'} onClick={() => { setMenu(false); share() }} />
-            <Row icon="list" label="Back to lobby" onClick={() => { clearTimers(); setPhase('lobby'); setMenu(false) }} />
+            {(!daily || over) && <Row icon="share" label={copied ? 'Copied' : 'Share result'} onClick={() => { setMenu(false); share() }} />}
+            <Row icon="list" label="Back to lobby" onClick={backToLobby} />
           </div>}
         </div>
       </div>
 
       {/* Player on deck while playing; at the end the web stays and the save card sits above the board */}
-      {!over && (
-        <div className={s.deck} aria-live="polite">
-          {deck ? <span className={s.deckName} key={deck.id}>{deck.name}</span>
-            : shuffle ? <span className={s.deckShuffle}>{shuffle}</span>
-            : <span className={s.deckShuffle}>{phase === 'reveal' ? 'Full time' : ''}</span>}
+      {!over && (daily && dailyFailed && phase === 'play' ? (
+        <div className={s.deck + ' ' + s.retryCard} role="alert">
+          <span className={s.deckNote}>Couldn’t load today’s game.</span>
+          <button type="button" className={s.retryBtn} onClick={() => { reloadDaily() }}>Try again</button>
         </div>
-      )}
+      ) : (
+        <div className={s.deck} aria-live="polite">
+          {shownDeck ? <span className={s.deckName} key={shownDeck.id}>{shownDeck.name}</span>
+            : shuffle && !daily ? <span className={s.deckShuffle}>{shuffle}</span>
+            : <span className={s.deckShuffle}>{phase === 'reveal' ? 'Full time' : daily && !dv ? '…' : ''}</span>}
+        </div>
+      ))}
 
-      <Web slots={slots} step={step} revealing={phase !== 'play'} deck={phase === 'play' ? deck : null} onPick={place} />
+      <Web slots={shownSlots} step={step} revealing={phase !== 'play'} deck={phase === 'play' && !(daily && (dailyBusy || dailyFailed)) ? shownDeck : null} onPick={place} />
 
-      {over && (name && saved ? (
+      {daily && !over && dailyError && <p className={s.dailyError} role="alert">{dailyError}</p>}
+
+      {daily && over && dv && <>
+        {dv.name ? (
+          <div className={s.deck + ' ' + s.savedNote}><span className={s.deckNote}>On today’s board as <b>{dv.name}</b></span></div>
+        ) : (
+          <form className={s.deck + ' ' + s.saveCard} onSubmit={e => { e.preventDefault(); saveDailyName(dailyDraft) }}>
+            <input className={s.saveInput} value={dailyDraft} onChange={e => setDailyDraft(e.target.value)} placeholder="Name for today’s board" maxLength={20} aria-label="Your name, for today’s board" />
+            <button className={k.btn + ' ' + s.saveBtn} disabled={!dailyDraft.trim() || dailySaving}>{dailySaving ? '…' : 'Save'}</button>
+          </form>
+        )}
+        {/* An error takes the heading's place, so the board still fits without scrolling */}
+        <div className={k.secRow + ' ' + s.dailySec}>
+          {dailyError ? <h2 className={k.sec + ' ' + s.secError} role="alert">{dailyError}</h2>
+            : dailyFailed ? <>
+              <h2 className={k.sec + ' ' + s.secError} role="alert">Couldn’t load today’s board.</h2>
+              <button type="button" className={s.retryBtn} onClick={() => { reloadDaily() }}>Try again</button>
+            </>
+            : <h2 className={k.sec}>Today’s board</h2>}
+        </div>
+        {dv.board && <DailyBoard rows={dv.board} score={finalScore} />}
+      </>}
+
+      {!daily && over && (name && saved ? (
         <div className={s.deck + ' ' + s.savedNote}><span className={s.deckNote}>Saved to the leaderboard as <b>{name}</b></span></div>
       ) : (
         <form className={s.deck + ' ' + s.saveCard} onSubmit={e => { e.preventDefault(); const n = draft.trim(); if (n) save(n) }}>
@@ -354,7 +587,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
         </form>
       ))}
 
-      {over && <>
+      {!daily && over && <>
         <div className={k.secRow}><h2 className={k.sec}>Leaderboard</h2>{toggle}</div>
         {lb(5)}
       </>}

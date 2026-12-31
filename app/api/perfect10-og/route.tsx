@@ -13,8 +13,8 @@ export async function GET() {
 
         {/* Big title */}
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 20 }}>
-          <div style={{ display: 'flex', fontSize: 140, fontWeight: 900, color: 'white', lineHeight: 1, letterSpacing: '-6px' }}>Perfect</div>
-          <div style={{ display: 'flex', fontSize: 140, fontWeight: 900, color: '#dc2626', lineHeight: 1, letterSpacing: '-6px' }}>10</div>
+          <div style={{ display: 'flex', fontSize: 120, fontWeight: 900, color: 'white', lineHeight: 1, letterSpacing: '-5px' }}>Perfect</div>
+          <div style={{ display: 'flex', fontSize: 120, fontWeight: 900, color: '#dc2626', lineHeight: 1, letterSpacing: '-5px' }}>Player</div>
         </div>
 
         {/* Divider */}

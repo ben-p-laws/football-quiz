@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation'
 // Lobbies load only when their card opens, so the home page stays light
 const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.ComponentType<{ embedded?: { onPlay: (mode?: string) => void } }> }> = {
   '/perfect10': {
-    title: 'Perfect 10',
+    title: 'Perfect Player',
     sub: 'Build the perfect footballer, one legend per skill. Ratings stay hidden until the end.',
     Lobby: dynamic(() => import('./Perfect10'), { ssr: false }),
   },
@@ -58,7 +58,7 @@ const SHOWN = 4
 const FOOTBALL: Game[] = [
   { name: 'Goal Map',        desc: 'Guess the club from its world map',        route: '/goal-map',         icon: I.goalmap, sheet: true },
   { name: 'Ultimate Club',   desc: 'Each club to its best stat',               route: '/minimise',         icon: I.minimise, sheet: true },
-  { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
+  { name: 'Perfect Player',  desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
   { name: 'FPL Draft',       desc: 'Draft the best FPL XI, a player a round',  route: '/fpl-draft',        icon: I.shirt },
   { name: 'Around the World in 80 Goals', desc: 'Cross the map with football knowledge', route: '/around-the-world', icon: I.globe },
   { name: 'Grid',            desc: 'A player for every row and column',       route: '/grid',             icon: I.grid,    done: gridDone },

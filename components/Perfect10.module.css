@@ -1,4 +1,4 @@
-/* Perfect 10: deck card, the web board and radar, on top of the shared kit (components/ui/kit.module.css). */
+/* Perfect Player (was Perfect 10): deck card, the web board and radar, on top of the shared kit (components/ui/kit.module.css). */
 .deck {
   margin-top: 8px; height: 58px; padding: 0 18px;
   display: grid; place-items: center;
@@ -80,3 +80,20 @@ button.tip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .radarShape, .tip, .webSpoke, .webNode, .webShape { transition: none; }
   .deckName, .tipName, .tipPts { animation: none; }
 }
+
+/* Lobby: Play and Today's game side by side in the hero */
+.heroBtns { display: flex; gap: 8px; flex-shrink: 0; }
+.heroBtn { min-width: 0; padding: 0 16px; white-space: nowrap; }
+.dailyBtn { padding: 0 14px; background: rgba(255, 255, 255, .1); color: #fff; }
+
+/* Today's game: errors and Try again */
+.dailyError { margin: 10px 14px 0; font-size: 13px; color: var(--mn-bad); }
+.secError { color: var(--mn-bad); }
+.retryCard { display: flex; align-items: center; justify-content: space-between; gap: 10px; place-items: initial; padding: 0 8px 0 16px; }
+.retryBtn {
+  flex-shrink: 0; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: #fff; color: rgb(10 14 24); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.secRow .retryBtn { margin-right: 4px; min-height: 30px; font-size: 13px; }
+/* Today's board sits closer under the web than the free-play board, so the top 5, a gap and your row fit at 375×812 */
+div.dailySec.dailySec { margin-top: 12px; }
