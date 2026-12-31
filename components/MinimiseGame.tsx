@@ -10,6 +10,7 @@ import { fillEmptyName } from "@/lib/daily-run/name"
 import { dailyTop } from "@/lib/daily-run/top"
 import { RunBar } from "./daily-run/RunBar"
 import { RunPopout } from "./daily-run/RunPopout"
+import { DailyIntro } from "./daily-run/DailyIntro"
 
 // 24×24 line icons (currentColor), same family as the landing page and golf lobby
 const ICONS: Record<string, ReactNode> = {
@@ -664,6 +665,9 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
       <NavBar />
       <main className={s.wrap}>
         <div className={s.srOnly} aria-live="polite">{announce}</div>
+        {daily && !over && <DailyIntro game="club" title="Ultimate Club">
+          Put each of 8 clubs in the category where it ranks highest. Each category takes one club. Your score is the ranks added up, so lower is better.
+        </DailyIntro>}
         {/* HUD: where you are, your score against your best, Restart, ⋯ */}
         <div className={s.hud}>
           <div className={s.hudMain}>

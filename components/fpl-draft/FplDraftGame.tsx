@@ -13,6 +13,7 @@ import { fillEmptyName } from '@/lib/daily-run/name'
 import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
 import { RunBar } from '../daily-run/RunBar'
 import { RunPopout } from '../daily-run/RunPopout'
+import { DailyIntro } from '../daily-run/DailyIntro'
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -716,6 +717,9 @@ export default function FplDraftGame() {
 
   return (
     <Page>
+      {daily && <DailyIntro game="fpl" title="FPL Draft">
+        Each round lands on a Premier League team and season: pick one player from that squad. Positions close as your XI fills. Points show at the end. Highest total wins.
+      </DailyIntro>}
       <div className={k.hud}>
         <div className={k.hudMain}>
           {/* In the daily an error (or the new-day notice) takes the step line, so the squad list keeps its height */}

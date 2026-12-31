@@ -123,3 +123,35 @@
 
 /* ── Home page progress ring ─────────────────────────────── */
 .ring { flex: none; display: block; }
+
+/* ── First-time intro on a daily game ──────────────────────── */
+.intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid rgba(255, 255, 255, .07);
+  font-family: var(--font-body, inherit);
+  text-align: left;
+}
+.introText { flex: 1; min-width: 0; }
+.introTitle { margin: 0 0 3px; font-size: 13px; font-weight: 700; color: #fff; }
+.introBody { margin: 0; font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, .6); }
+.introBtn {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .08);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (hover: hover) { .introBtn:hover { background: rgba(255, 255, 255, .12); } }
+.introBtn:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }

@@ -2,6 +2,7 @@
 // Goal Map (spec docs/superpowers/specs/2026-12-31-goal-map-design.md): a club season on the world map,
 // shaded by its players' countries for one stat. Two guesses: 3 points first time, 1 after the clue, 0 if not.
 // Today's 5 are the same for everyone and saved on the server guess by guess; practice is endless.
+import { DailyIntro } from '@/components/daily-run/DailyIntro'
 import { useCallback, useEffect, useState } from 'react'
 import NavBar from '../NavBar'
 import { GoalMapView, ClueList } from './GoalMapView'
@@ -212,6 +213,9 @@ export default function GoalMapGame({ embedded }: { embedded?: { onPlay: (mode?:
   if (mode === 'daily' && daily) {
     const m = daily.state.maps[viewSlot]
     return shell(<>
+      {!daily.state.finished && <DailyIntro game="goalmap" title="Goal Map">
+        Name the club from its season on the map. Darker countries did more. 3 points first time, 1 after the clue.
+      </DailyIntro>}
       <div className={s.hud}>
         <div className={s.hudLeft}>
           <div className={s.hudKicker}>Map {viewSlot + 1} of 5</div>

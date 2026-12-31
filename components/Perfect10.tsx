@@ -10,6 +10,7 @@ import { fillEmptyName } from '@/lib/daily-run/name'
 import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
 import { RunBar } from './daily-run/RunBar'
 import { RunPopout } from './daily-run/RunPopout'
+import { DailyIntro } from './daily-run/DailyIntro'
 
 type LbRow = { display_name: string; score: number; created_at?: string }
 type Phase = 'lobby' | 'play' | 'reveal' | 'over'
@@ -542,6 +543,9 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
     : over ? verdict(total) : `Player ${Math.min(filled + 1, N)} of ${N}`
   return (
     <Page>
+      {daily && !over && phase === 'play' && <DailyIntro game="p10" title="Perfect Player">
+        You&apos;re dealt 10 legends, one at a time. Put each in one of 10 skills, and their real rating there counts. Ratings show once all 10 are placed. Highest total wins.
+      </DailyIntro>}
       <div className={k.hud}>
         <div className={k.hudMain}>
           <div className={k.hudStep}>{stepLabel}</div>
