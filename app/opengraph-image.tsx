@@ -31,7 +31,7 @@ export default async function Image() {
 
         {/* Top bar */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 20 }}>
-          <div style={{ display: 'flex', fontSize: 19, fontWeight: 600, color: '#8a93a8' }}>topbinsfooty.com · 15 free games</div>
+          <div style={{ display: 'flex', fontSize: 19, fontWeight: 600, color: '#8a93a8' }}>topbinsfooty.com · 16 free games</div>
         </div>
 
         {/* Hero card */}
