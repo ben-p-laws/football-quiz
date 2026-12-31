@@ -1,3 +1,4 @@
+import { fmtNat } from '@/lib/world-map'
 import { createClient } from '@supabase/supabase-js'
 import { unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
@@ -11,13 +12,6 @@ function getClient() {
   )
 }
 
-function fmtNat(raw: string): string {
-  const parts = raw.trim().split(/\s+/)
-  for (let i = parts.length - 1; i >= 0; i--) {
-    if (/^[A-Z]{2,4}$/.test(parts[i])) return parts[i]
-  }
-  return raw
-}
 
 export type ATWPlayer = {
   name:        string

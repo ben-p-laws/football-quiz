@@ -1,0 +1,139 @@
+/* Goal Map — Minimise's design language: calm dark surfaces, grouped lists, logo-red pill buttons,
+   concentric corners. The map is the hero; the crest grid sits under it. */
+
+.page, .embed {
+  --gm-accent: var(--color-brand-red);
+  --gm-accent-text: #ff6b70;
+  --gm-surface: rgba(255, 255, 255, .04);
+  --gm-line: rgba(255, 255, 255, .07);
+  --gm-good: #4ade80;
+  --gm-ok: #f5b544;
+  --gm-bad: #ff6b70;
+  color: #fff;
+  font-family: inherit;
+}
+.page { min-height: 100dvh; background: #0a0f1e; }
+.wrap { width: 100%; max-width: 480px; margin: 0 auto; padding: 0 16px 40px; }
+
+.title { margin: 28px 0 0; font-size: 34px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; }
+.sub { margin: 6px 0 0; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, .55); line-height: 1.35; }
+
+/* ── Lobby ── */
+.lobby { display: grid; gap: 10px; }
+.lobbyCard {
+  padding: 10px; border-radius: 20px; background: var(--gm-surface); border: 1px solid var(--gm-line);
+  display: grid; gap: 10px;
+}
+.lobbyMap { border-radius: 10px; overflow: hidden; }
+.lobbyRow { display: flex; gap: 8px; }
+.lobbyRow .btn { flex: 1; }
+.lobbyNote { margin: 0 4px; font-size: 13px; color: rgba(255, 255, 255, .55); line-height: 1.35; }
+
+.btn {
+  appearance: none; border: 0; cursor: pointer; font: inherit;
+  min-height: 44px; padding: 0 18px; border-radius: 10px;
+  font-size: 15px; font-weight: 700; letter-spacing: -.01em;
+  background: var(--gm-accent); color: #fff;
+  transition: transform .1s ease-out, opacity .15s;
+}
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btnGhost { background: rgba(255, 255, 255, .08); color: #fff; }
+
+/* ── Play: HUD ── */
+.hud { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.hudLeft { min-width: 0; }
+.hudKicker { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, .5); }
+.hudTitle { font-size: 21px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.hudScore { text-align: right; font-size: 12px; color: rgba(255, 255, 255, .5); }
+.hudScore b { display: block; font-size: 24px; font-weight: 800; color: #fff; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.back { appearance: none; border: 0; background: none; color: rgba(255, 255, 255, .55); font: inherit; font-size: 14px; padding: 12px 0 0; cursor: pointer; }
+
+/* ── The map ── */
+.map { margin-top: 10px; border-radius: 16px; overflow: hidden; background: rgb(14 17 26); border: 1px solid var(--gm-line);
+  width: 100%; aspect-ratio: 800 / 680; max-height: max(200px, calc(100dvh - 430px)); }
+/* short phones: the map gives up height so all 20 clubs stay on screen */
+.map svg { display: block; width: 100%; height: 100%; }
+.map { position: relative; }
+/* desktop and tablet: the game's map spans the window (the column stays 480px), as a strip
+   short enough that the 20 clubs stay on screen */
+@media (min-width: 700px) {
+  .page .mapWide {
+    width: auto; aspect-ratio: auto; height: clamp(300px, calc(100dvh - 450px), 620px); max-height: none;
+    margin-inline: calc(50% - min(50vw - 24px, 760px));
+  }
+}
+.map svg { cursor: grab; }
+.map svg:active { cursor: grabbing; }
+.zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 6px; }
+.zoom button {
+  appearance: none; width: 34px; height: 34px; border-radius: 50%; padding: 0; cursor: pointer;
+  background: rgb(10 15 30 / .72); border: 1px solid var(--gm-line); color: #fff; font: inherit; font-size: 18px; font-weight: 700; line-height: 1;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: transform .1s ease-out, opacity .15s;
+}
+.zoom button:active { transform: scale(.92); }
+.zoom button:disabled { opacity: .35; cursor: default; }
+.status { margin: 8px 2px 0; font-size: 14px; font-weight: 600; min-height: 20px; }
+.status[data-tone="bad"] { color: var(--gm-bad); }
+.status[data-tone="good"] { color: var(--gm-good); }
+.status[data-tone="ok"] { color: var(--gm-ok); }
+
+/* ── Clue: country, total, players ── */
+.clue { list-style: none; margin: 10px 0 0; padding: 4px 12px; border-radius: 14px; background: var(--gm-surface); border: 1px solid var(--gm-line);
+  display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.clue li { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 0; font-size: 13px; }
+.swatch { flex-shrink: 0; width: 10px; height: 10px; border-radius: 3px; }
+.clueName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, .85); }
+.clue b { font-variant-numeric: tabular-nums; font-weight: 800; }
+.cluePlayers { flex-shrink: 0; font-size: 12px; color: rgba(255, 255, 255, .45); min-width: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.clue .clueHead { grid-column: 1 / -1; justify-content: space-between; padding: 4px 0 2px; font-size: 11px; color: rgba(255, 255, 255, .4); }
+
+/* ── Guess grid: that season's 20 crests ── */
+.grid { margin-top: 8px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.club {
+  appearance: none; font: inherit; cursor: pointer; color: #fff;
+  display: grid; justify-items: center; gap: 3px; padding: 6px 1px 5px; border-radius: 10px;
+  background: var(--gm-surface); border: 1px solid var(--gm-line);
+  transition: transform .1s ease-out, background .15s;
+}
+.club:active { transform: scale(.96); }
+.club:disabled { cursor: default; }
+.club span { max-width: 100%; font-size: clamp(8.5px, 2.55vw, 10px); font-weight: 600; letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.club[data-state="wrong"] { opacity: .3; }
+.club[data-state="wrong"] img { filter: grayscale(1); }
+.club[data-state="right"] { background: rgba(74, 222, 128, .14); border-color: rgba(74, 222, 128, .5); }
+.club[data-state="answer"] { border-color: rgba(255, 255, 255, .5); }
+.crest { object-fit: contain; }
+@media (hover: hover) and (pointer: fine) { .club:not(:disabled):hover { background: rgba(255, 255, 255, .08); } }
+
+/* ── Reveal ── */
+.reveal { margin-top: 10px; padding: 12px; border-radius: 16px; background: var(--gm-surface); border: 1px solid var(--gm-line); display: grid; gap: 10px; }
+.revealHead { display: flex; align-items: center; gap: 10px; }
+.revealHead b { flex: 1; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.pts { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pts[data-p="3"] { color: var(--gm-good); }
+.pts[data-p="1"] { color: var(--gm-ok); }
+.pts[data-p="0"] { color: var(--gm-bad); }
+.top { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; color: rgba(255, 255, 255, .75); }
+.top li { display: flex; justify-content: space-between; gap: 8px; }
+.top li b { color: #fff; font-variant-numeric: tabular-nums; }
+
+/* ── Day over ── */
+.results { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 5px; }
+.results li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--gm-surface); border: 1px solid var(--gm-line); font-size: 14px; }
+.results li span { flex: 1; min-width: 0; color: rgba(255, 255, 255, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.results li strong { font-weight: 700; color: #fff; }
+.sec { margin: 22px 2px 7px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .45); }
+.board { list-style: none; margin: 0; padding: 0; border-radius: 14px; background: var(--gm-surface); border: 1px solid var(--gm-line); overflow: hidden; }
+.board li { display: flex; gap: 10px; padding: 9px 14px; font-size: 14px; border-top: 1px solid var(--gm-line); }
+.board li:first-child { border-top: 0; }
+.board li span:first-child { width: 22px; color: rgba(255, 255, 255, .45); font-variant-numeric: tabular-nums; }
+.board li span:nth-child(2) { flex: 1; }
+.board li[data-me] { color: var(--gm-accent-text); }
+.empty { padding: 12px 14px; font-size: 14px; color: rgba(255, 255, 255, .45); }
+.save { display: flex; gap: 8px; margin-top: 12px; }
+.save input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--gm-line); background: rgba(255, 255, 255, .05); color: #fff; font: inherit; font-size: 15px; }
+.actions { display: flex; gap: 8px; margin-top: 16px; }
+.actions .btn { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { .btn, .club { transition: none; } }

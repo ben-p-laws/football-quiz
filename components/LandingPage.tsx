@@ -10,7 +10,7 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 
 // Lobbies load only when their card opens, so the home page stays light
-const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.ComponentType<{ embedded?: { onPlay: () => void } }> }> = {
+const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.ComponentType<{ embedded?: { onPlay: (mode?: string) => void } }> }> = {
   '/perfect10': {
     title: 'Perfect 10',
     sub: 'Build the perfect footballer, one legend per skill. Ratings stay hidden until the end.',
@@ -21,6 +21,11 @@ const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.Compone
     sub: 'Put 8 clubs where they rank highest. Lowest total wins.',
     Lobby: dynamic(() => import('./MinimiseGame'), { ssr: false }),
   },
+  '/goal-map': {
+    title: 'Goal Map',
+    sub: 'A club season on the world map, shaded by where its players are from. Name the club.',
+    Lobby: dynamic(() => import('./goal-map/GoalMapGame'), { ssr: false }),
+  },
 }
 
 // done: daily games only; the row shows Done ✓ once today's game is finished on this device
@@ -29,10 +34,10 @@ type Game = { name: string; desc: string; route: string; icon: ReactNode; done?:
 
 // 24×24 line icons, drawn with currentColor
 const I = {
+  goalmap: <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9s1.3-6.3 3.8-9z"/></>,
   minimise: <><path d="M4 5h16M7 10h10M10 15h4"/><path d="M12 18v3m-2-2 2 2 2-2"/></>,
   globe: <><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5S9.5 6.1 12 3.5z"/></>,
   ten: <><path d="M12 2.8 20.2 7v10L12 21.2 3.8 17V7z"/><path d="M8.6 9.4 10 8.5v7M13.8 8.5h1.4a1.4 1.4 0 0 1 1.4 1.4v4.2a1.4 1.4 0 0 1-1.4 1.4h-1.4a1.4 1.4 0 0 1-1.4-1.4V9.9a1.4 1.4 0 0 1 1.4-1.4z"/></>,
-  clash: <><path d="m5 4 6 6M4 9l5-5M19 4l-6 6M20 9l-5-5"/><path d="M12 13v8M8.5 17.5h7"/></>,
   shirt: <><path d="M8.5 3.5 4 6l1.5 4L8 9v11.5h8V9l2.5 1L20 6l-4.5-2.5c-.6 1.4-1.9 2.3-3.5 2.3S9.1 4.9 8.5 3.5z"/></>,
   cards: <><rect x="4" y="6" width="10" height="14" rx="1.6" transform="rotate(-8 9 13)"/><rect x="10" y="4" width="10" height="14" rx="1.6" transform="rotate(8 15 11)"/><path d="m15 8.5-1.6 2.3 1.6 2.3 1.6-2.3z"/></>,
   clock: <><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.8h5M12 2.8v2.7"/></>,
@@ -51,12 +56,12 @@ const I = {
 const SHOWN = 4
 
 const FOOTBALL: Game[] = [
-  { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
+  { name: 'Goal Map',        desc: 'Guess the club from its world map',        route: '/goal-map',         icon: I.goalmap, sheet: true },
   { name: 'Minimise',        desc: 'Each club to its best stat',               route: '/minimise',         icon: I.minimise, sheet: true },
+  { name: 'Perfect 10',      desc: 'Draft the perfect player, a stat a round', route: '/perfect10',        icon: I.ten, sheet: true },
   { name: 'FPL Draft',       desc: 'Draft the best FPL XI, a player a round',  route: '/fpl-draft',        icon: I.shirt },
   { name: 'Around the World in 80 Goals', desc: 'Cross the map with football knowledge', route: '/around-the-world', icon: I.globe },
   { name: 'Grid',            desc: 'A player for every row and column',       route: '/grid',             icon: I.grid,    done: gridDone },
-  { name: 'Stat Clash',      desc: 'Get closest to the stat target',           route: '/stat-clash',       icon: I.clash },
   { name: 'Teammates',       desc: 'Guess the player from their teammates',    route: '/teammates',        icon: I.team },
   { name: 'Tenable',         desc: 'Build your own top 10 quiz',               route: '/tenables',         icon: I.ladder },
   { name: 'Bingo',           desc: 'Fill the achievement grid',                route: '/bingo',            icon: I.bingo },
@@ -260,7 +265,7 @@ export default function LandingPage() {
 
         {sheet && lobby && (
           <GrowSheet from={sheet.from} title={lobby.title} sub={lobby.sub} onClose={() => setSheet(null)}>
-            <lobby.Lobby embedded={{ onPlay: () => router.push(sheet.route + '?play=1') }} />
+            <lobby.Lobby embedded={{ onPlay: (mode?: string) => router.push(`${sheet.route}?play=${typeof mode === "string" ? mode : 1}`) }} />
           </GrowSheet>
         )}
 

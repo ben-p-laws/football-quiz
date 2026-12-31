@@ -1,0 +1,326 @@
+{
+ "note": "2025-26 players stored as one \"2 Teams\" row in player_seasons, split by club for Goal Map. Games and goals from each player's Wikipedia career statistics table; assists and yellow cards are estimates, split in proportion to games, because no source reachable gave them per club.",
+ "season": "2025-2026",
+ "players": [
+  {
+   "name": "Antoine Semenyo",
+   "nationality": "GHA",
+   "club": "Bournemouth",
+   "games": 20,
+   "goals": 10,
+   "assists": 2,
+   "cards_yellow": 4,
+   "source": "https://en.wikipedia.org/wiki/Antoine_Semenyo (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Antoine Semenyo",
+   "nationality": "GHA",
+   "club": "Manchester City",
+   "games": 17,
+   "goals": 7,
+   "assists": 2,
+   "cards_yellow": 3,
+   "source": "https://en.wikipedia.org/wiki/Antoine_Semenyo (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Eberechi Eze",
+   "nationality": "ENG",
+   "club": "Crystal Palace",
+   "games": 1,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Eberechi_Eze (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Eberechi Eze",
+   "nationality": "ENG",
+   "club": "Arsenal",
+   "games": 32,
+   "goals": 7,
+   "assists": 2,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Eberechi_Eze (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Jørgen Strand Larsen",
+   "nationality": "NOR",
+   "club": "Wolves",
+   "games": 22,
+   "goals": 1,
+   "assists": 1,
+   "cards_yellow": 2,
+   "source": "https://en.wikipedia.org/wiki/Jørgen_Strand_Larsen (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Jørgen Strand Larsen",
+   "nationality": "NOR",
+   "club": "Crystal Palace",
+   "games": 14,
+   "goals": 3,
+   "assists": 0,
+   "cards_yellow": 2,
+   "source": "https://en.wikipedia.org/wiki/Jørgen_Strand_Larsen (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Marc Guéhi",
+   "nationality": "ENG",
+   "club": "Crystal Palace",
+   "games": 20,
+   "goals": 2,
+   "assists": 2,
+   "cards_yellow": 3,
+   "source": "https://en.wikipedia.org/wiki/Marc_Guéhi (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Marc Guéhi",
+   "nationality": "ENG",
+   "club": "Manchester City",
+   "games": 15,
+   "goals": 1,
+   "assists": 1,
+   "cards_yellow": 3,
+   "source": "https://en.wikipedia.org/wiki/Marc_Guéhi (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Brennan Johnson",
+   "nationality": "WAL",
+   "club": "Tottenham Hotspur",
+   "games": 16,
+   "goals": 2,
+   "assists": 0,
+   "cards_yellow": 3,
+   "source": "https://en.wikipedia.org/wiki/Brennan_Johnson (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Brennan Johnson",
+   "nationality": "WAL",
+   "club": "Crystal Palace",
+   "games": 18,
+   "goals": 0,
+   "assists": 1,
+   "cards_yellow": 3,
+   "source": "https://en.wikipedia.org/wiki/Brennan_Johnson (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Douglas Luiz",
+   "nationality": "BRA",
+   "club": "Nottingham Forest",
+   "games": 8,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Douglas_Luiz (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Douglas Luiz",
+   "nationality": "BRA",
+   "club": "Aston Villa",
+   "games": 13,
+   "goals": 1,
+   "assists": 0,
+   "cards_yellow": 2,
+   "source": "https://en.wikipedia.org/wiki/Douglas_Luiz (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Evann Guessand",
+   "nationality": "CIV",
+   "club": "Aston Villa",
+   "games": 13,
+   "goals": 0,
+   "assists": 1,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Evann_Guessand (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Evann Guessand",
+   "nationality": "CIV",
+   "club": "Crystal Palace",
+   "games": 8,
+   "goals": 1,
+   "assists": 1,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Evann_Guessand (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "James Ward-Prowse",
+   "nationality": "ENG",
+   "club": "West Ham United",
+   "games": 5,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/James_Ward-Prowse (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "James Ward-Prowse",
+   "nationality": "ENG",
+   "club": "Burnley",
+   "games": 13,
+   "goals": 0,
+   "assists": 1,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/James_Ward-Prowse (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Facundo Buonanotte",
+   "nationality": "ARG",
+   "club": "Chelsea",
+   "games": 1,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Facundo_Buonanotte (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Facundo Buonanotte",
+   "nationality": "ARG",
+   "club": "Leeds United",
+   "games": 3,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Facundo_Buonanotte (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Adama Traoré",
+   "nationality": "ESP",
+   "club": "Fulham",
+   "games": 15,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Adama_Traoré_(footballer,_born_1996) (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Adama Traoré",
+   "nationality": "ESP",
+   "club": "West Ham United",
+   "games": 9,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Adama_Traoré_(footballer,_born_1996) (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Igor",
+   "nationality": "BRA",
+   "club": "Brighton",
+   "games": 0,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Igor_Julio (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Igor",
+   "nationality": "BRA",
+   "club": "West Ham United",
+   "games": 4,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Igor_Julio (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Harvey Elliott",
+   "nationality": "ENG",
+   "club": "Liverpool",
+   "games": 1,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Harvey_Elliott (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Harvey Elliott",
+   "nationality": "ENG",
+   "club": "Aston Villa",
+   "games": 4,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Harvey_Elliott (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Stefan Ortega",
+   "nationality": "GER",
+   "club": "Manchester City",
+   "games": 0,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Stefan_Ortega (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Stefan Ortega",
+   "nationality": "GER",
+   "club": "Nottingham Forest",
+   "games": 3,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Stefan_Ortega (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Marc Guiu",
+   "nationality": "ESP",
+   "club": "Chelsea",
+   "games": 8,
+   "goals": 0,
+   "assists": 1,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Marc_Guiu (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Marc Guiu",
+   "nationality": "ESP",
+   "club": "Sunderland",
+   "games": 2,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Marc_Guiu (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Tyrique George",
+   "nationality": "ENG",
+   "club": "Chelsea",
+   "games": 4,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Tyrique_George (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Tyrique George",
+   "nationality": "ENG",
+   "club": "Everton",
+   "games": 11,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Tyrique_George (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Oscar Bobb",
+   "nationality": "NOR",
+   "club": "Manchester City",
+   "games": 9,
+   "goals": 0,
+   "assists": 0,
+   "cards_yellow": 0,
+   "source": "https://en.wikipedia.org/wiki/Oscar_Bobb (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  },
+  {
+   "name": "Oscar Bobb",
+   "nationality": "NOR",
+   "club": "Fulham",
+   "games": 14,
+   "goals": 0,
+   "assists": 1,
+   "cards_yellow": 1,
+   "source": "https://en.wikipedia.org/wiki/Oscar_Bobb (career statistics: league apps and goals per club); assists and yellow cards split in proportion to games (estimated)"
+  }
+ ]
+}
