@@ -8,6 +8,8 @@ import { GameCard } from './ui/GameCard'
 import { GrowSheet, type SheetRect } from './ui/GrowSheet'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
+import { RunButton } from './daily-run/RunButton'
+import { RunPopout } from './daily-run/RunPopout'
 
 // Lobbies load only when their card opens, so the home page stays light
 const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.ComponentType<{ embedded?: { onPlay: (mode?: string) => void } }> }> = {
@@ -202,7 +204,10 @@ export default function LandingPage() {
         {/* ── Wordmark ──────────────────────────────────────────── */}
         <header className={s.top}>
           <div className={s.wordmark}><Wordmark size={26} /></div>
-          <span className={s.topMeta}>{TOTAL} free games</span>
+          <span className={s.topRight}>
+            <span className={s.topMeta}>{TOTAL} free games</span>
+            <RunButton />
+          </span>
         </header>
 
         {/* ── Featured game: one link; hole + ball flight + a real question (same as the social image) ── */}
@@ -268,6 +273,9 @@ export default function LandingPage() {
             <lobby.Lobby embedded={{ onPlay: (mode?: string) => router.push(`${sheet.route}?play=${typeof mode === "string" ? mode : 1}`) }} />
           </GrowSheet>
         )}
+
+        {/* Today's Daily Run, once a London day (kept off an open game card) */}
+        {!sheet && <RunPopout />}
 
         {/* ── Footer ───────────────────────────────────────────── */}
         <footer>

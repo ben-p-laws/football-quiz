@@ -11,6 +11,8 @@ import { squadFromPicks, roundsFromPicks, isFresher, type DailyPick } from '@/li
 import { deviceId as dailyDeviceId } from '@/lib/daily-run/device'
 import { fillEmptyName } from '@/lib/daily-run/name'
 import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
+import { RunBar } from '../daily-run/RunBar'
+import { RunPopout } from '../daily-run/RunPopout'
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -541,6 +543,7 @@ export default function FplDraftGame() {
     const myIdx = leaderboard ? leaderboard.findIndex(e => e.device_id === deviceId) : -1
     return (
       <Page>
+        <RunPopout />
         <Title title="FPL Draft" sub="Eleven rounds, a random team and season each time. Pick one player per round and build the highest-scoring XI." />
         <section className={k.hero} aria-label="New draft">
           <div className={d.slot} aria-hidden="true">
@@ -671,6 +674,7 @@ export default function FplDraftGame() {
                 : <h2 className={d.endSec}>Today’s board</h2>}
             </div>
             {dv.board && <DailyBoard rows={dv.board} score={finalScore} />}
+            <RunBar current="fpl" />
           </>}
           {!daily && <>
           <h2 className={d.endSec}>Leaderboard{myIdx >= 0 ? ` · you're #${myIdx + 1}` : ''}</h2>

@@ -8,6 +8,8 @@ import s from './Perfect10.module.css'
 import { deviceId } from '@/lib/daily-run/device'
 import { fillEmptyName } from '@/lib/daily-run/name'
 import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
+import { RunBar } from './daily-run/RunBar'
+import { RunPopout } from './daily-run/RunPopout'
 
 type LbRow = { display_name: string; score: number; created_at?: string }
 type Phase = 'lobby' | 'play' | 'reveal' | 'over'
@@ -501,6 +503,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
     const Shell = embedded ? Embedded : Page
     return (
       <Shell>
+        {!embedded && <RunPopout />}
         {!embedded && <Title title="Perfect Player" sub="Build the perfect footballer, one legend per skill. Ratings stay hidden until the end." />}
         <section className={k.hero} aria-label="New game">
           <div className={s.heroRadar}><Radar values={demo} size={180} /></div>
@@ -603,6 +606,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
             : <h2 className={k.sec}>Today’s board</h2>}
         </div>
         {dv.board && <DailyBoard rows={dv.board} score={finalScore} />}
+        <RunBar current="p10" />
       </>}
 
       {!daily && over && (name && saved ? (

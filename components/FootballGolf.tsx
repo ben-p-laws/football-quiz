@@ -12,6 +12,8 @@ import { CHIP_ROUNDS, CHIP_ZONE, CHIP_MISS, chipTarget, chipSeed, scoreChip, chi
 import { PUTT_ROUNDS, PUTT_MISS, PUTT_MAX_POINTS, puttPoints, puttZone, puttTarget, puttSeed, scorePutt, puttTotals, puttRanks } from '@/lib/golf/putt'
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
 import { fillEmptyName } from '@/lib/daily-run/name'
+import { RunBar } from './daily-run/RunBar'
+import { RunPopout } from './daily-run/RunPopout'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, pickTop5ChipCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
 // ── Categories ───────────────────────────────────────────────────────────────
@@ -4179,7 +4181,7 @@ export default function FootballGolf(){
     </>)
   }
 
-  if(phase==='setup') return(<><NavBar back={navBack} /><SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDrive={startDailyDrive} onPutt={startDailyPutt} onChip={startDailyChip} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
+  if(phase==='setup') return(<><NavBar back={navBack} />{atLobby&&<RunPopout />}<SetupScreen courseMode={courseMode} setCourseMode={setCourseMode} selectedCourse={selectedCourse} setSelectedCourse={setSelectedCourse} numHoles={numHoles} setNumHoles={setNumHoles} tee={tee} setTee={setTee} startHole={startHole} setStartHole={setStartHole} onStart={startGame} onH2H={createH2HRoom} onJoin={()=>{setH2HCodeFromUrl(false);setH2HJoinInput('');setH2HStep('join')}} onDaily={startDailyChallenge} onDrive={startDailyDrive} onPutt={startDailyPutt} onChip={startDailyChip} sharedResult={sharedResult} onDismissShare={()=>setSharedResult(null)} multiMode={multiMode} setMultiMode={setMultiMode} metaReady={metaReady&&!playerDataError} dataError={playerDataError} onRetryData={()=>setPlayerDataTry(t=>t+1)} onTournament={(id)=>startTournamentGame(id)} playerName={h2hPlayerName} setPlayerName={setH2HPlayerName} dataMode={dataMode} setDataMode={setDataMode} top5Leagues={top5Leagues} setTop5Leagues={setTop5Leagues} step={setupStep} setStep={setSetupStep} /></>)
   if(phase==='done')  return <><NavBar back={navBack} /><DoneScreen holes={holes} scores={scores as number[]} numHoles={holes.length} onRestart={()=>setPhase('setup')} /></>
   if(phase==='daily-done')  return <><NavBar back={navBack} /><DailyDoneScreen result={dailyResult} leaderboard={dailyLeaderboard} playerName={dailyPlayerName} distance={holes[0]?.distance??150} onBack={()=>{setDailyResult(null);setDailyLeaderboard([]);setPhase('setup')}} /></>
   if(phase==='drive-done')  return <><NavBar back={navBack} /><DriveDoneScreen result={driveResult} leaderboard={driveLeaderboard} playerName={drivePlayerName} /></>
@@ -7040,6 +7042,7 @@ function DailyDoneScreen({result,leaderboard,playerName,distance,onBack}:{
           )
         })}
       </div>
+      <RunBar current="pin" />
       </div>
     </div>
   )
@@ -7556,6 +7559,7 @@ function DriveDoneScreen({result,leaderboard,playerName}:{result:DriveResult|nul
           {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
           {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={`${e.distance} yds`} />)}
         </div>
+        <RunBar current="drive" />
       </div>
     </div>
   )
@@ -7599,6 +7603,7 @@ function PuttDoneScreen({result,leaderboard,playerName}:{result:PuttResult|null;
           {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
           {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={puttScoreText(e)} sub={`${e.total_distance} off`} />)}
         </div>
+        <RunBar current="putt" />
       </div>
     </div>
   )
@@ -7977,6 +7982,7 @@ function ChipDoneScreen({result,leaderboard,playerName}:{result:ChipResult|null;
           {leaderboard.length===0&&<div style={{color:'rgba(255,255,255,0.25)',fontSize:13,textAlign:'center',padding:'20px 0'}}>No entries yet today</div>}
           {leaderboard.map((e,i)=><DailyBoardRow key={i} rank={ranks[i]} name={e.player_name} isMe={e.player_name===playerName} value={chipScoreText(e)} sub={`${e.total_distance} off`} />)}
         </div>
+        <RunBar current="chip" />
       </div>
     </div>
   )

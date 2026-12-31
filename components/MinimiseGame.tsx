@@ -7,6 +7,8 @@ import { CLUBS, CLUB_DATA_AS_OF } from "@/lib/minimise-clubs"
 import { rankClubs, dealClubs, rankBand, bestPlacement, lobbyPicks } from "@/lib/minimise-rank"
 import { deviceId } from "@/lib/daily-run/device"
 import { fillEmptyName } from "@/lib/daily-run/name"
+import { RunBar } from "./daily-run/RunBar"
+import { RunPopout } from "./daily-run/RunPopout"
 
 // 24×24 line icons (currentColor), same family as the landing page and golf lobby
 const ICONS: Record<string, ReactNode> = {
@@ -498,6 +500,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
         {!embedded && <NavBar />}
         <main className={embedded ? undefined : s.wrap}>
           {!embedded && <>
+            <RunPopout />
             <h1 className={s.title}>Ultimate Club</h1>
             <p className={s.sub}>Put 8 clubs where they rank highest. Lowest total wins.</p>
           </>}
@@ -757,6 +760,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
           <div className={s.group + " " + s.lbCompact}>
             <DailyTop rows={dv.board ?? []} score={finalScore} />
           </div>
+          <RunBar current="club" />
         </>}
 
         {!daily && gameOver && <>

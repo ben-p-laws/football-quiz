@@ -10,6 +10,8 @@ import { STAT_LABEL } from '@/lib/goal-map/types'
 import type { DailyState } from '@/lib/goal-map/daily-store'
 import type { GuessResult, MapPublic } from '@/lib/goal-map/play'
 import s from './GoalMap.module.css'
+import { RunBar } from '../daily-run/RunBar'
+import { RunPopout } from '../daily-run/RunPopout'
 
 const LS_DEVICE = 'goal_map_device_id'
 const LS_NAME = 'topbins_goal_map_username'
@@ -203,6 +205,7 @@ export default function GoalMapGame({ embedded }: { embedded?: { onPlay: (mode?:
         </div>
       </section>
       {errorLine}
+      {!embedded && <RunPopout />}
     </>)
   }
 
@@ -252,6 +255,7 @@ export default function GoalMapGame({ embedded }: { embedded?: { onPlay: (mode?:
           <li key={i} data-me={r.player_name === name || undefined}><span>{i + 1}</span><span>{r.player_name}</span><b>{r.points}</b></li>
         )) : <li className={s.empty}>No scores yet today.</li>}
       </ol>
+      <RunBar current="goalmap" />
       {errorLine}
       <div className={s.actions}>
         <button className={s.btn} onClick={startPractice}>Play practice</button>

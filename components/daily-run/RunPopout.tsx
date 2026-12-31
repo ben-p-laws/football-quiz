@@ -1,0 +1,59 @@
+'use client'
+// "Today's Daily Run" popout: home page and the run games' lobbies only, once per London day.
+// Mount it only while a lobby is on screen; it also stays away from any address that opens a game.
+import { useEffect, useState } from 'react'
+import { RUN_STEPS, nextStep, type RunStepId } from '@/lib/daily-run/steps'
+import { POPOUT_KEY, shouldShowPopout } from '@/lib/daily-run/popout'
+import { stepsDoneToday } from '@/lib/daily-run/done'
+import { londonToday } from '@/lib/goal-map/deal'
+import { goToStep } from './RunBar'
+import s from './DailyRun.module.css'
+
+export const STEP_MARK: Record<RunStepId, string> = { pin: '⛳', drive: '⛳', putt: '⛳', chip: '⛳', goalmap: '🌍', club: '🏟', p10: '🔟', fpl: '👕' }
+
+export function RunPopout() {
+  const [done, setDone] = useState<Set<RunStepId> | null>(null)   // null: hidden (also until today's games are known)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const inRun = q.get('run') === '1'
+    const inGame = ['play', 'daily', 'room'].some(k => q.has(k))
+    const today = londonToday()
+    const dismissedOn = localStorage.getItem(POPOUT_KEY)
+    if (!shouldShowPopout({ today, dismissedOn, allDone: false, inRun, inGame })) return
+    let live = true
+    stepsDoneToday().then(d => {
+      if (live && shouldShowPopout({ today, dismissedOn, allDone: nextStep(d) === null, inRun, inGame })) setDone(d)
+    })
+    return () => { live = false }
+  }, [])
+  const notNow = () => { localStorage.setItem(POPOUT_KEY, londonToday()); setDone(null) }
+  useEffect(() => {
+    if (!done) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { localStorage.setItem(POPOUT_KEY, londonToday()); setDone(null) } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [done])
+  if (!done) return null
+  const next = nextStep(done)
+  return (
+    <div className={s.pop} role="dialog" aria-modal="false" aria-labelledby="run-pop-title">
+      <div className={s.popCard}>
+        <h2 id="run-pop-title" className={s.popTitle}>Today’s Daily Run</h2>
+        <p className={s.popSub}>8 challenges</p>
+        <ol className={s.marks} aria-label="Today’s challenges">
+          {RUN_STEPS.map(st => (
+            <li key={st.id} className={s.mark} data-done={done.has(st.id) || undefined} title={st.label}>
+              <span aria-hidden="true">{STEP_MARK[st.id]}</span>
+              {done.has(st.id) && <i className={s.tick} aria-hidden="true">✓</i>}
+              <span className={s.srOnly}>{st.label}{done.has(st.id) ? ', played' : ''}</span>
+            </li>
+          ))}
+        </ol>
+        <div className={s.popRow}>
+          <button type="button" className={s.popStart} onClick={() => next && goToStep(next)} autoFocus>Start</button>
+          <button type="button" className={s.popLater} onClick={notNow}>Not now</button>
+        </div>
+      </div>
+    </div>
+  )
+}
