@@ -200,6 +200,8 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   const dvRef = useRef<DailyView | null>(null)   // the latest view, for handlers awaiting the server
   const busyRef = useRef(false)                  // set synchronously, so a double tap can't send two picks
   const nameBusyRef = useRef(false)
+  // Bumped whenever a game opens or the lobby shows: a daily request that returns after that leaves the screen alone
+  const sessionRef = useRef(0)
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
 
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = [] }
@@ -233,6 +235,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   }, [])
 
   const start = useCallback(() => {
+    sessionRef.current++
     clearTimers()
     leaveDailyUrl(); setDaily(false); setDailyError(''); setDailyFailed(false)
     setSlots(Array(N).fill(null)); setStep(0); setSaved(false); setNewBest(false); setMenu(false)
@@ -277,10 +280,11 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   // ── Today's game ─────────────────────────────────────────────────────────────
   // ?play=daily stays in the address, so a reload mid-game comes straight back to the same player
   function startDaily() {
+    sessionRef.current++
     clearTimers()
     setDaily(true); setMenu(false); setNewBest(false)
     // Show the view already loaded for the lobby (if any) while the fresh one comes in
-    if (dvRef.current) showView(dvRef.current)
+    if (dvRef.current) showView(dvRef.current, sessionRef.current)
     else { setStep(0); setPhase('play') }
     const q = new URLSearchParams(window.location.search)
     if (q.get('play') !== 'daily') { q.set('play', 'daily'); window.history.replaceState(null, '', `${window.location.pathname}?${q}`) }
@@ -290,16 +294,34 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
 
   // Load the view and show it: the next player, or the finished web and board (no reveal for a game already done)
   async function reloadDaily() {
+    const sid = sessionRef.current
     setDailyFailed(false); setDailyError('')
     try {
       const v = await loadDaily()
-      showView(v)
+      if (!showView(v, sid)) return
       if (v.finished) await nameFinished(v)
-    } catch { setDailyFailed(true) }
+    } catch { if (live(sid)) setDailyFailed(true) }
   }
-  function showView(v: DailyView) {
+  const live = (sid: number) => sessionRef.current === sid
+  // Show a view, only if the daily it was asked for is still open (false when the player has moved on)
+  function showView(v: DailyView, sid: number) {
+    if (!live(sid)) return false
     clearTimers()
     if (v.finished) { setStep(N); setPhase('over') } else { setStep(0); setPhase('play') }
+    return true
+  }
+  // After a new-day 409: load today's view, or offer Try again if that load fails
+  async function moveToNewDay(sid: number) {
+    setDailyError(NEW_DAY)
+    try {
+      const v = await loadDaily()
+      if (!live(sid)) return
+      showView(v, sid)
+      setDailyError('')
+    } catch {
+      if (!live(sid)) return
+      setDailyError(''); setDailyFailed(true)
+    }
   }
 
   // A finished entry with no name: borrow the name from another game, else the form asks for one
@@ -313,7 +335,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   }
 
   async function saveDailyName(raw: string) {
-    const n = raw.trim(), v = dvRef.current
+    const n = raw.trim(), v = dvRef.current, sid = sessionRef.current
     if (!n || !v || nameBusyRef.current) return
     nameBusyRef.current = true; setDailySaving(true); setDailyError('')
     try {
@@ -321,15 +343,15 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
       const j = await r.json().catch(() => ({}))
       if (r.ok) {
         localStorage.setItem(NAME_KEY, n); setName(n)
-        setView({ ...v, name: n })
+        if (dvRef.current?.date === v.date) setView({ ...v, name: n })
         await loadDaily().catch(() => {})   // the board with your name on it; the save already counted
+      } else if (!live(sid)) {
+        // the player has left the daily: nothing to show
       } else if (r.status === 409 && j.error === 'new-day') {
         // Yesterday's entry can't be named now: move on to today's game
-        setDailyError(NEW_DAY)
-        showView(await loadDaily())
-        setDailyError('')
+        await moveToNewDay(sid)
       } else setDailyError(r.status === 400 ? 'Try a different name.' : 'Couldn’t save your name. Try again.')
-    } catch { setDailyError('Couldn’t reach the server. Try again.') }
+    } catch { if (live(sid)) setDailyError('Couldn’t reach the server. Try again.') }
     nameBusyRef.current = false; setDailySaving(false)
   }
 
@@ -337,26 +359,30 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
     const v = dvRef.current
     if (busyRef.current || dailyFailed || phase !== 'play' || !v || v.finished || !v.card || slotsFromPicks(v.picks)[i]) return
     busyRef.current = true; setDailyBusy(true); setDailyError('')
-    try { await sendPick(v, i) } catch { setDailyError('Couldn’t reach the server. Try again.') }
+    const sid = sessionRef.current
+    try { await sendPick(v, i, sid) } catch { if (live(sid)) setDailyError('Couldn’t reach the server. Try again.') }
     busyRef.current = false; setDailyBusy(false)
   }
   // One placement: the next player comes only from the server's reply
-  async function sendPick(v: DailyView, i: number) {
+  async function sendPick(v: DailyView, i: number, sid: number) {
     const r = await postDaily({ device: deviceId(), date: v.date, index: v.index, pick: { category: CATEGORIES[i].key } })
     const j = await r.json().catch(() => ({}))
     if (r.ok || (r.status === 409 && j.error === 'stale')) {
       // A stale pick (already placed) resyncs from the view the 409 returns
       const next = j as DailyView
-      setView(next)
-      if (!next.finished) return
+      setView(next)   // still true after leaving: the lobby button reads it
+      if (!next.finished || !live(sid)) return
       if (r.ok) revealDaily()
-      else showView(next)
+      else showView(next, sid)
       // The finished view carries today's board and your name; fetched while the web fills
-      try { await nameFinished(await loadDaily()) } catch { setDailyFailed(true) }
+      try {
+        const full = await loadDaily()
+        if (live(sid)) await nameFinished(full)
+      } catch { if (live(sid)) setDailyFailed(true) }
+    } else if (!live(sid)) {
+      // the player has left the daily: nothing to show
     } else if (r.status === 409 && j.error === 'new-day') {
-      setDailyError(NEW_DAY)
-      showView(await loadDaily())
-      setDailyError('')
+      await moveToNewDay(sid)
     } else {
       setDailyError(r.status >= 500 ? 'Couldn’t save that pick. Try again.' : 'That pick didn’t count. Try again.')
     }
@@ -370,6 +396,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   }
 
   function backToLobby() {
+    sessionRef.current++
     clearTimers(); setPhase('lobby'); setMenu(false)
     if (daily) { leaveDailyUrl(); setDaily(false); setDailyError(''); setDailyFailed(false); loadDaily().catch(() => {}) }
   }
