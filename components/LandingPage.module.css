@@ -198,7 +198,7 @@
   content: '';
   position: absolute;
   left: 46px;
-  right: 0;
+  right: 46px;
   top: 0;
   height: 1px;
   background: rgba(255, 255, 255, .07);

@@ -147,6 +147,7 @@ export default function FplDraftGame() {
   const [revealedCount, setRevealedCount] = useState(0)
   const [spinDisplay, setSpinDisplay] = useState<TeamSeason | null>(null)
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | null>(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const allCombosRef = React.useRef<TeamSeason[]>([])
 
   // ── Initial load: data + name/device ──
@@ -218,6 +219,7 @@ export default function FplDraftGame() {
     setPickedNames(new Set())
     setRoundIdx(0)
     setNewBest(false)
+    setReviewOpen(false)
     setRevealedCount(0)
     setState('lobby')
   }, [allPlayers])
@@ -442,9 +444,6 @@ export default function FplDraftGame() {
       const top = options.reduce<FplPlayer | null>((m, x) => (!m || x.fpl_points > m.fpl_points ? x : m), null)
       return { p, top }
     })
-    const bestPick = picks.reduce<FplPlayer | null>((m, p) => (!m || p.fpl_points > m.fpl_points ? p : m), null)
-    const perfect = review.filter(r => r.top && r.top.id === r.p.id).length
-    const left = review.reduce((sum, r) => sum + (r.top ? r.top.fpl_points - r.p.fpl_points : 0), 0)
     const myIdx = leaderboard ? leaderboard.findIndex(e => e.device_id === deviceId) : -1
 
     return (
@@ -464,43 +463,31 @@ export default function FplDraftGame() {
         <div style={{ marginTop: 8 }}><PitchView slots={slotsForDisplay} showPoints pill={shape} /></div>
 
         {revealComplete && <>
-          <div className={d.pair}>
-            <div className={d.card + ' ' + d.tile}>
-              <div className={d.tileT}>Best pick</div>
-              <div className={d.tileBig}>{bestPick?.fpl_points ?? 0}</div>
-              <div className={d.tileSub}>{bestPick?.name}</div>
-            </div>
-            <div className={d.card + ' ' + d.tile}>
-              <div className={d.tileT}>Left on the table</div>
-              <div className={d.tileBig}>{left}</div>
-              <div className={d.tileSub}>{perfect} of 11 were the best</div>
-            </div>
-          </div>
-
           <div className={d.actions}>
             <button type="button" className={k.btn} onClick={restartNow}>Draft again</button>
             <button type="button" className={k.btn + ' ' + k.btnGhost} onClick={handleWhatsApp}>Share</button>
           </div>
 
-          <h2 className={d.sec}>Pick by pick</h2>
-          <div className={d.group}>
+          {/* Pick by pick is a plain toggle so the leaderboard fits on screen without scrolling */}
+          <button type="button" className={d.pickToggle} aria-expanded={reviewOpen} onClick={() => setReviewOpen(v => !v)}>
+            Pick by pick
+            <svg className={d.pickChev} data-open={reviewOpen || undefined} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          {reviewOpen && <ol className={d.picks}>
             {review.map(({ p, top }) => (
-              <div key={p.id} className={d.row + ' ' + d.reviewRow}>
-                <span className={d.rowT}>
-                  {p.name}
-                  <span className={d.rowSub}>
-                    {p.team} {p.season} · {top && top.id !== p.id ? <>missed <b>{pitchName(top.name)} {top.fpl_points}</b></> : 'the best on offer'}
-                  </span>
-                </span>
-                <span className={d.rowPts}>{p.fpl_points}</span>
-              </div>
+              <li key={p.id} className={d.pick}>
+                <span className={d.pickName}>{pitchName(p.name)}</span>
+                <span className={d.pickMiss}>{top && top.id !== p.id ? <>missed {pitchName(top.name)} {top.fpl_points}</> : 'best on offer'}</span>
+                <span className={d.pickPts}>{p.fpl_points}</span>
+              </li>
             ))}
-          </div>
+          </ol>}
 
-          <h2 className={d.sec}>Leaderboard{myIdx >= 0 ? ` · you're #${myIdx + 1}` : ''}</h2>
+          <h2 className={d.endSec}>Leaderboard{myIdx >= 0 ? ` · you're #${myIdx + 1}` : ''}</h2>
+          {/* Top 5 plus your own row, so the whole board fits on a phone screen under the pitch */}
           <div className={k.group + ' ' + k.lbCompact}>
             {leaderboard === null && <div className={k.row}><span className={k.rowT} style={{ color: 'rgba(255,255,255,.5)' }}>Loading…</span></div>}
-            {leaderboard?.slice(0, 10).map((e, i) => {
+            {leaderboard?.slice(0, 5).map((e, i) => {
               const me = e.device_id === deviceId
               return <div key={e.device_id} className={k.row + (me ? ' ' + k.me : '')}>
                 <span className={k.pos} data-top={i < 3 || undefined}>{i + 1}</span>
@@ -508,14 +495,19 @@ export default function FplDraftGame() {
                 <span className={k.rowV} data-me={me || undefined}>{e.best_score}</span>
               </div>
             })}
+            {leaderboard && myIdx >= 5 && <div className={k.row + ' ' + k.me}>
+              <span className={k.pos}>{myIdx + 1}</span><span className={k.rowT}>{leaderboard[myIdx].name}</span><span className={k.rowV} data-me>{leaderboard[myIdx].best_score}</span>
+            </div>}
             {leaderboard && myIdx < 0 && <div className={k.row + ' ' + k.me}>
-              <span className={k.pos}>20+</span><span className={k.rowT}>{name || 'You'}</span><span className={k.rowV} data-me>{totalScore}</span>
+              <span className={k.pos}>10+</span><span className={k.rowT}>{name || 'You'}</span><span className={k.rowV} data-me>{totalScore}</span>
             </div>}
           </div>
-          <Group>
-            <Row icon="trophy" label="Full leaderboard" chevron onClick={() => router.push('/fpl-draft/leaderboard')} />
-            <Row icon="share" label="Post on X" chevron onClick={handleRetweet} />
-          </Group>
+          <div className={d.endLinks}>
+            <Group>
+              <Row icon="trophy" label="Full leaderboard" chevron onClick={() => router.push('/fpl-draft/leaderboard')} />
+              <Row icon="share" label="Post on X" chevron onClick={handleRetweet} />
+            </Group>
+          </div>
         </>}
       </Page>
     )
