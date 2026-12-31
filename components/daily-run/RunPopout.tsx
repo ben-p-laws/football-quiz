@@ -9,6 +9,10 @@ import { londonToday } from '@/lib/goal-map/deal'
 import { goToStep } from './RunBar'
 import s from './DailyRun.module.css'
 
+// The home page's Speed run row opens the popout on demand, whatever "Not now" said today
+export const OPEN_RUN_POPOUT = 'topbins:open-run-popout'
+export const openRunPopout = () => window.dispatchEvent(new Event(OPEN_RUN_POPOUT))
+
 export function RunPopout() {
   const [done, setDone] = useState<Set<RunStepId> | null>(null)   // null: hidden (also until today's games are known)
   useEffect(() => {
@@ -23,6 +27,12 @@ export function RunPopout() {
       if (live && shouldShowPopout({ today, dismissedOn, allDone: nextStep(d) === null, inRun, inGame })) setDone(d)
     })
     return () => { live = false }
+  }, [])
+  useEffect(() => {
+    let live = true
+    const open = () => { stepsDoneToday().then(d => { if (live) setDone(d) }) }
+    window.addEventListener(OPEN_RUN_POPOUT, open)
+    return () => { live = false; window.removeEventListener(OPEN_RUN_POPOUT, open) }
   }, [])
   const notNow = () => { localStorage.setItem(POPOUT_KEY, londonToday()); setDone(null) }
   // Start also hides it for the rest of the London day, so a run in progress isn't interrupted again
@@ -59,7 +69,7 @@ export function RunPopout() {
           })}
         </ol>
         <div className={s.popRow}>
-          <button type="button" className={s.popStart} onClick={() => next && start(next)}>Start</button>
+          <button type="button" className={s.popStart} onClick={() => next && start(next)} disabled={!next}>Start</button>
           <button type="button" className={s.popLater} onClick={notNow}>Not now</button>
         </div>
       </div>

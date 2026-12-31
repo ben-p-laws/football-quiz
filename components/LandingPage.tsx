@@ -9,9 +9,8 @@ import { GrowSheet, type SheetRect } from './ui/GrowSheet'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { useRunProgress, RunRing } from './daily-run/RunButton'
-import { goToStep } from './daily-run/RunBar'
 import { RUN_STEPS } from '@/lib/daily-run/steps'
-import { RunPopout } from './daily-run/RunPopout'
+import { RunPopout, openRunPopout } from './daily-run/RunPopout'
 
 // Lobbies load only when their card opens, so the home page stays light
 const LOBBIES: Record<string, { title: string; sub: string; Lobby: React.ComponentType<{ embedded?: { onPlay: (mode?: string) => void } }> }> = {
@@ -128,8 +127,8 @@ function DailyRow() {
   const label = next ? RUN_STEPS.find(st => st.id === next)!.label : ''
   const desc = all ? 'All 8 played today' : done && done.size ? `Next: ${label}` : 'All 8 dailies, one after another'
   return (
-    <button type="button" className={s.row + ' ' + s.rowBtn} disabled={!next}
-      onClick={() => next && goToStep(next)}
+    <button type="button" className={s.row + ' ' + s.rowBtn} disabled={!next} aria-haspopup="dialog"
+      onClick={openRunPopout}
       aria-label={all ? 'Speed run: all 8 played today' : `Speed run: ${done?.size ?? 0} of 8 played${next ? `, next ${label}` : ''}`}>
       <span className={s.ico}><RunRing played={done?.size ?? 0} all={all} /></span>
       <span className={s.rowBody}>
