@@ -30,12 +30,12 @@ export function RunBar({ current }: { current: RunStepId }) {
   }, [current])
   if (!inRun) return null
   return (
-    <nav className={s.bar} aria-label="Daily Run">
+    <nav className={s.bar} aria-label="The Daily 8">
       {next === null ? <>
         <span className={s.barStep}>Run complete ✓</span>
         <Link className={s.barBtn} href="/">Back to home</Link>
       </> : <>
-        <span className={s.barStep}><b>Daily Run{'\u00a0'}·</b> {runPosition(current)}{'\u00a0'}of{'\u00a0'}{RUN_STEPS.length}</span>
+        <span className={s.barStep}><b>The{'\u00a0'}Daily{'\u00a0'}8{'\u00a0'}·</b> {runPosition(current)}{'\u00a0'}of{'\u00a0'}{RUN_STEPS.length}</span>
         <button type="button" className={s.barBtn} disabled={!next} onClick={() => next && goToStep(next)}>
           {next ? <><span className={s.barLabel}>Next challenge: {stepLabel(next)}</span><span aria-hidden="true">→</span></> : 'Next challenge…'}
         </button>

@@ -1,5 +1,5 @@
 'use client'
-// "Today's Daily Run" popout: home page and the run games' lobbies only, once per London day.
+// "The Daily 8" popout: home page and the run games' lobbies only, once per London day.
 // Mount it only while a lobby is on screen; it also stays away from any address that opens a game.
 import { useEffect, useState } from 'react'
 import { RUN_STEPS, nextStep, type RunStepId } from '@/lib/daily-run/steps'
@@ -9,7 +9,7 @@ import { londonToday } from '@/lib/goal-map/deal'
 import { goToStep } from './RunBar'
 import s from './DailyRun.module.css'
 
-// The home page's Speed run row opens the popout on demand, whatever "Not now" said today
+// The home page's The Daily 8 row opens the popout on demand, whatever "Not now" said today
 export const OPEN_RUN_POPOUT = 'topbins:open-run-popout'
 export const openRunPopout = () => window.dispatchEvent(new Event(OPEN_RUN_POPOUT))
 
@@ -54,7 +54,7 @@ export function RunPopout() {
   return (
     <div className={s.pop} role="dialog" aria-modal="true" aria-labelledby="run-pop-title">
       <div className={s.popCard} tabIndex={-1} ref={el => el?.focus({ preventScroll: true })}>
-        <h2 id="run-pop-title" className={s.popTitle}>Daily challenge speed run</h2>
+        <h2 id="run-pop-title" className={s.popTitle}>The Daily 8</h2>
         <p className={s.popSub}>{done.size ? `${done.size} of 8 played` : '8 challenges'}</p>
         <ol className={s.steps} aria-label="Today’s challenges">
           {RUN_STEPS.map(st => {

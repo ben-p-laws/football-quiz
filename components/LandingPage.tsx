@@ -121,7 +121,7 @@ function Chevron() {
   )
 }
 
-// The speed run: progress ring, what's next, and a tap goes straight to the next game
+// The Daily 8 row: progress ring, what's next; a tap opens the popout
 function DailyRow() {
   const { done, next, all } = useRunProgress()
   const label = next ? RUN_STEPS.find(st => st.id === next)!.label : ''
@@ -129,10 +129,10 @@ function DailyRow() {
   return (
     <button type="button" className={s.row + ' ' + s.rowBtn} disabled={!next} aria-haspopup="dialog"
       onClick={openRunPopout}
-      aria-label={all ? 'Speed run: all 8 played today' : `Speed run: ${done?.size ?? 0} of 8 played${next ? `, next ${label}` : ''}`}>
+      aria-label={all ? 'The Daily 8: all 8 played today' : `The Daily 8: ${done?.size ?? 0} of 8 played${next ? `, next ${label}` : ''}`}>
       <span className={s.ico}><RunRing played={done?.size ?? 0} all={all} /></span>
       <span className={s.rowBody}>
-        <span className={s.rowName}>Speed run</span>
+        <span className={s.rowName}>The Daily 8</span>
         <span className={s.rowDesc}>{desc}</span>
       </span>
       {all ? <span className={s.rowValue} data-done>Done ✓</span> : done && <span className={s.rowValue}>{done.size}/8</span>}
@@ -226,7 +226,7 @@ export default function LandingPage() {
           <div className={s.wordmark}><Wordmark size={26} /></div>
         </header>
 
-        {/* ── Daily challenges: the speed run through all 8 dailies ── */}
+        {/* ── Daily challenges: The Daily 8, all all 8 dailies ── */}
         <section className={s.band} aria-label="Daily challenges">
           <h2 className={s.groupTitle + ' ' + s.bandFirst}>Daily challenges</h2>
           <div className={s.list}><DailyRow /></div>
@@ -298,7 +298,7 @@ export default function LandingPage() {
           </GrowSheet>
         )}
 
-        {/* Today's Daily Run, once a London day (kept off an open game card) */}
+        {/* The Daily 8 popout, once a London day (kept off an open game card) */}
         {!sheet && <RunPopout />}
 
         {/* ── Footer ───────────────────────────────────────────── */}

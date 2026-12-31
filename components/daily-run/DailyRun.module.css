@@ -15,10 +15,10 @@
   background: linear-gradient(to bottom, rgb(10 15 30 / 0), #0a0f1e 6px);
   font-family: var(--font-body, inherit);
 }
-/* "Daily Run" over "6 of 8", beside the button, so the bar is one 44px row */
+/* "The Daily 8" over "6 of 8", beside the button, so the bar is one 44px row */
 .barStep {
   flex-shrink: 0;
-  max-width: 76px;
+  max-width: 88px;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.25;
