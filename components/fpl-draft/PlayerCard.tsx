@@ -1,14 +1,8 @@
 'use client'
 import React from 'react'
 
-export type FplPlayer = {
-  id: string
-  name: string
-  team: string
-  season: string
-  position: 'GKP' | 'DEF' | 'MID' | 'FWD'
-  fpl_points: number
-}
+import type { FplPlayer } from '@/lib/fpl-draft/rules'
+export type { FplPlayer }
 
 const POS_COLOR: Record<FplPlayer['position'], string> = {
   GKP: '#facc15',

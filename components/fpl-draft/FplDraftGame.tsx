@@ -6,23 +6,10 @@ import d from './FplDraft.module.css'
 import PitchView, { pitchName, type PitchSlot } from './PitchView'
 import SquadPanel from './SquadPanel'
 import type { FplPlayer } from './PlayerCard'
+import { allowedPositions, countByPosition, pickRounds, type Position, type TeamSeason } from '@/lib/fpl-draft/rules'
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-type Position = FplPlayer['position']
-type Formation = readonly [number, number, number, number] // GKP, DEF, MID, FWD
-
-const FORMATIONS: Formation[] = [
-  [1, 3, 4, 3],
-  [1, 3, 5, 2],
-  [1, 4, 4, 2],
-  [1, 4, 5, 1],
-  [1, 4, 3, 3],
-  [1, 5, 4, 1],
-  [1, 5, 3, 2],
-]
-
-type TeamSeason = { team: string; season: string }
 type GameState = 'loading' | 'name-entry' | 'no-data' | 'lobby' | 'spinning' | 'playing' | 'end'
 type LeaderboardEntry = { device_id: string; name: string; best_score: number }
 
@@ -32,59 +19,12 @@ const LS_BEST = 'fpl_draft_best'
 
 // ── Utilities ───────────────────────────────────────────────────────────────
 
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
 function makeDeviceId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return crypto.randomUUID()
   }
   return `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
-
-function countByPosition(players: FplPlayer[]): Record<Position, number> {
-  const c: Record<Position, number> = { GKP: 0, DEF: 0, MID: 0, FWD: 0 }
-  for (const p of players) c[p.position]++
-  return c
-}
-
-/**
- * Given the current picks, return which positions are still allowed for the
- * next pick. A position is allowed iff there exists a valid formation that
- * already matches the existing picks and lets us put another player in that
- * position without exceeding the formation's count for that position.
- *
- * Remaining slots after this pick = 10 - (current count). We also need enough
- * room left over for the other positions in some formation.
- */
-function allowedPositions(picks: FplPlayer[]): Record<Position, boolean> {
-  const counts = countByPosition(picks)
-  const remainingTotal = 11 - picks.length
-  const out: Record<Position, boolean> = { GKP: false, DEF: false, MID: false, FWD: false }
-  if (remainingTotal <= 0) return out
-
-  for (const pos of ['GKP', 'DEF', 'MID', 'FWD'] as Position[]) {
-    const tentative: Record<Position, number> = { ...counts, [pos]: counts[pos] + 1 }
-    // Need at least one formation where every position's count is still <= formation's
-    // requirement, AND the total picks (including tentative) <= 11.
-    const fits = FORMATIONS.some(([g, d, m, f]) =>
-      tentative.GKP <= g &&
-      tentative.DEF <= d &&
-      tentative.MID <= m &&
-      tentative.FWD <= f
-    )
-    if (fits) out[pos] = true
-  }
-  return out
-}
-
-
 
 // Always emit max possible slots — PitchView trims based on viable formations
 const MAX_SLOTS: Record<Position, number> = { GKP: 1, DEF: 5, MID: 5, FWD: 3 }
@@ -103,28 +43,6 @@ function buildSlots(picks: FplPlayer[], revealAll = false): PitchSlot[] {
 }
 
 // ── Round selection ─────────────────────────────────────────────────────────
-
-function pickRounds(allPlayers: FplPlayer[]): TeamSeason[] {
-  const seen = new Set<string>()
-  const combos: TeamSeason[] = []
-  for (const p of allPlayers) {
-    const key = `${p.team}|${p.season}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    combos.push({ team: p.team, season: p.season })
-  }
-  // Pick 11 with no team appearing twice (different seasons of same club excluded)
-  const shuffled = shuffle(combos)
-  const seenTeam = new Set<string>()
-  const result: TeamSeason[] = []
-  for (const combo of shuffled) {
-    if (seenTeam.has(combo.team)) continue
-    seenTeam.add(combo.team)
-    result.push(combo)
-    if (result.length >= 11) break
-  }
-  return result
-}
 
 // ── Component ───────────────────────────────────────────────────────────────
 
