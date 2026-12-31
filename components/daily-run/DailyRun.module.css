@@ -59,67 +59,68 @@
 /* ── Popout ────────────────────────────────────────────────── */
 .pop {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 70;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding: 0 12px calc(12px + env(safe-area-inset-bottom));
-  pointer-events: none;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  background: rgb(4 8 14 / .62);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   font-family: var(--font-body, inherit);
+  animation: popFade .24s ease-out;
 }
+@keyframes popFade { from { opacity: 0; } }
 .popCard {
-  pointer-events: auto;
   width: 100%;
-  max-width: 420px;
-  padding: 16px 16px 14px;
-  border-radius: 18px;
+  max-width: 360px;
+  padding: 20px 18px 16px;
+  border-radius: 20px;
   background: linear-gradient(160deg, oklch(26% 0.07 160), oklch(17% 0.045 230));
   border: 1px solid oklch(70% 0.12 150 / .25);
-  box-shadow: 0 24px 60px -16px rgb(0 0 0 / .75);
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / .8);
   color: #fff;
   animation: popIn .32s cubic-bezier(.16, 1, .3, 1);
+  outline: none;
 }
-@keyframes popIn { from { transform: translateY(24px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .popCard { animation: none; } }
-.popTitle { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: -.02em; }
+@keyframes popIn { from { transform: translateY(12px) scale(.98); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pop, .popCard { animation: none; } }
+.popTitle { margin: 0; font-size: 20px; font-weight: 900; letter-spacing: -.02em; }
 .popSub { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, .55); }
-.marks {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 5px;
-  margin: 12px 0 14px;
+.steps {
+  margin: 14px 0 16px;
   padding: 0;
   list-style: none;
+  border-top: 1px solid rgba(255, 255, 255, .08);
 }
-.mark {
-  position: relative;
+.step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  font-size: 14px;
+  font-weight: 650;
+  color: rgba(255, 255, 255, .88);
+}
+.stepNum {
   display: grid;
   place-items: center;
-  height: 34px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .08);
-  font-size: 17px;
-}
-.mark[data-done] { background: rgb(34 197 94 / .16); border-color: rgb(34 197 94 / .5); }
-.mark[data-done] > span[aria-hidden] { opacity: .55; }
-.tick {
-  position: absolute;
-  right: -4px;
-  top: -5px;
-  display: grid;
-  place-items: center;
-  width: 15px;
-  height: 15px;
+  flex: none;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: #22c55e;
-  color: #052e16;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 900;
+  background: rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .6);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
+.step[data-done] { color: rgba(255, 255, 255, .45); }
+.step[data-done] .stepNum { background: #22c55e; color: #052e16; }
+.step[data-next] { color: #fff; }
+.step[data-next] .stepNum { background: rgb(34 197 94 / .2); color: #4ade80; box-shadow: inset 0 0 0 1px rgb(34 197 94 / .6); }
 .popRow { display: flex; align-items: center; gap: 10px; }
 .popStart {
   flex: 1;

@@ -9,8 +9,6 @@ import { londonToday } from '@/lib/goal-map/deal'
 import { goToStep } from './RunBar'
 import s from './DailyRun.module.css'
 
-export const STEP_MARK: Record<RunStepId, string> = { pin: '⛳', drive: '⛳', putt: '⛳', chip: '⛳', goalmap: '🌍', club: '🏟', p10: '🔟', fpl: '👕' }
-
 export function RunPopout() {
   const [done, setDone] = useState<Set<RunStepId> | null>(null)   // null: hidden (also until today's games are known)
   useEffect(() => {
@@ -35,24 +33,33 @@ export function RunPopout() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [done])
+  useEffect(() => {
+    if (!done) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'   // the faded page stays put behind the card
+    return () => { document.body.style.overflow = prev }
+  }, [done])
   if (!done) return null
   const next = nextStep(done)
   return (
-    <div className={s.pop} role="dialog" aria-modal="false" aria-labelledby="run-pop-title">
-      <div className={s.popCard}>
+    <div className={s.pop} role="dialog" aria-modal="true" aria-labelledby="run-pop-title">
+      <div className={s.popCard} tabIndex={-1} ref={el => el?.focus({ preventScroll: true })}>
         <h2 id="run-pop-title" className={s.popTitle}>Today’s Daily Run</h2>
         <p className={s.popSub}>8 challenges</p>
-        <ol className={s.marks} aria-label="Today’s challenges">
-          {RUN_STEPS.map(st => (
-            <li key={st.id} className={s.mark} data-done={done.has(st.id) || undefined} title={st.label}>
-              <span aria-hidden="true">{STEP_MARK[st.id]}</span>
-              {done.has(st.id) && <i className={s.tick} aria-hidden="true">✓</i>}
-              <span className={s.srOnly}>{st.label}{done.has(st.id) ? ', played' : ''}</span>
-            </li>
-          ))}
+        <ol className={s.steps} aria-label="Today’s challenges">
+          {RUN_STEPS.map((st, i) => {
+            const played = done.has(st.id)
+            return (
+              <li key={st.id} className={s.step} data-done={played || undefined} data-next={st.id === next || undefined}>
+                <span className={s.stepNum} aria-hidden="true">{played ? '✓' : i + 1}</span>
+                <span className={s.stepName}>{st.label}</span>
+                {played && <span className={s.srOnly}>, played</span>}
+              </li>
+            )
+          })}
         </ol>
         <div className={s.popRow}>
-          <button type="button" className={s.popStart} onClick={() => next && start(next)} autoFocus>Start</button>
+          <button type="button" className={s.popStart} onClick={() => next && start(next)}>Start</button>
           <button type="button" className={s.popLater} onClick={notNow}>Not now</button>
         </div>
       </div>
