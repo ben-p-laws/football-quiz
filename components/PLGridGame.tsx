@@ -2,11 +2,8 @@
 // Grid: name a PL player for every row × column. Played twice per grid: once for rarity, once for popularity.
 // Minimise design language: lobby with today's grid, HUD, tap-a-cell + pill search, answers after reveal.
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { createClient } from '@supabase/supabase-js'
 import { Page, Title, Group, Row, HowTo, Seg, Icon, Chevron, k } from './ui/kit'
 import g from './Grid.module.css'
-
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
 
 // ── Types ───────────────────────────────────────────────────────────────────
 type Slot    = { label: string; tooltip: string }
@@ -165,15 +162,10 @@ export default function PLGridGame() {
   const searchRef = useRef<HTMLInputElement>(null)
 
   async function loadLb(date: string) {
-    const sel = 'player_name, score, correct, rarity_score, popularity_score'
-    const q = () => supabase.from('pl_grid_leaderboard').select(sel).eq('puzzle_date', date)
-    const [r, p, c] = await Promise.all([
-      q().not('rarity_score', 'is', null).order('rarity_score', { ascending: true }).limit(20),
-      q().not('popularity_score', 'is', null).order('popularity_score', { ascending: true }).limit(20),
-      q().order('score', { ascending: true }).limit(20),
-    ])
-    const map = (rows: LBEntry[] | null, f: (e: LBEntry) => number) => (rows || []).map(e => ({ ...e, score: f(e) }))
-    setLb({ rarity: map(r.data, e => e.rarity_score!), popularity: map(p.data, e => e.popularity_score!), combined: map(c.data, e => e.score) })
+    const b = await fetch(`/api/grid/leaderboard?date=${date}`).then(res => res.ok ? res.json() : null).catch(() => null) as Record<'rarity' | 'popularity' | 'combined', LBEntry[]> | null
+    if (!b) return
+    const map = (rows: LBEntry[], f: (e: LBEntry) => number) => rows.map(e => ({ ...e, score: f(e) }))
+    setLb({ rarity: map(b.rarity, e => e.rarity_score!), popularity: map(b.popularity, e => e.popularity_score!), combined: map(b.combined, e => e.score) })
   }
 
   async function loadDaily(date: string, open: boolean) {
@@ -210,8 +202,8 @@ export default function PLGridGame() {
   useEffect(() => {
     if (search.trim().length < 2) return
     const t = setTimeout(async () => {
-      const { data } = await supabase.from('player_seasons').select('name_display').ilike('name_display', `%${search.trim()}%`).limit(50)
-      setResults([...new Set((data || []).map((r: { name_display: string }) => r.name_display))].sort().slice(0, 6)); setHi(-1)
+      const r = await fetch(`/api/grid/players?q=${encodeURIComponent(search.trim())}`).then(res => res.ok ? res.json() : null).catch(() => null) as { names: string[] } | null
+      setResults(r?.names ?? []); setHi(-1)
     }, 220)
     return () => clearTimeout(t)
   }, [search])
@@ -254,11 +246,14 @@ export default function PLGridGame() {
     if (!puzzle || !daily || submitted) return
     setSubmitted(true)
     const correct = Math.max(...(['rarity', 'popularity'] as Mode[]).map(m => Object.values(st[m].guesses).filter(x => x.valid).length))
-    const { error: e } = await supabase.from('pl_grid_leaderboard').insert({
-      puzzle_date: puzzle.date, player_name: name, score: combined,
-      rarity_score: st.rarity.done ? st.rarity.score : null, popularity_score: st.popularity.done ? st.popularity.score : null, correct,
-    })
-    if (e) { setSubmitted(false); return }
+    const ok = await fetch('/api/grid/leaderboard', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        puzzle_date: puzzle.date, player_name: name, score: combined,
+        rarity_score: st.rarity.done ? st.rarity.score : null, popularity_score: st.popularity.done ? st.popularity.score : null, correct,
+      }),
+    }).then(res => res.ok).catch(() => false)
+    if (!ok) { setSubmitted(false); return }
     localStorage.setItem(NAME_KEY, name); localStorage.setItem(SUBMITTED_KEY(activeDate), '1'); setUserName(name)
     loadLb(puzzle.date)
   }

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 import { PIN_HOLES, PIN_COUNTED, PIN_OOB_YDS, pinFormat, pinHoleSeed } from '@/lib/golf/pin'
@@ -6,10 +6,7 @@ import { PIN_HOLES, PIN_COUNTED, PIN_OOB_YDS, pinFormat, pinHoleSeed } from '@/l
 export const dynamic = 'force-dynamic'
 
 function getClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  return serverDb()
 }
 
 // Seeded PRNG (mulberry32)

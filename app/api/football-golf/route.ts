@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { CONTINENT_MAP } from '@/lib/continents'
@@ -75,10 +75,7 @@ function fmtNat(raw: string): string {
 }
 
 function getClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  return serverDb()
 }
 
 

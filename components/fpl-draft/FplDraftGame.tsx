@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Page, Title, Group, Row, HowTo, Icon, k } from '@/components/ui/kit'
 import d from './FplDraft.module.css'
-import { supabase } from '@/lib/supabase'
 import PitchView, { pitchName, type PitchSlot } from './PitchView'
 import SquadPanel from './SquadPanel'
 import type { FplPlayer } from './PlayerCard'
@@ -205,12 +204,10 @@ export default function FplDraftGame() {
   // Fetch leaderboard whenever lobby is shown
   useEffect(() => {
     if (state !== 'lobby' && state !== 'name-entry') return
-    supabase
-      .from('fpl_draft_leaderboard')
-      .select('device_id, name, best_score')
-      .order('best_score', { ascending: false })
-      .limit(10)
-      .then(({ data }) => { setLeaderboard((data ?? []) as LeaderboardEntry[]) })
+    fetch('/api/fpl-draft')
+      .then(res => res.ok ? res.json() : null)
+      .then(r => { if (r) setLeaderboard(r.rows as LeaderboardEntry[]) })
+      .catch(() => {})
   }, [state])
 
   const startGame = useCallback((players?: FplPlayer[]) => {
@@ -309,12 +306,10 @@ export default function FplDraftGame() {
     setTimeout(tick, 600)
 
     // Fetch leaderboard early (before upsert so it shows quickly)
-    supabase
-      .from('fpl_draft_leaderboard')
-      .select('device_id, name, best_score')
-      .order('best_score', { ascending: false })
-      .limit(10)
-      .then(({ data }) => { setLeaderboard((data ?? []) as LeaderboardEntry[]) })
+    fetch('/api/fpl-draft')
+      .then(res => res.ok ? res.json() : null)
+      .then(r => { if (r) setLeaderboard(r.rows as LeaderboardEntry[]) })
+      .catch(() => {})
 
     // Persist to leaderboard (best only)
     void persistScore(total, isNewBest, prevBest)
@@ -324,35 +319,15 @@ export default function FplDraftGame() {
     if (!name || !deviceId) return
     setSubmitting(true)
     try {
-      // Read existing row to avoid overwriting a higher score for this device.
-      const { data: existing } = await supabase
-        .from('fpl_draft_leaderboard')
-        .select('best_score')
-        .eq('device_id', deviceId)
-        .maybeSingle()
-      const existingBest = (existing && typeof existing.best_score === 'number') ? existing.best_score : prevBest
-      if (score <= existingBest && !isNewBest) {
-        return
-      }
-      const bestToStore = Math.max(score, existingBest)
-      await supabase
-        .from('fpl_draft_leaderboard')
-        .upsert(
-          {
-            device_id: deviceId,
-            name,
-            best_score: bestToStore,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'device_id' }
-        )
-      // Refresh leaderboard after upsert so user's new score appears
-      const { data } = await supabase
-        .from('fpl_draft_leaderboard')
-        .select('device_id, name, best_score')
-        .order('best_score', { ascending: false })
-        .limit(10)
-      setLeaderboard((data ?? []) as LeaderboardEntry[])
+      // The server keeps this device's best, so a lower score never overwrites a higher one
+      if (score <= prevBest && !isNewBest) return
+      const res = await fetch('/api/fpl-draft', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: deviceId, name, score }),
+      })
+      if (!res.ok) throw new Error(`save failed: ${res.status}`)
+      const { rows } = await res.json()
+      setLeaderboard(rows as LeaderboardEntry[])
     } catch (err) {
       console.error('leaderboard upsert', err)
     } finally {

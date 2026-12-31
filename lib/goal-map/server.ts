@@ -1,6 +1,6 @@
 // Goal Map server pieces shared by the API routes: the data file and the Supabase-backed daily store.
 // Server only: imported by app/api/goal-map routes, never by client components (data.json holds the answers)
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import raw from './data.json'
 import type { GoalMapData } from './types'
 import type { Row, Store } from './daily-store'
@@ -8,7 +8,7 @@ import type { Row, Store } from './daily-store'
 export const DATA = raw as unknown as GoalMapData
 
 export function db() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+  return serverDb()
 }
 
 // The table is closed to the anon key: these security-definer functions are the only way in, so one

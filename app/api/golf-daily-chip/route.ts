@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 import { validChipEntry, sortChipRows } from '@/lib/golf/chip'
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 // Chip-on challenge (spec 2026-12-30). The question and target come from the date seed in the
 // browser; this route keeps the board: most chips on the green, then least total distance.
 function getClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+  return serverDb()
 }
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 type Entry = { player_name: string; made: number; total_distance: number }

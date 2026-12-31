@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { weekStartLondon } from '@/lib/golf/weekly'
 import { NextResponse } from 'next/server'
 import { CLUBS } from '@/lib/minimise-clubs'
@@ -12,10 +12,7 @@ const RANKS = rankClubs(CLUBS)
 const CLUB_ROWS = 'player_slots->0->>id'
 
 function getClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  return serverDb()
 }
 
 type ScoreRow = { username: string; score: number; created_at: string }

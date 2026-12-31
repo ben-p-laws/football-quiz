@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { unstable_cache } from 'next/cache'
 import { NextResponse } from 'next/server'
 
@@ -14,10 +14,7 @@ const TEAM_NORM: Record<string, string> = {
 const normTeam = (t: string) => TEAM_NORM[t] ?? t
 
 function getClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  return serverDb()
 }
 
 async function fetchAll(columns: string): Promise<any[]> {

@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { isNameAllowed, allowedRows } from '@/lib/name-filter'
 import { validPuttEntry, sortPuttRows } from '@/lib/golf/putt'
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 // browser; this route keeps the board: most points (putt n is worth n), then least total distance.
 // The points column was added after launch: until it exists, reads and writes go on without it.
 function getClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+  return serverDb()
 }
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 

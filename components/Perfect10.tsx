@@ -3,8 +3,6 @@
 // them in, ratings hidden until the end, when the web fills round with each score. Restart is one tap.
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PLAYERS, CATEGORIES, type P10Player } from '@/lib/perfect10-players'
-import { supabase } from '@/lib/supabase'
-import { weekStartIso } from '@/lib/londonWeek'
 import { Page, Title, Group, Row, HowTo, Hero, Seg, Icon, k } from './ui/kit'
 import s from './Perfect10.module.css'
 
@@ -156,10 +154,10 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
   }, [])
 
   const loadBoards = useCallback(async () => {
-    const a = await supabase.from('perfect10_scores').select('display_name, score').order('score', { ascending: false }).limit(1000)
-    if (a.data) setAll(bestPerName(a.data as LbRow[]).slice(0, 20))
-    const w = await supabase.from('perfect10_scores').select('display_name, score, created_at').gte('created_at', weekStartIso()).order('score', { ascending: false }).limit(1000)
-    if (w.error) { setHasWeek(false); setBoard('all') } else setWeekly(bestPerName((w.data ?? []) as LbRow[]).slice(0, 20))
+    const r = await fetch('/api/perfect10').then(res => res.ok ? res.json() : null).catch(() => null) as { all: LbRow[]; weekly: LbRow[] | null } | null
+    if (!r) return
+    setAll(bestPerName(r.all).slice(0, 20))
+    if (!r.weekly) { setHasWeek(false); setBoard('all') } else setWeekly(bestPerName(r.weekly).slice(0, 20))
   }, [])
   useEffect(() => { if (phase === 'lobby' || phase === 'over') loadBoards() }, [phase, loadBoards])
 
@@ -225,12 +223,15 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: () => voi
   async function save(n: string, final = slots, sum = total) {
     if (saving) return
     setSaving(true)
-    const { error } = await supabase.from('perfect10_scores').insert({
-      display_name: n, score: sum,
-      assignments: final.map((p, i) => ({ category: CATEGORIES[i].key, player: p?.name ?? null, score: p ? p[CATEGORIES[i].key] : 0 })),
-    })
+    const ok = await fetch('/api/perfect10', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        display_name: n, score: sum,
+        assignments: final.map((p, i) => ({ category: CATEGORIES[i].key, player: p?.name ?? null, score: p ? p[CATEGORIES[i].key] : 0 })),
+      }),
+    }).then(res => res.ok).catch(() => false)
     setSaving(false)
-    if (!error) { localStorage.setItem(NAME_KEY, n); setName(n); setSaved(true); loadBoards() }
+    if (ok) { localStorage.setItem(NAME_KEY, n); setName(n); setSaved(true); loadBoards() }
   }
 
   function share() {

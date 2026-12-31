@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import NavBar from '@/components/NavBar'
-import { supabase } from '@/lib/supabase'
 
 type Row = { id: string; device_id: string; name: string; best_score: number; updated_at: string }
 
@@ -19,14 +18,10 @@ export default function LeaderboardPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const { data, error } = await supabase
-        .from('fpl_draft_leaderboard')
-        .select('id, device_id, name, best_score, updated_at')
-        .order('best_score', { ascending: false })
-        .limit(50)
+      const data = await fetch('/api/fpl-draft?limit=50').then(res => res.ok ? res.json() : null).catch(() => null) as { rows: Row[] } | null
       if (!cancelled) {
-        if (error) console.error(error)
-        setRows((data as Row[] | null) ?? [])
+        if (!data) console.error('fpl draft leaderboard failed')
+        setRows(data?.rows ?? [])
         setLoading(false)
       }
     }

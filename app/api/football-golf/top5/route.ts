@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { serverDb } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { fmtNat } from '@/lib/golf-names'
 import { TOP5_LEAGUES, type Top5Data } from '@/lib/golf-top5'
@@ -40,7 +40,7 @@ type DbRow = Record<string, unknown>
 // cold server, so count first and read the pages in parallel (ordered by id so pages don't overlap).
 const PAGE = 1000, CONCURRENCY = 16
 async function fetchAll(table: string, columns: string, skipComp?: string): Promise<DbRow[]> {
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!)
+  const db = serverDb()
   let head = db.from(table).select('id', { count: 'exact', head: true })
   if (skipComp) head = head.neq('comp_name_abbr', skipComp)
   const { count, error: countErr } = await head
