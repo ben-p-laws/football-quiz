@@ -124,28 +124,26 @@
 .home {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid rgb(34 197 94 / .45);
+  padding: 0 12px 0 10px;
+  border: 1px solid rgba(255, 255, 255, .07);
   border-radius: 10px;
-  background: rgb(34 197 94 / .14);
+  background: rgba(255, 255, 255, .04);
   color: #fff;
   font: inherit;
   font-family: var(--font-body, inherit);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.01em;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform .2s cubic-bezier(.2, .9, .3, 1), background .2s;
 }
-.home:active:not(:disabled) { transform: scale(.96); transition-duration: .08s; }
-@media (hover: hover) { .home:hover:not(:disabled) { background: rgb(34 197 94 / .24); } }
-.home:focus-visible { outline: 2px solid #4ade80; outline-offset: 3px; }
+.home:active:not(:disabled) { transform: scale(.96); transition-duration: .08s; background: rgba(255, 255, 255, .07); }
+@media (hover: hover) { .home:hover:not(:disabled) { background: rgba(255, 255, 255, .07); } }
+.home:focus-visible { outline: 2px solid #22c55e; outline-offset: 2px; }
 .home:disabled { cursor: default; }
-.home[data-done] { border-color: rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .06); }
-.homeDot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / .22); }
-.home[data-done] .homeDot { box-shadow: none; }
-.homeCount { font-weight: 600; color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; }
+.homeRing { flex: none; display: block; }
+.homeCount { font-weight: 600; color: rgba(255, 255, 255, .5); font-variant-numeric: tabular-nums; }
