@@ -1,12 +1,16 @@
 'use client'
 // Goal Map: the world map shaded by one club-season's per-country totals (spec 2026-12-31).
 // The four UK home nations are drawn from public/data/uk-nations.json over the world's single UK shape.
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { feature } from 'topojson-client'
+import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson'
+import type { Topology } from 'topojson-specification'
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { ComposableMap, ZoomableGroup, Geographies, Geography, Marker } = require('react-simple-maps')
 import { WORLD_GEO_URL } from '@/lib/world-map'
 import { ISO_TO_CODE, countryCentroid, countryName } from '@/lib/goal-map/countries'
-import { frame, markerCountries, shadeLevel } from '@/lib/goal-map/shade'
+import { markerCountries, shadeLevel } from '@/lib/goal-map/shade'
+import { fitProjection } from '@/lib/goal-map/fit'
 import s from './GoalMap.module.css'
 import type { Clue } from '@/lib/goal-map/play'
 
@@ -37,7 +41,27 @@ function useCanvas() {
   return [ref, vb] as const
 }
 
+type Shape = Feature<Polygon | MultiPolygon, { fifa?: string }> & { id?: string }
 type Geo = { rsmKey: string; id?: string; properties: { fifa?: string } }
+type Atlas = { world: Shape[]; uk: Shape[] }
+
+// Both outline files load once per visit and are shared by every map (and handed to the map as objects,
+// so it doesn't fetch them again).
+let atlasLoad: Promise<Atlas> | null = null
+function loadAtlas(): Promise<Atlas> {
+  atlasLoad ??= Promise.all([fetch(WORLD_GEO_URL).then(r => r.json()), fetch(UK_GEO_URL).then(r => r.json())])
+    .then(([topo, uk]: [Topology, FeatureCollection<Polygon | MultiPolygon, { fifa?: string }>]) => {
+      const world = (feature(topo, topo.objects.countries) as unknown as FeatureCollection<Polygon | MultiPolygon>).features as Shape[]
+      return { world: world.filter(f => f.id !== ANTARCTICA), uk: uk.features as Shape[] }
+    })
+    .catch(e => { atlasLoad = null; throw e })
+  return atlasLoad
+}
+function useAtlas() {
+  const [atlas, setAtlas] = useState<Atlas | null>(null)
+  useEffect(() => { let live = true; loadAtlas().then(a => { if (live) setAtlas(a) }).catch(() => {}); return () => { live = false } }, [])
+  return atlas
+}
 
 type Pos = { coordinates: [number, number]; zoom: number }
 const MAX_ZOOM = 8
@@ -47,25 +71,37 @@ function GoalMapViewInner({ shade, interactive = true }: { shade: Record<string,
   const codes = Object.keys(shade)
   const max = Math.max(...Object.values(shade), 1)
   const [box, vb] = useCanvas()
-  const proj = frame(codes, vb.w, vb.h)
-  const home: Pos = { coordinates: proj.center, zoom: 1 }
+  const atlas = useAtlas()
+  // Fitted to the lit countries' outlines (not their centres), edge to edge with a small margin
+  const proj = useMemo(() => {
+    if (!atlas) return null
+    const lit = new Set(codes)
+    const shapes = [
+      ...atlas.world.filter(f => f.id !== '826' && lit.has(ISO_TO_CODE[f.id ?? ''])),
+      ...atlas.uk.filter(f => lit.has(f.properties.fifa ?? '')),
+    ]
+    const dots = markerCountries(codes).map(countryCentroid).filter(Boolean) as [number, number][]
+    return fitProjection(shapes, dots, vb.w, vb.h, Math.round(Math.min(vb.w, vb.h) * 0.05))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atlas, shade, vb.w, vb.h])
+  const home: Pos = { coordinates: (proj?.invert?.([vb.w / 2, vb.h / 2]) ?? [0, 0]) as [number, number], zoom: 1 }
   const [pos, setPos] = useState<Pos>(home)
-  // a new map starts back at its own frame
-  const [framed, setFramed] = useState({ shade, vb })
-  if (framed.shade !== shade || framed.vb !== vb) { setFramed({ shade, vb }); setPos(home) }
-  const moved = pos.zoom !== 1 || pos.coordinates[0] !== home.coordinates[0] || pos.coordinates[1] !== home.coordinates[1]
+  // a new map (or a resized box, or the outlines arriving) starts back at its own frame
+  const [framed, setFramed] = useState({ proj })
+  if (framed.proj !== proj) { setFramed({ proj }); setPos(home) }
+  const moved = pos.zoom !== 1 || Math.abs(pos.coordinates[0] - home.coordinates[0]) > 1e-6 || Math.abs(pos.coordinates[1] - home.coordinates[1]) > 1e-6
   const zoomBy = (f: number) => setPos(p => ({ ...p, zoom: Math.min(MAX_ZOOM, Math.max(1, p.zoom * f)) }))
   const fill = (code?: string) => HEAT[code ? shadeLevel(shade[code] ?? 0, max) : 0]
   const geoStyle = { default: { outline: 'none' }, hover: { outline: 'none' }, pressed: { outline: 'none' } }
-  const layers = (
+  const layers = atlas && (
     <>
-      <Geographies geography={WORLD_GEO_URL}>
-        {({ geographies }: { geographies: Geo[] }) => geographies.filter(g => g.id !== ANTARCTICA).map(g => (
+      <Geographies geography={{ type: 'FeatureCollection', features: atlas.world }}>
+        {({ geographies }: { geographies: Geo[] }) => geographies.map(g => (
           <Geography key={g.rsmKey} geography={g} fill={g.id === '826' ? HEAT[0] : fill(ISO_TO_CODE[g.id ?? ''])}
             stroke="rgb(14 17 26)" strokeWidth={0.5} vectorEffect="non-scaling-stroke" style={geoStyle} />
         ))}
       </Geographies>
-      <Geographies geography={UK_GEO_URL}>
+      <Geographies geography={{ type: 'FeatureCollection', features: atlas.uk }}>
         {({ geographies }: { geographies: Geo[] }) => geographies.map(g => (
           <Geography key={g.rsmKey} geography={g} fill={fill(g.properties.fifa)} stroke="rgb(14 17 26)" strokeWidth={0.5}
             vectorEffect="non-scaling-stroke" style={geoStyle} />
@@ -79,15 +115,17 @@ function GoalMapViewInner({ shade, interactive = true }: { shade: Record<string,
   )
   return (
     <div ref={box} className={`${s.map} ${interactive ? s.mapWide : ''}`}>
-      <ComposableMap key={`${vb.w}x${vb.h}`} width={vb.w} height={vb.h} projectionConfig={{ scale: proj.scale * 0.9, center: proj.center }} style={{ width: '100%', height: '100%' }}>
-        {interactive ? (
-          <ZoomableGroup center={pos.coordinates} zoom={pos.zoom} minZoom={1} maxZoom={MAX_ZOOM}
-            onMoveEnd={(p: Pos) => setPos({ coordinates: p.coordinates, zoom: p.zoom })}>
-            {layers}
-          </ZoomableGroup>
-        ) : layers}
-      </ComposableMap>
-      {interactive && (
+      {proj && (
+        <ComposableMap key={`${vb.w}x${vb.h}`} width={vb.w} height={vb.h} projection={proj} style={{ width: '100%', height: '100%' }}>
+          {interactive ? (
+            <ZoomableGroup center={pos.coordinates} zoom={pos.zoom} minZoom={1} maxZoom={MAX_ZOOM}
+              onMoveEnd={(p: Pos) => setPos({ coordinates: p.coordinates, zoom: p.zoom })}>
+              {layers}
+            </ZoomableGroup>
+          ) : layers}
+        </ComposableMap>
+      )}
+      {interactive && proj && (
         <div className={s.zoom}>
           <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.6)} disabled={pos.zoom >= MAX_ZOOM}>+</button>
           <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.6)} disabled={pos.zoom <= 1}>−</button>

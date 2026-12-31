@@ -51,7 +51,8 @@
 
 /* ── The map ── */
 .map { margin-top: 10px; border-radius: 16px; overflow: hidden; background: rgb(14 17 26); border: 1px solid var(--gm-line);
-  width: 100%; aspect-ratio: 800 / 680; max-height: max(200px, calc(100dvh - 430px)); }
+  /* svh, not dvh: dvh changes as the phone's address bar slides on scroll, which resized and reset the map */
+  width: 100%; aspect-ratio: 800 / 680; max-height: max(200px, calc(100svh - 430px)); }
 /* short phones: the map gives up height so all 20 clubs stay on screen */
 .map svg { display: block; width: 100%; height: 100%; }
 .map { position: relative; }
@@ -59,7 +60,7 @@
    short enough that the 20 clubs stay on screen */
 @media (min-width: 700px) {
   .page .mapWide {
-    width: auto; aspect-ratio: auto; height: clamp(300px, calc(100dvh - 450px), 620px); max-height: none;
+    width: auto; aspect-ratio: auto; height: clamp(300px, calc(100svh - 450px), 620px); max-height: none;
     margin-inline: calc(50% - min(50vw - 24px, 760px));
   }
 }
