@@ -157,3 +157,34 @@
 .pickPts { flex-shrink: 0; font-weight: 600; color: rgba(255, 255, 255, .85); font-variant-numeric: tabular-nums; }
 .endSec { margin: 18px 14px 7px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, .45); }
 .endLinks { margin-top: 10px; }
+
+/* ── Today's game ── */
+/* Lobby: Draft and Today's game side by side in the hero */
+.heroBtns { display: flex; gap: 8px; flex-shrink: 0; }
+.heroBtn { min-width: 0; padding: 0 16px; white-space: nowrap; }
+.dailyBtn { padding: 0 14px; background: rgba(255, 255, 255, .1); color: #fff; }
+/* Drafting: an error or the new-day notice takes the HUD's step line */
+.hudError { color: #ff6b70; }
+/* Couldn't load: a card in the squad list's place with Try again */
+.retryCard { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; margin-top: 2px; padding: 0 8px 0 16px; }
+.retryText { min-width: 0; font-size: 14px; color: rgba(255, 255, 255, .7); }
+.retryBtn {
+  flex-shrink: 0; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: #fff; color: rgb(10 14 24); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+/* Full time: the name card (or saved note) between the toggle and today's board, the same 14px rhythm */
+.saveCard, .savedNote {
+  height: 52px; margin-top: 12px; display: flex; align-items: center; gap: 8px; padding: 0 7px 0 16px;
+  border-radius: 14px; background: rgb(20 24 36); border: 1px solid rgba(255, 255, 255, .08);
+}
+.saveCard:focus-within { border-color: rgba(255, 255, 255, .35); }
+.saveInput { flex: 1; min-width: 0; height: 40px; padding: 0; margin: 0; line-height: 40px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 16px; outline: none; }
+.saveInput::placeholder { color: rgba(255, 255, 255, .45); }
+.saveCard .saveBtn { min-height: 38px; padding: 0 16px; border-radius: 10px; background: #fff; color: rgb(10 14 24); font-size: 14px; font-weight: 700; filter: none; }
+.saveCard .saveBtn:disabled { opacity: 1; background: transparent; color: rgba(255, 255, 255, .3); }
+.savedText { min-width: 0; font-size: 14px; color: rgba(255, 255, 255, .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.savedText b { color: #fff; }
+.endSecRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.endSecRow .endSec { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.endSecRow .retryBtn { margin: 11px 4px 0 0; min-height: 30px; font-size: 13px; }
+.secError { color: #ff6b70; }
