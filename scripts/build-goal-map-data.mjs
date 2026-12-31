@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 const env = Object.fromEntries(readFileSync(new URL('../.env.local', import.meta.url), 'utf8').split('\n')
   .filter(l => l.includes('=') && !l.startsWith('#')).map(l => { const i = l.indexOf('='); return [l.slice(0, i).trim(), l.slice(i + 1).trim().replace(/^["']|["']$/g, '')] }))
-const URL_ = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+const URL_ = env.NEXT_PUBLIC_SUPABASE_URL, KEY = env.SUPABASE_SERVICE_ROLE_KEY
 const FIRST = 2005, LAST = 2025, MIN_COUNTRIES = 6
 const STATS = { goals: 'goals', apps: 'games', assists: 'assists', yellows: 'cards_yellow' }
 const NAT_NORM = { RSA: 'ZAF', TOG: 'TGO' } // as lib/world-map.ts normNat
