@@ -248,6 +248,23 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   }, [deal])
 
   const setView = useCallback((v: DailyView) => { dvRef.current = v; setDv(v) }, [])
+  // Today's game: names shuffle while the server deals the next player (the free-play shuffle, open-ended)
+  const waitRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const stopWaitShuffle = useCallback(() => {
+    // only its own shuffle: free play's deal uses the same name line
+    if (waitRef.current) { clearInterval(waitRef.current); waitRef.current = null; setShuffle(null) }
+  }, [])
+  const waitShuffle = useCallback((used: Set<string>) => {
+    if (waitRef.current) clearInterval(waitRef.current)
+    waitRef.current = null
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const pool = PLAYERS.filter(p => !used.has(p.id))
+    const tick = () => setShuffle(pool[Math.floor(Math.random() * pool.length)].name)
+    tick()
+    waitRef.current = setInterval(tick, 60)
+  }, [])
+  useEffect(() => { if (!daily || dailyFailed || dv?.card || dv?.finished) stopWaitShuffle() }, [daily, dailyFailed, dv, stopWaitShuffle])
+  useEffect(() => () => { if (waitRef.current) clearInterval(waitRef.current) }, [])
   // Today's view for this device: the card to play, or the finished board
   const loadDaily = useCallback(async (): Promise<DailyView> => {
     const r = await fetch(`${DAILY_API}?device=${deviceId()}`)
@@ -289,7 +306,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
     setDaily(true); setMenu(false); setNewBest(false)
     // Show the view already loaded for the lobby (if any) while the fresh one comes in
     if (dvRef.current) showView(dvRef.current, sessionRef.current)
-    else { setStep(0); setPhase('play') }
+    else { setStep(0); setPhase('play'); waitShuffle(new Set()) }
     const q = new URLSearchParams(window.location.search)
     if (q.get('play') !== 'daily') { q.set('play', 'daily'); window.history.replaceState(null, '', `${window.location.pathname}?${q}`) }
     window.scrollTo({ top: 0 })
@@ -364,7 +381,13 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
     if (busyRef.current || dailyFailed || phase !== 'play' || !v || v.finished || !v.card || slotsFromPicks(v.picks)[i]) return
     busyRef.current = true; setDailyBusy(true); setDailyError('')
     const sid = sessionRef.current
+    // Place the player at once and shuffle names for the next one while the server saves and deals
+    const placed: DailyView = { ...v, picks: [...v.picks, { id: v.card.id, category: CATEGORIES[i].key }], index: v.index + 1, card: null }
+    setView(placed)
+    if (placed.index < N) waitShuffle(new Set(placed.picks.map(p => p.id)))
     try { await sendPick(v, i, sid) } catch { if (live(sid)) setDailyError('Couldn’t reach the server. Try again.') }
+    // No reply replaced the early placement (refused or unreachable): back to the card as the server has it
+    if (dvRef.current === placed) { setView(v); stopWaitShuffle() }
     busyRef.current = false; setDailyBusy(false)
   }
   // One placement: the next player comes only from the server's reply
@@ -583,7 +606,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
       ) : (
         <div className={s.deck} aria-live="polite">
           {shownDeck ? <span className={s.deckName} key={shownDeck.id}>{shownDeck.name}</span>
-            : shuffle && !daily ? <span className={s.deckShuffle}>{shuffle}</span>
+            : shuffle ? <span className={s.deckShuffle}>{shuffle}</span>
             : <span className={s.deckShuffle}>{phase === 'reveal' ? 'Full time' : daily && !dv ? '…' : ''}</span>}
         </div>
       ))}

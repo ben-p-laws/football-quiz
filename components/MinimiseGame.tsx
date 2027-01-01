@@ -187,6 +187,9 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
   // Game over: flip the board between your placement and the best one for the same 8 clubs
   const [showBest, setShowBest] = useState(false)
   const [autoPlay, setAutoPlay] = useState<null | "free" | "daily">(null)
+  const [waitName, setWaitName] = useState<string | null>(null)
+  const waitRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  useEffect(() => () => { if (waitRef.current) clearInterval(waitRef.current) }, [])
   // Today's game: the server's view is the only source of truth for the deal, the picks and the score
   const [daily, setDaily] = useState(false)
   const [dv, setDv] = useState<DailyView | null>(null)
@@ -414,6 +417,20 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
     nameBusyRef.current = false
   }
 
+  // Club names shuffle in the card while the server deals the next club
+  function waitShuffle(used: Set<string>) {
+    stopWaitShuffle()
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const pool = CLUBS.filter(c => !used.has(c.id))
+    const tick = () => setWaitName(pool[Math.floor(Math.random() * pool.length)].name)
+    tick()
+    waitRef.current = setInterval(tick, 60)
+  }
+  function stopWaitShuffle() {
+    if (waitRef.current) { clearInterval(waitRef.current); waitRef.current = null }
+    setWaitName(null)
+  }
+
   async function placeDaily(catId: CatId) {
     const v = dvRef.current
     if (busyRef.current || dailyFailed || !v || v.finished || !v.card) return
@@ -422,7 +439,15 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
     setDailyError("")
     flyName(catId)
     const sid = sessionRef.current
+    // Place the club at once and shuffle for the next one while the server saves and deals
+    const placed: DailyView = { ...v, picks: [...v.picks, { id: v.card.id, category: catId }], index: v.index + 1, card: null }
+    setView(placed)
+    setLastFilled(catId)
+    if (placed.index < N) waitShuffle(new Set(placed.picks.map(p => p.id)))
     try { await sendPick(v, catId, sid) } catch { if (live(sid)) setDailyError("Couldn’t reach the server. Try again.") }
+    // No reply replaced the early placement (refused or unreachable): back to the club as the server has it
+    if (dvRef.current === placed) { setView(v); setLastFilled(null) }
+    stopWaitShuffle()
     busyRef.current = false
     setDailyBusy(false)
   }
@@ -741,7 +766,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
           <section className={s.player} aria-live="polite" aria-label="Club to place">
             <div key={`${daily ? "d" : spin}-${idx}`} className={s.dealt} data-enter>
               {currentPlayer && <Crest id={currentPlayer.pid} size={30} />}
-              <div ref={nameRef} className={s.playerName} title={currentPlayer?.name}>{currentPlayer?.name ?? "…"}</div>
+              <div ref={nameRef} className={s.playerName} title={currentPlayer?.name}>{currentPlayer?.name ?? waitName ?? "…"}</div>
             </div>
           </section>
         )}

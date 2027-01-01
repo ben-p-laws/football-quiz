@@ -115,7 +115,6 @@ export default function FplDraftGame() {
   // Today's game
   const [daily, setDaily] = useState(false)
   const [dv, setDv] = useState<DailyView | null>(null)
-  const [dailyBusy, setDailyBusy] = useState(false)
   const [dailyError, setDailyError] = useState('')
   const [dailyFailed, setDailyFailed] = useState(false)   // a GET failed: offer Try again
   const [dailyDraft, setDailyDraft] = useState('')
@@ -204,12 +203,28 @@ export default function FplDraftGame() {
   }, [allPlayers, clearTimers])
 
   // The slot machine: spins through random squads and lands on the target (free play's next round, or the daily's card)
+  // (the daily starts it open-ended the moment a player is picked; the landing then skips the fast ticks already shown)
+  const openSpinRef = useRef(false)
+  const spinOpen = useCallback(() => {
+    clearTimers()
+    const combos = allCombosRef.current
+    if (!combos.length) return
+    openSpinRef.current = true
+    setState('spinning')
+    const tick = () => {
+      setSpinDisplay(combos[Math.floor(Math.random() * combos.length)])
+      timers.current.push(setTimeout(tick, 50))
+    }
+    tick()
+  }, [clearTimers])
   const spinTo = useCallback((target: TeamSeason) => {
     clearTimers()
     const combos = allCombosRef.current
+    const fromOpen = openSpinRef.current
+    openSpinRef.current = false
     setState('spinning')
-    setSpinDisplay(combos[0] ?? target)
-    let ticks = 0
+    if (!fromOpen) setSpinDisplay(combos[0] ?? target)
+    let ticks = fromOpen ? 7 : 0
     const totalTicks = 11
     const spin = () => {
       ticks++
@@ -361,10 +376,19 @@ export default function FplDraftGame() {
     if (player.team !== v.card.team || player.season !== v.card.season) return
     if (!allowedPositions(xi)[player.position]) return
     if (xi.some(p => p.id === player.id || p.name.toLowerCase() === player.name.toLowerCase())) return
-    busyRef.current = true; setDailyBusy(true); setDailyError('')
+    busyRef.current = true; setDailyError('')
     const sid = sessionRef.current
+    // Show the pick at once and spin for the next round while the server saves it and deals that round
+    const placed: DailyView = { ...v, picks: [...v.picks, { id: `${v.card.team}|${v.card.season}`, playerId: player.id }], index: v.index + 1, card: null }
+    setView(placed)
+    if (placed.index < 11) spinOpen()
     try { await sendPick(v, player, sid) } catch { if (live(sid)) setDailyError('Couldn’t reach the server. Try again.') }
-    busyRef.current = false; setDailyBusy(false)
+    // No reply replaced the pick shown early (refused or unreachable): back to the round as the server has it
+    if (dvRef.current === placed) {
+      setView(v)
+      if (live(sid)) { clearTimers(); openSpinRef.current = false; setSpinDisplay(null); setState('playing') }
+    }
+    busyRef.current = false
   }
   // One pick: the next round comes only from the server's reply
   async function sendPick(v: DailyView, player: FplPlayer, sid: number) {
@@ -727,7 +751,7 @@ export default function FplDraftGame() {
           {/* In the daily an error (or the new-day notice) takes the step line, so the squad list keeps its height */}
           <div className={k.hudStep + (daily && dailyError ? ' ' + d.hudError : '')} role={daily && dailyError ? 'alert' : undefined}>{hudStep}</div>
           <div className={k.hudLine}><span className={k.hudScore}>Pick {Math.min(shownIdx + 1, 11)}<span style={{ fontSize: 15, fontWeight: 600, color: 'rgba(255,255,255,.35)' }}> of 11</span></span>
-            {daily ? (dailyBusy ? <span className={k.hudPb}>saving…</span> : null) : best ? <span className={k.hudPb}>best {best}</span> : null}</div>
+            {daily ? null : best ? <span className={k.hudPb}>best {best}</span> : null}</div>
         </div>
         {!daily && <button type="button" className={k.restartBtn} onClick={restartNow} aria-label="Restart"><span className={k.restartIco}><Icon name="restart" size={17} /></span>Restart</button>}
         <div className={k.menuWrap}>

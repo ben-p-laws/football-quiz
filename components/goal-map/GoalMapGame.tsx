@@ -37,6 +37,8 @@ const Crest = ({ club, size }: { club: string; size: number }) => (
 function MapRound({ map, guesses, result, onGuess, busy, onNext, nextLabel }: {
   map: MapPublic; guesses: string[]; result?: GuessResult; onGuess: (club: string) => void; busy: boolean; onNext: () => void; nextLabel: string
 }) {
+  // The tapped club lights up at once while the server checks the guess
+  const [pending, setPending] = useState<string | null>(null)
   const done = !!result && result.status !== 'wrong'
   const answer = done ? result.reveal.club : null
   const stat = STAT_LABEL[map.stat]
@@ -68,8 +70,8 @@ function MapRound({ map, guesses, result, onGuess, busy, onNext, nextLabel }: {
           {map.clubs.map(c => {
             const wrong = guesses.includes(c)
             return (
-              <button key={c} className={s.club} data-state={wrong ? 'wrong' : undefined} disabled={busy || wrong}
-                onClick={() => onGuess(c)} aria-label={c}>
+              <button key={c} className={s.club} data-state={wrong ? 'wrong' : busy && pending === c ? 'pending' : undefined} disabled={busy || wrong}
+                onClick={() => { setPending(c); onGuess(c) }} aria-label={c}>
                 <Crest club={c} size={26} /><span>{CLUB_SHORT[c]}</span>
               </button>
             )

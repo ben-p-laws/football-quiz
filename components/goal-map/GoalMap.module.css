@@ -104,6 +104,9 @@
 .club[data-state="wrong"] img { filter: grayscale(1); }
 .club[data-state="right"] { background: rgba(74, 222, 128, .14); border-color: rgba(74, 222, 128, .5); }
 .club[data-state="answer"] { border-color: rgba(255, 255, 255, .5); }
+.club[data-state="pending"] { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .45); animation: clubCheck .7s ease-in-out infinite alternate; }
+@keyframes clubCheck { to { background: rgba(255, 255, 255, .04); } }
+@media (prefers-reduced-motion: reduce) { .club[data-state="pending"] { animation: none; } }
 .crest { object-fit: contain; }
 @media (hover: hover) and (pointer: fine) { .club:not(:disabled):hover { background: rgba(255, 255, 255, .08); } }
 
