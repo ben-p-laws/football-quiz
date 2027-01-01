@@ -51,27 +51,39 @@ export function RunPopout() {
   }, [done])
   if (!done) return null
   const next = nextStep(done)
+  const open = (id: RunStepId) => { localStorage.setItem(POPOUT_KEY, londonToday()); goToStep(id) }
   return (
     <div className={s.pop} role="dialog" aria-modal="true" aria-labelledby="run-pop-title">
       <div className={s.popCard} tabIndex={-1} ref={el => el?.focus({ preventScroll: true })}>
         <h2 id="run-pop-title" className={s.popTitle}>The Daily 8</h2>
-        <p className={s.popSub}>{done.size ? `${done.size} of 8 played` : '8 challenges'}</p>
+        <p className={s.popSub}>
+          {!next ? 'All 8 played today. Tap one for its leaderboard.' : done.size ? `${done.size} of 8 played` : '8 challenges, one after another'}
+        </p>
+        {/* Every row opens its game: today's daily if it's still to play, its result and leaderboard once played */}
         <ol className={s.steps} aria-label="Today’s challenges">
           {RUN_STEPS.map(st => {
             const played = done.has(st.id)
             return (
-              <li key={st.id} className={s.step} data-done={played || undefined}>
-                <i aria-hidden="true" />
-                {st.label}
-                {played && <span className={s.srOnly}>, played</span>}
+              <li key={st.id}>
+                <button type="button" className={s.step} data-done={played || undefined} data-next={st.id === next || undefined}
+                  onClick={() => open(st.id)} aria-label={`${st.label}${played ? ', played: see the leaderboard' : st.id === next ? ', up next' : ''}`}>
+                  <i aria-hidden="true" />
+                  <span className={s.stepName}>{st.label}</span>
+                  <span className={s.stepTag} aria-hidden="true">{played ? 'Board' : st.id === next ? 'Next' : ''}</span>
+                  <svg className={s.stepChev} width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                </button>
               </li>
             )
           })}
         </ol>
-        <div className={s.popRow}>
-          <button type="button" className={s.popStart} onClick={() => next && start(next)} disabled={!next}>Start</button>
-          <button type="button" className={s.popLater} onClick={notNow}>Not now</button>
-        </div>
+        {next ? (
+          <div className={s.popRow}>
+            <button type="button" className={s.popStart} onClick={() => start(next)}>{done.size ? 'Continue' : 'Start'}</button>
+            <button type="button" className={s.popLater} onClick={notNow}>Not now</button>
+          </div>
+        ) : (
+          <button type="button" className={s.popLater + ' ' + s.popWide} onClick={() => setDone(null)}>Close</button>
+        )}
       </div>
     </div>
   )

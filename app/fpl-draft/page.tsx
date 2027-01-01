@@ -1,3 +1,4 @@
+import { DailyLinkCover } from '@/components/daily-run/DailyLinkCover'
 import type { Metadata } from 'next'
 import { GameCard } from '@/components/ui/GameCard'
 import FplDraftGame from '@/components/fpl-draft/FplDraftGame'
@@ -20,5 +21,5 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <GameCard slug="fpl-draft"><FplDraftGame /></GameCard>
+  return <GameCard slug="fpl-draft"><DailyLinkCover /><FplDraftGame /></GameCard>
 }

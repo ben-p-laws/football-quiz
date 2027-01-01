@@ -11,6 +11,7 @@ import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
 import { RunBar } from './daily-run/RunBar'
 import { RunPopout } from './daily-run/RunPopout'
 import { DailyIntro } from './daily-run/DailyIntro'
+import { clearDailyCoverSoon } from './daily-run/DailyLinkCover'
 
 type LbRow = { display_name: string; score: number; created_at?: string }
 type Phase = 'lobby' | 'play' | 'reveal' | 'over'
@@ -275,7 +276,7 @@ export default function Perfect10({ embedded }: { embedded?: { onPlay: (mode?: s
   useEffect(() => {
     if (!autoPlay) return
     setAutoPlay(null)
-    if (autoPlay === 'daily') { starters.current.startDaily(); return }
+    if (autoPlay === 'daily') { starters.current.startDaily(); clearDailyCoverSoon(); return }
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname)
     starters.current.start()
   }, [autoPlay])

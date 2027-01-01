@@ -3,6 +3,7 @@
 // shaded by its players' countries for one stat. Two guesses: 3 points first time, 1 after the clue, 0 if not.
 // Today's 5 are the same for everyone and saved on the server guess by guess; practice is endless.
 import { DailyIntro } from '@/components/daily-run/DailyIntro'
+import { clearDailyCoverSoon } from '@/components/daily-run/DailyLinkCover'
 import { useCallback, useEffect, useState } from 'react'
 import NavBar from '../NavBar'
 import { GoalMapView, ClueList } from './GoalMapView'
@@ -135,7 +136,7 @@ export default function GoalMapGame({ embedded }: { embedded?: { onPlay: (mode?:
   useEffect(() => {
     if (!autoPlay) return
     setAutoPlay(null)
-    if (autoPlay === 'practice') startPractice(); else startDaily()
+    ;(autoPlay === 'practice' ? startPractice() : startDaily()).finally(clearDailyCoverSoon)
   }, [autoPlay, startDaily, startPractice])
 
   async function post(body: object): Promise<GuessResult | null> {

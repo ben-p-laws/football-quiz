@@ -31,8 +31,16 @@ async function finished(url: string, pick: (j: unknown) => unknown): Promise<boo
   } catch { return false }
 }
 
+// The home row and the popout both ask on load: share one answer for a few seconds instead of asking twice
+let recent: { at: number; p: Promise<Set<RunStepId>> } | null = null
+
 /** Steps played today on this device. A failed request counts that step as not done. */
-export async function stepsDoneToday(): Promise<Set<RunStepId>> {
+export function stepsDoneToday(): Promise<Set<RunStepId>> {
+  if (!recent || Date.now() - recent.at > 4000) recent = { at: Date.now(), p: fetchDone() }
+  return recent.p.then(d => new Set(d))   // a copy each time: callers add to it
+}
+
+async function fetchDone(): Promise<Set<RunStepId>> {
   const utc = new Date().toISOString().slice(0, 10)
   const golfKeys = GOLF_KEYS.map(([, p]) => p + utc).filter(k => localStorage.getItem(k) != null)
   const gm = localStorage.getItem(GOAL_MAP_DEVICE)

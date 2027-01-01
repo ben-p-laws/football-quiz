@@ -1,3 +1,4 @@
+import { DAILY_COVER_SCRIPT } from '@/components/daily-run/DailyLinkCover'
 import type { Metadata } from "next";
 import { Inter, Instrument_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
@@ -50,7 +51,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${instrument.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${instrument.variable} h-full antialiased`}>
+      <head><script dangerouslySetInnerHTML={{ __html: DAILY_COVER_SCRIPT }} /></head>
       <body className="min-h-full flex flex-col">{children}<Analytics /></body>
     </html>
   );

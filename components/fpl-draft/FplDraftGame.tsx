@@ -14,6 +14,7 @@ import { dailyTop, type DailyRow } from '@/lib/daily-run/top'
 import { RunBar } from '../daily-run/RunBar'
 import { RunPopout } from '../daily-run/RunPopout'
 import { DailyIntro } from '../daily-run/DailyIntro'
+import { clearDailyCoverSoon } from '../daily-run/DailyLinkCover'
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -264,6 +265,7 @@ export default function FplDraftGame() {
     if (!autoDaily || (state !== 'lobby' && state !== 'name-entry')) return
     setAutoDaily(false)
     starters.current.startDaily()
+    clearDailyCoverSoon()
   }, [autoDaily, state])
 
   const live = (sid: number) => sessionRef.current === sid

@@ -121,22 +121,23 @@ function Chevron() {
   )
 }
 
-// The Daily 8 row: progress ring, what's next; a tap opens the popout
+// The Daily 8 row: progress ring, what's next; a tap opens the popout (with the boards once all are done)
 function DailyRow() {
   const { done, next, all } = useRunProgress()
   const label = next ? RUN_STEPS.find(st => st.id === next)!.label : ''
-  const desc = all ? 'All 8 played today' : done && done.size ? `Next: ${label}` : 'All 8 dailies, one after another'
+  const desc = all ? 'All 8 played. See the leaderboards' : done && done.size ? `Next: ${label}` : 'All 8 dailies, one after another'
+  // Always tappable: once all 8 are played the popout lists them with a link to each leaderboard
   return (
-    <button type="button" className={s.row + ' ' + s.rowBtn} disabled={!next} aria-haspopup="dialog"
+    <button type="button" className={s.row + ' ' + s.rowBtn} aria-haspopup="dialog"
       onClick={openRunPopout}
-      aria-label={all ? 'The Daily 8: all 8 played today' : `The Daily 8: ${done?.size ?? 0} of 8 played${next ? `, next ${label}` : ''}`}>
+      aria-label={all ? 'The Daily 8: all 8 played today, see the leaderboards' : `The Daily 8: ${done?.size ?? 0} of 8 played${next ? `, next ${label}` : ''}`}>
       <span className={s.ico}><RunRing played={done?.size ?? 0} all={all} /></span>
       <span className={s.rowBody}>
         <span className={s.rowName}>The Daily 8</span>
         <span className={s.rowDesc}>{desc}</span>
       </span>
       {all ? <span className={s.rowValue} data-done>Done ✓</span> : done && <span className={s.rowValue}>{done.size}/8</span>}
-      {!all && <span className={s.chev}><Chevron /></span>}
+      <span className={s.chev}><Chevron /></span>
     </button>
   )
 }

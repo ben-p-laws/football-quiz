@@ -90,19 +90,41 @@
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  margin: 16px 0 20px;
+  margin: 12px -8px 16px;
   padding: 0;
   list-style: none;
+}
+.step {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: rgba(255, 255, 255, .85);
+  font: inherit;
   font-size: 14px;
   font-weight: 600;
-  color: rgba(255, 255, 255, .85);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.step { display: flex; align-items: center; gap: 10px; }
+@media (hover: hover) { .step:hover { background: rgba(255, 255, 255, .05); } }
+.step:active { background: rgba(255, 255, 255, .07); }
+.step:focus-visible { outline: 2px solid #4ade80; outline-offset: -2px; }
 .step i { flex: none; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .25); display: grid; place-items: center; }
-.step[data-done] { color: rgba(255, 255, 255, .45); }
+.step[data-done] { color: rgba(255, 255, 255, .5); }
 .step[data-done] i { border-color: #22c55e; background: #22c55e; }
 .step[data-done] i::after { content: ''; width: 6px; height: 3.5px; border: solid #052e16; border-width: 0 0 1.8px 1.8px; transform: translateY(-1px) rotate(-45deg); }
+.step[data-next] i { border-color: #22c55e; }
+.stepName { flex: 1; min-width: 0; }
+.stepTag { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, .4); }
+.step[data-next] .stepTag { color: #4ade80; }
+.stepChev { flex: none; color: rgba(255, 255, 255, .3); }
+.popWide { width: 100%; }
 .popRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .popStart, .popLater {
   min-height: 44px;
@@ -155,3 +177,30 @@
 }
 @media (hover: hover) { .introBtn:hover { background: rgba(255, 255, 255, .12); } }
 .introBtn:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
+
+/* ── Cover over a game's lobby while a daily link opens ────── */
+.cover { display: none; }
+:global(html.dl-cover) .cover {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #0a0f1e;
+  color: rgba(255, 255, 255, .6);
+  font: 600 14px/1.3 var(--font-body, system-ui, sans-serif);
+}
+.coverSpin {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, .12);
+  border-top-color: #22c55e;
+  animation: coverSpin .8s linear infinite;
+}
+@keyframes coverSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .coverSpin { animation-duration: 2.4s; } }
+:global(html.dl-cover) body { overflow: hidden; }

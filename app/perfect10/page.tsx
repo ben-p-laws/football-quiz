@@ -1,3 +1,4 @@
+import { DailyLinkCover } from '@/components/daily-run/DailyLinkCover'
 import Perfect10 from "@/components/Perfect10"
 import { GameCard } from '@/components/ui/GameCard'
 import type { Metadata } from 'next'
@@ -17,5 +18,5 @@ export const metadata: Metadata = {
 }
 
 export default function Page() {
-  return <GameCard slug="perfect10"><Perfect10 /></GameCard>
+  return <GameCard slug="perfect10"><DailyLinkCover /><Perfect10 /></GameCard>
 }

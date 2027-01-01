@@ -13,6 +13,7 @@ import { PUTT_ROUNDS, PUTT_MISS, PUTT_MAX_POINTS, puttPoints, puttZone, puttTarg
 import { markPlayed, playedDays, queueHoles, flushPending, recordedMark, setRecordedMark } from '@/lib/golf/weeklyClient'
 import { fillEmptyName } from '@/lib/daily-run/name'
 import { RunBar } from './daily-run/RunBar'
+import { clearDailyCover } from './daily-run/DailyLinkCover'
 import { RunPopout } from './daily-run/RunPopout'
 import { TOP5_LEAGUES, ALL_TOP5, buildTop5Index, withRandom, seededRandom, dateSeed, pickTop5Category, pickTop5SeasonCategory, pickTop5PuttCategory, pickTop5ChipCategory, top5Top3, top5BunkerQuestion, top5Value, type Top5Data, type Top5Index, type Top5Pick, type Top5Spec } from '@/lib/golf-top5'
 
@@ -1495,13 +1496,14 @@ export default function FootballGolf(){
     dailyLinkDone.current=true
     const params=new URLSearchParams(window.location.search)
     const kind=params.get('daily')
-    if(kind!=='pin'&&kind!=='drive'&&kind!=='putt'&&kind!=='chip') return
-    if(params.get('room')) return
+    if(kind!=='pin'&&kind!=='drive'&&kind!=='putt'&&kind!=='chip'){ clearDailyCover(); return }
+    if(params.get('room')){ clearDailyCover(); return }
     if(params.get('run')==='1') fillEmptyName(USERNAME_KEY,k=>localStorage.getItem(k),(k,v)=>localStorage.setItem(k,v))
     const name=getSavedUsername().trim()
-    if(!name){ setSetupStep(kind); return }
+    if(!name){ setSetupStep(kind); clearDailyCover(); return }
     const start=kind==='pin'?startDailyChallenge:kind==='drive'?startDailyDrive:kind==='putt'?startDailyPutt:startDailyChip
-    Promise.resolve(start(name)).catch(()=>setSetupStep(kind))
+    // The lobby stays covered until the daily (or its result) is on screen
+    Promise.resolve(start(name)).catch(()=>setSetupStep(kind)).finally(clearDailyCover)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[metaReady])
 

@@ -11,6 +11,7 @@ import { dailyTop } from "@/lib/daily-run/top"
 import { RunBar } from "./daily-run/RunBar"
 import { RunPopout } from "./daily-run/RunPopout"
 import { DailyIntro } from "./daily-run/DailyIntro"
+import { clearDailyCoverSoon } from "./daily-run/DailyLinkCover"
 
 // 24×24 line icons (currentColor), same family as the landing page and golf lobby
 const ICONS: Record<string, ReactNode> = {
@@ -482,7 +483,7 @@ export default function MinimiseGame({ embedded }: { embedded?: { onPlay: (mode?
   useEffect(() => {
     if (!autoPlay) return
     setAutoPlay(null)
-    if (autoPlay === "daily") starters.current.startDaily()
+    if (autoPlay === "daily") { starters.current.startDaily(); clearDailyCoverSoon() }
     else starters.current.startGame()
   }, [autoPlay])
 
